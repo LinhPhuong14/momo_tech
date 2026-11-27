@@ -1,0 +1,20 @@
+/** Giờ Việt Nam (Asia/Ho_Chi_Minh) cho phía web. Không dùng getDate()/getHours() trần. */
+const TZ = 'Asia/Ho_Chi_Minh';
+
+/** 'YYYY-MM' của tháng hiện tại theo giờ VN. */
+export function monthVN(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit' }).formatToParts(now);
+  const y = parts.find((p) => p.type === 'year')?.value;
+  const m = parts.find((p) => p.type === 'month')?.value;
+  return `${y}-${m}`;
+}
+
+/** 'HH:MM' theo giờ VN. */
+export function clockVN(now = new Date()): string {
+  return new Intl.DateTimeFormat('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+}
+
+/** 'YYYY-MM' → 'Tháng 11'. */
+export function monthLabel(month: string): string {
+  return `Tháng ${Number(month.slice(5, 7))}`;
+}

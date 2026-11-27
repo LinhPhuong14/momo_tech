@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json",
     "eval:intent": "tsx --env-file-if-exists=.env scripts/evalIntent.ts",
+    "eval:answers": "tsx --env-file-if-exists=.env scripts/evalAnswers.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts"

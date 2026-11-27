@@ -1,0 +1,302 @@
+---
+name: Ví Nhỏ
+description: A personal budget assistant whose mascot, Ví, shows how the month is going with a face instead of a table.
+colors:
+  primary: "#A50064"
+  accent: "#D4007A"
+  success: "#00B14F"
+  warning: "#FFA500"
+  caution: "#F2661B"
+  danger: "#E53935"
+  canvas: "#FBF6F9"
+  heading: "#24091A"
+  body: "#5A4752"
+  line: "#EEDDE7"
+  well: "#F8EEF4"
+  blush: "#FCE4F1"
+  surface: "#FFFFFF"
+  warnink: "#8F5600"
+  cautionink: "#A63D00"
+typography:
+  display:
+    fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
+    fontSize: "clamp(2.5rem, 5.4vw, 4.6rem)"
+    fontWeight: 700
+    lineHeight: 1.04
+    letterSpacing: "-0.04em"
+  headline:
+    fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
+    fontSize: "clamp(2rem, 3.75vw, 3.2rem)"
+    fontWeight: 700
+    lineHeight: 1.08
+    letterSpacing: "-0.035em"
+  title:
+    fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.02em"
+  figure:
+    fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
+    fontSize: "26px"
+    fontWeight: 800
+    lineHeight: 1.2
+    letterSpacing: "-0.02em"
+    fontFeature: "\"tnum\" 1"
+  body:
+    fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.6
+  label:
+    fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
+    fontSize: "13px"
+    fontWeight: 600
+    lineHeight: 1.4
+rounded:
+  tile: "10px"
+  well: "12px"
+  quick: "14px"
+  panel: "20px"
+  frame: "24px"
+  full: "9999px"
+spacing:
+  xs: "8px"
+  sm: "12px"
+  md: "16px"
+  lg: "20px"
+  xl: "32px"
+  section: "64px"
+  section-lg: "112px"
+components:
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.well}"
+    padding: "0 20px"
+    height: "44px"
+  button-primary-hover:
+    backgroundColor: "{colors.accent}"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.heading}"
+    rounded: "{rounded.well}"
+    padding: "0 20px"
+    height: "44px"
+  button-secondary-hover:
+    textColor: "{colors.primary}"
+  chip-suggestion:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.primary}"
+    rounded: "{rounded.full}"
+    padding: "6px 12px"
+  chip-suggestion-hover:
+    backgroundColor: "{colors.blush}"
+  input-chat:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.heading}"
+    rounded: "{rounded.full}"
+    padding: "8px 16px"
+  card-panel:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.panel}"
+    padding: "20px"
+  card-well:
+    backgroundColor: "{colors.well}"
+    rounded: "{rounded.well}"
+    padding: "12px"
+  bubble-user:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface}"
+    padding: "8px 14px"
+  bubble-assistant:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.heading}"
+    padding: "8px 14px"
+  fab:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.full}"
+    size: "56px"
+---
+
+# Design System: Ví Nhỏ
+
+## Overview
+
+**Creative North Star: "A Face Instead of a Table"**
+
+Ví Nhỏ is a bright, warm budgeting surface in MoMo's magenta family. Its center of gravity is Ví, a rounded magenta purse with a two-ball gold clasp and a mint card peeking out. Ví changes expression with the real state of the budget (calm, worried, stressed, celebrate) and says one sentence in place of a report. Every other element is there to hold that face and the numbers behind it: white panels with thin blush borders on a canvas that leans faintly pink, near-black plum headings, and magenta used for action and emphasis.
+
+The landing page (`/`) follows a bright SaaS composition: a centered promise, one gradient phrase, a primary and a secondary CTA, a large soft pink glow and a faint grid behind the hero, and feature cards that show product UI built in HTML rather than icon rows. The demo (`/demo`) is a phone banking-style app with the same tokens: a magenta header band where Ví sits beside a speech bubble, a white summary panel overlapping the band, category rows, a bottom nav with a raised round add button, and bottom sheets. Density is comfortable and mobile-first; text never drops below 11.5px on product surfaces.
+
+Confirmed rejection: the indigo and navy accents of the reference landing style. The person directed that the MoMo palette stay; indigo does not appear.
+
+**Key Characteristics:**
+- One mascot, four moods, always driven by `moodOf()` from real budget data, never decorative.
+- MoMo magenta for fills and actions; the brighter accent pink for hover, focus, caret and glow.
+- Plum-tinted neutrals: no pure black, no cool grey.
+- Nested rounded containers (24 → 20 → 12 → 10) on a faintly pink canvas.
+- Two-layer shadows: a small plum contact shadow plus a wide magenta ambient.
+- Manrope throughout, self-hosted with the Vietnamese subset; tabular figures for every amount.
+
+## Colors
+
+A single magenta family carries the brand; status colors are kept clear of it so a warning never reads as decoration.
+
+### Primary
+- **MoMo Magenta** (primary): primary CTAs, the demo header band, user chat bubbles, the raised add button, filled quick-action tiles, kept streak days, the total-budget progress bar, links and inline money highlights.
+- **Bright Orchid** (accent): hover state of every primary fill, the focus ring, the text caret, the top stop of the H1 gradient phrase, and blurred glow blobs behind the hero, the preview frame and the final CTA.
+
+### Status
+- **Budget Green** (success): category bars and tiles under 70%, success toasts and check icons.
+- **Amber** (warning): category bars at 70–89%; on tinted tiles its text uses **Deep Amber Ink** (warnink) for 4.5:1 contrast. Also the offline banner tint.
+- **Caution Orange** (caution): category bars at 90–100%, a strong orange chosen to be clearly distinct from the brand pinks; tile text uses **Burnt Ink** (cautionink).
+- **Alert Red** (danger): over-budget bars, "Vượt …" notes, the over-budget alert strip and negative remaining amounts.
+
+### Neutral
+- **Blush Canvas** (canvas): page background on landing and demo; the chat input fill.
+- **Plum Ink** (heading): headings, amounts, primary text, the phone bezel, the warning toast, and the sheet scrim at 40%.
+- **Mauve Body** (body): body copy, secondary labels, inactive nav items (7:1 on canvas).
+- **Blush Line** (line): panel borders, dividers, progress tracks at 70%, the sheet grabber, scrollbars.
+- **Petal Well** (well): nested panels inside white cards, neutral tiles, hover fill for icon buttons.
+- **Pale Blush** (blush): soft accent fill for secondary quick actions, chips on hover, numbered badges, text selection.
+- **White** (surface): cards, panels, bubbles, nav bars, sheets.
+
+### Named Rules
+**The Two Pinks Rule.** Magenta is the resting fill; Bright Orchid appears only as a response (hover, focus, caret) or as atmosphere (glow, gradient top stop). A resting button is never accent.
+
+**The Caution Is Not Brand Rule.** The 90% state uses Caution Orange, never a brand pink, and every status color is paired with a text note ("Còn …", "Vượt …", "Chi cố định") so status never relies on color alone.
+
+**The Fixed Cost Rule.** A fixed-cost category (Bills) at 90% renders neutral (Mauve Body at 50% on the bar, Petal Well tile), matching Ví's calm face; only exceeding the limit turns it red.
+
+## Typography
+
+**Display Font:** Manrope (with system-ui, -apple-system, Segoe UI, Arial, sans-serif)
+**Body Font:** Manrope (same stack)
+
+**Character:** One geometric-humanist sans in weights 400–800 does everything; hierarchy comes from size, weight and tight negative tracking on large sizes, not from a second family. The Vietnamese subset is self-hosted so diacritics render in the same face.
+
+### Hierarchy
+- **Display** (700, clamp(2.5rem, 5.4vw, 4.6rem), 1.04, -0.04em): landing hero H1 only, max 17ch, balanced wrapping; one phrase inside it may carry the gradient.
+- **Headline** (700, clamp(2rem, 3.75vw, 3.2rem), 1.08, -0.035em): landing section H2s, max 18–20ch.
+- **Title** (700, 20px, tight, -0.02em): feature-card titles; 24px for the preview aside, 26–28px for demo screen headings, 19px for sheet titles, 17px for in-app section titles.
+- **Figure** (800, 26px, -0.02em, tabular): the remaining-budget amount; 32px in the amount input.
+- **Body** (400, 15px, 1.6): card copy and app text, max 44–56ch; the hero lead steps up to 16/17/18px across breakpoints.
+- **Label** (600, 13px): meta lines, captions, disclaimers, category notes (12px), bottom-nav and quick-action labels (11.5px).
+
+### Named Rules
+**The Tabular Money Rule.** Every VND amount uses tabular numerals and goes through `formatVND`; amounts are set bolder or darker than the text around them.
+
+**The One Gradient Phrase Rule.** The accent-to-primary text gradient appears on a single phrase of the hero H1 and nowhere else, with a solid magenta fallback.
+
+## Layout
+
+Content is centered in a 1120px container with 20px side gutters (32px from `md`). Landing sections breathe at 64px vertical padding on mobile and 96–112px on desktop. The hero is centered; the feature grid is 12 columns on desktop with cards spanning unequal widths, collapsing to one column on mobile; the three steps are a 3-column grid. The mood preview frame is capped at 960px with a 400px app column beside an explanatory aside.
+
+The demo is a 390px phone: full-bleed at mobile widths (100dvh, safe-area insets honored on header, nav, toasts and sheets), and on desktop a bezelled device centered in a 3-column grid with short explanatory asides on either side. Inside the app, sections use 16px gutters, the summary panel overlaps the magenta header band by 40px, and lists sit in white panels with dividers. Tap targets are at least 44px; inputs are at least 16px text.
+
+## Elevation & Depth
+
+The system is lightly lifted. Surfaces are white on a pink canvas, separated by thin Blush Line borders; shadows add a soft magenta ambience rather than hard structure. Every shadow is two layers: a tight plum-ink contact shadow and a wide, negatively spread magenta shadow below.
+
+### Shadow Vocabulary
+- **Panel** (`0 1px 2px rgba(36,9,26,0.04), 0 12px 32px -16px rgba(165,0,100,0.18)`): resting cards, panels, the tablist, demo account buttons.
+- **Lift** (`0 2px 4px rgba(36,9,26,0.06), 0 24px 48px -20px rgba(165,0,100,0.32)`): the preview frame, Ví's speech bubble, toasts.
+- **CTA** (`0 2px 6px rgba(165,0,100,0.25), 0 12px 24px -10px rgba(212,0,122,0.45)`): primary CTAs and the raised add button.
+- **Phone** (`0 4px 12px rgba(36,9,26,0.08), 0 40px 80px -30px rgba(165,0,100,0.35)`): the desktop phone bezel only.
+
+### Named Rules
+**The Tinted Shadow Rule.** Shadows are never neutral grey; the ambient layer is magenta and the contact layer is plum ink.
+
+## Shapes
+
+Soft, friendly rounding with strict nesting: the outer frame (24px) holds panels (20px), panels hold wells and buttons (12px), wells hold tiles and inner rows (10px). Quick-action icon tiles and the tablist use 14px. Pills (full) are reserved for chips, the chat input, avatars, progress tracks, numbered badges and the add button. Chat and speech bubbles are 16–18px with one tighter corner (6px) pointing at the speaker. Bottom sheets round only their top corners (24px). Borders are 1px Blush Line; the amount input uses a 2px underline that turns magenta on focus.
+
+### Named Rules
+**The Nested Radii Rule.** An inner container is always less rounded than its parent; never put a 20px panel inside a 12px well.
+
+## Components
+
+### Buttons
+Confident and soft: solid magenta with a pink glow, lifting a pixel on hover.
+- **Shape:** gently rounded (12px), min height 44px (40px in the sticky header).
+- **Primary:** MoMo Magenta fill, white 15px bold text, 20px horizontal padding, trailing arrow icon, CTA shadow.
+- **Hover / Focus:** fill shifts to Bright Orchid and the button rises 1px over 200ms; active returns to 0. Focus shows the global 2px Bright Orchid outline at 2px offset.
+- **Secondary:** white fill, 1px Blush Line border, Plum Ink bold text; on hover the border goes to magenta at 40% and the text to magenta.
+- **Icon buttons:** 40px square, 12px radius (or round in the app), Petal Well fill on hover.
+
+### Chips
+- **Suggestion chips (chat):** white pill, 1px magenta-at-30% border, 13px semibold magenta text; Pale Blush fill on hover; 40% opacity when disabled.
+- **Inline actions (category row):** small Pale Blush pill with magenta text that inverts to a magenta fill with white text on hover.
+
+### Cards / Containers
+- **Corner Style:** 20px panels; 12px wells; 24px preview frame.
+- **Background:** white panels on canvas; Petal Well for nested groups; tinted status wells (success, danger at 10%) for good/bad examples.
+- **Shadow Strategy:** Panel at rest, Lift for floating elements (see Elevation & Depth).
+- **Border:** 1px Blush Line.
+- **Internal Padding:** 20px (24px from `md`) for feature cards, 16px for app panels, 12px for wells.
+
+### Inputs / Fields
+- **Chat input:** pill, Blush Canvas fill, 1px Blush Line border, 16px text, Mauve Body placeholder; border turns magenta on focus; caret is Bright Orchid.
+- **Amount input:** borderless 32px extrabold tabular figure over a 2px Blush Line underline that turns magenta on focus.
+
+### Navigation
+- **Landing header:** sticky, 64px, transparent until scrolled, then canvas at 90% with backdrop blur and a Blush Line bottom border. Links 15px semibold Mauve Body, magenta on hover. Below `md` a menu button opens a stacked list with a full-width primary CTA.
+- **App bottom nav:** white bar with a Blush Line top border; two tabs (11.5px semibold, magenta when active, Mauve Body otherwise) flank a 56px magenta add button raised 24px above the bar with a 4px white ring and CTA shadow.
+
+### Category Row
+A 40px tinted icon tile (12px radius, tinted by status), the category name (15px semibold), spent / limit right-aligned in tabular 13px, a 6px pill progress bar colored by status, and a 12px note that names the state in words. Rows stack in a white panel with Blush Line dividers.
+
+### Ví (Signature Component)
+A single 120-unit SVG: magenta-to-deep-magenta body gradient (#E0218A → primary), plum limbs, gold two-ball clasp (#FFC14D), mint card (#7FDDBF), Plum Ink face. These asset colors live only inside the mascot and the wordmark. Each mood has its own face, arm pose and idle loop: calm breathes (4.2s), worried sways (2.6s), stressed shivers (0.9s) with a sweat drop, celebrate hops (1.1s) with confetti. On mood change the face pops in (360ms, `cubic-bezier(0.16,1,0.3,1)`) and the speech line slides up (420ms). Ví sits at 104px in the app header beside a white speech bubble, 28px beside assistant chat bubbles, and inside the landing preview where four real tabs switch the mood. When the adjacent sentence already states the mood, Ví is hidden from assistive tech; otherwise it is labelled "Ví đang …".
+
+### Bottom Sheet and Toast
+- **Sheet:** white, 24px top corners, a 40px Blush Line grabber, Plum Ink scrim at 40%; slides up 24px with fade over 320ms.
+- **Toast:** 12px radius, Lift shadow, 14px semibold; info is white with a line border, success adds a green check, warning is Plum Ink with white text. Toasts stack under the top safe area.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** use the Tailwind tokens (`primary`, `accent`, `canvas`, `heading`, `body`, `line`, `well`, `blush`, status colors) in components; the only literal hex values belong to Ví's asset palette and the wordmark.
+- **Do** drive Ví's mood from `moodOf()` and real budget data, and pair every mood with one sentence.
+- **Do** pair every status color with a text note and use Caution Orange (not pink) for the 90% state.
+- **Do** keep tap targets at 44px and input text at 16px or larger.
+- **Do** use two-layer plum-plus-magenta shadows from the four named levels.
+- **Do** honor `prefers-reduced-motion`: all mascot loops and transitions collapse to near-zero duration.
+
+### Don't:
+- **Don't** introduce indigo, navy or any cool accent; the MoMo magenta family is a brand commitment.
+- **Don't** base Ví or any illustration on an existing MoMo mascot.
+- **Don't** use pure black text or neutral grey shadows; text is Plum Ink or Mauve Body.
+- **Don't** use Bright Orchid as a resting fill for buttons or tiles.
+- **Don't** repeat the gradient text effect beyond the single hero phrase.
+- **Don't** add uppercase tracked labels above headings; headings stand on their own.
+- **Don't** present illustrative numbers or sample data without a visible label saying so.
+
+## Change Boundaries (read before refactoring)
+
+This section protects decisions that are easy to undo by accident. Anything listed here changes only after a new entry in `docs/DECISIONS.md` states the new choice and its reason. A refactor that "cleans up" one of these without that entry is a regression.
+
+### Locked decisions
+1. **Palette.** MoMo magenta stays the brand. Do not switch to the indigo/navy of the marketlab.vn reference, even when copying more of its layout. The reference supplies layout and type only.
+2. **Ví is the status display.** The top of the home screen is Ví plus one sentence, not a table, chart or KPI row. Numbers sit below it. Do not swap the mascot for a chat icon, an emoji or a generic avatar.
+3. **Mood logic lives in one pure function.** `moodOf()` and `isFixedCost()` in `shared/src/mood.ts` are the only place that maps budget data to a mood and a sentence. Do not compute mood in a component, in the API or with an LLM. Changing priority (over > 90% > streak ≥ 3 > green), the Bills exemption or the sentences means updating `api/test/mood.test.ts` in the same change.
+4. **One SVG, four moods.** `src/components/Vi.tsx` stays a single inline SVG with `calm | worried | stressed | celebrate`. No Lottie, no raster sprites, no animation library. A new mood needs a product reason, a `Mood` type change and tests.
+5. **Status colors.** green < 70%, amber 70–89%, caution orange 90–100%, red over. Bills at 90–100% render neutral. The 90% state is never a brand pink.
+6. **Demo must never go blank.** `src/demo/client.ts` keeps both paths: online (`/api/demo/clone`, falling back to `demo-login`) and offline (snapshot in the browser). Do not delete the offline path or the "Kết nối lại" banner. When API rules for `statusOf` or reallocation change, update the offline copy in `client.ts` too; when the seed changes, recapture `src/demo/snapshot.ts`.
+7. **Each visitor gets a private copy.** The demo clones the seed per session so judges sharing demo1 do not break scene A for each other. Do not go back to a shared `demoLogin('demo1')` on load.
+8. **Spec wording is fixed.** Strings from the acceptance criteria stay verbatim, even where they clash with Ví's casual voice: the chat greeting "Xin chào! Tôi có thể tra cứu ngân sách…", the quick replies, "N/20 tin nhắn", the reallocation toast "Đã tái phân bổ … từ … sang … lúc HH:MM", "Hầu hết ngân sách tháng này đã được phân bổ hết", "Bỏ qua tất cả", and the price disclaimer.
+9. **Routes.** `/` landing, `/demo` phone app (`?account=demo1|demo2` deep link), `/chat` standalone chat. The router in `src/router.tsx` is deliberately minimal; it gets replaced only by the team's real router (T10), keeping these paths working.
+10. **No new UI dependencies.** Icons come from `src/components/Icon.tsx` (hand-drawn, 24 grid, 1.8 stroke); add a path there instead of installing an icon pack. Manrope is self-hosted in `public/fonts` with the Vietnamese subset; do not switch back to the Google Fonts CDN.
+11. **Truthful landing.** No testimonials, user counts, partner logos, pricing or press. Every sample number keeps its "minh họa" / "Dữ liệu mẫu" label.
+
+### Known gaps (bring these up to the system, not the other way round)
+- `src/components/RecCards.tsx` still uses scaffold tokens (`bg-page`, `text-ink`, `text-muted`, `shadow-sm`, 10px text). When it is reworked (task L10), move it onto this system: Panel shadow, Blush Line border, 12px well radius, text ≥ 11.5px. Do not add `page`, `ink` or `muted` to new code.
+- Streak on the demo comes from `DEMO_STREAK` in `src/demo/snapshot.ts` until the streak API exists; then pass the real `streakDays` into `moodOf()` and delete the constant.
+- The app name "Ví Nhỏ" is temporary and lives in `APP_NAME` (`src/components/Budget.tsx`), the page titles in `src/main.tsx` and `index.html`. Rename in those places only.
+
+### Working notes
+- After editing `tailwind.config.js`, restart `npm run dev:web`. The dev server keeps serving the old token set otherwise, and screenshots will show the wrong font and colors.
+- Check UI changes at 390×844 and 1440×900, and run scene A end to end: Minh Anh → add 390.000đ to Ăn uống → Ví stressed → apply the first suggestion → toast → Ví worried.
+- When a UI part is finished, add a 1–2 sentence entry to `docs/DECISIONS.md`: what was chosen and why.

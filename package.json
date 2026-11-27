@@ -12,6 +12,7 @@
     "build": "npm run build -w api && npm run build -w web",
     "test": "npm test -w api",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w api && npm run typecheck -w web",
-    "eval:intent": "npm run eval:intent -w api"
+    "eval:intent": "npm run eval:intent -w api",
+    "eval:answers": "npm run eval:answers -w api"
   }
 }

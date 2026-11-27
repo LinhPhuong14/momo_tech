@@ -1,6 +1,21 @@
-# [AppName] — Trợ lý Ngân sách Chủ động (MoMo Tech Contest 2026)
+# Ví Nhỏ — Trợ lý Ngân sách Chủ động (MoMo Tech Contest 2026)
+
+> "Ví Nhỏ" là tên tạm, đổi ở `APP_NAME` (`web/src/components/Budget.tsx`), `web/src/main.tsx` và `web/index.html`.
 
 Web app mobile-first. Nó cảnh báo khi một danh mục sắp vượt ngân sách và gợi ý tái phân bổ. Chatbot tiếng Việt trả lời theo số liệu thật của người dùng, kèm card gợi ý quán ăn và sản phẩm.
+
+## Đọc trước khi code
+
+Đọc theo thứ tự, trước khi sửa phần liên quan:
+
+| File | Đọc khi | Nội dung chính |
+| --- | --- | --- |
+| `README.md` (file này) | Luôn luôn | Cách chạy, lệnh kiểm tra, cấu trúc, endpoint |
+| `docs/DECISIONS.md` | Luôn luôn, nhất là trước khi đổi hướng sản phẩm hay UI | Các quyết định đã chốt và lý do. Mỗi khi xong một phần, thêm 1 mục 1–2 câu |
+| `web/PRODUCT.md` | Trước khi làm UI, copy hay tính năng mới | Người dùng, mục đích, ràng buộc, những gì không được bịa |
+| `web/DESIGN.md` | Trước khi sửa bất kỳ thứ gì trong `web/` | Hệ thống thiết kế (màu MoMo, Manrope, bo góc, shadow, nhân vật Ví) và mục **Change Boundaries**: những quyết định không được refactor nếu chưa ghi vào `docs/DECISIONS.md` |
+| `shared/src/contract.ts` | Trước khi đổi API hoặc dữ liệu web nhận | Contract web ↔ api. Đổi = báo cả nhóm |
+| `shared/src/mood.ts` | Trước khi đụng tới nhân vật Ví hay trạng thái ngân sách | `moodOf()`: nguồn duy nhất suy ra nét mặt và câu nói từ số liệu API |
 
 ## Chạy local trong 2 phút (không cần DB, không cần API key)
 
@@ -8,7 +23,7 @@ Web app mobile-first. Nó cảnh báo khi một danh mục sắp vượt ngân s
 npm install
 cp api/.env.example api/.env      # mặc định: DATA_SOURCE=memory, LLM_PROVIDER=mock
 npm run dev:api                   # http://localhost:8080
-npm run dev:web                   # http://localhost:5173 (tự đăng nhập demo1, mở màn chat)
+npm run dev:web                   # http://localhost:5173 → landing; /demo → app điện thoại; /chat → chat độc lập
 ```
 
 Thử nhanh bằng curl (DEMO_MODE cho dùng header `x-demo-user`):
@@ -47,7 +62,7 @@ npm run db:seed -w api       # idempotent: nạp lại demo1, demo2
 
 | Lệnh | Việc |
 | --- | --- |
-| `npm test` | 50 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, API end-to-end cảnh A |
+| `npm test` | 60 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, API end-to-end cảnh A |
 | `npm run typecheck` | TypeScript strict cho shared, api, web |
 | `npm run eval:intent` | Độ chính xác intent trên `api/eval/intents.jsonl` |
 | `npm run build` | Build api (tsup) + web (vite) |
@@ -56,6 +71,7 @@ npm run db:seed -w api       # idempotent: nạp lại demo1, demo2
 
 ```
 shared/src/contract.ts   ← CONTRACT API (web ↔ api). Đổi = PR + báo nhóm.
+shared/src/mood.ts       moodOf(): trạng thái ngân sách → nét mặt + câu nói của Ví
 api/src/
   config.ts              env (zod)
   lib/                   time (giờ VN), money (parse "150k", "1tr2"…), text
@@ -66,7 +82,13 @@ api/src/
   chat/                  context (số liệu do code tính), session (20 lượt), orchestrator
   routes/index.ts        tất cả endpoint
 api/eval/intents.jsonl   bộ câu đo intent (Tùng bổ sung)
-web/src/                 vỏ tạm + ChatPage + RecCards (Thắng thay vỏ bằng router thật)
+web/src/
+  pages/Landing.tsx      / — trang giới thiệu
+  demo/                  /demo — app điện thoại (DemoApp), client API + dự phòng offline, snapshot seed
+  components/            Vi (nhân vật SVG 4 tâm trạng), Icon, Budget (CategoryRow, Wordmark), RecCards
+  pages/ChatPage.tsx     màn chat (dùng độc lập ở /chat hoặc nhúng trong demo)
+  router.tsx             router tạm theo pathname (Thắng thay bằng router thật)
+docs/DECISIONS.md        quyết định sản phẩm và lý do
 ```
 
 ## Endpoint hiện có

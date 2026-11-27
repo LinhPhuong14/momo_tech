@@ -7,7 +7,170 @@ body,
 #root {
   height: 100%;
 }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px; /* anchor không bị header sticky che */
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  font-feature-settings: 'tnum' 0;
+}
+::selection {
+  background: #fce4f1;
+  color: #a50064;
+}
+input,
+textarea {
+  caret-color: #d4007a;
+}
+:focus-visible {
+  outline: 2px solid #d4007a;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #eedde7 transparent;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.text-balance {
+  text-wrap: balance;
+}
 /* iOS Safari: 100vh bị thanh địa chỉ che → dùng dvh */
 .h-screen-safe {
   height: 100dvh;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cụm nhấn H1: gradient accent → primary, có màu đặc dự phòng */
+.grad-text {
+  color: #a50064;
+}
+@supports (-webkit-background-clip: text) or (background-clip: text) {
+  .grad-text {
+    background: linear-gradient(180deg, #d4007a 0%, #a50064 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+/* Quầng sáng + lưới mờ sau hero (lớp nền, không nhận sự kiện) */
+.hero-glow {
+  background:
+    radial-gradient(48% 42% at 50% 34%, rgba(212, 0, 122, 0.16) 0%, rgba(212, 0, 122, 0) 70%),
+    radial-gradient(30% 30% at 78% 18%, rgba(255, 165, 0, 0.08) 0%, rgba(255, 165, 0, 0) 70%);
+}
+.hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(165, 0, 100, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(165, 0, 100, 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(60% 55% at 50% 30%, #000 0%, transparent 75%);
+  -webkit-mask-image: radial-gradient(60% 55% at 50% 30%, #000 0%, transparent 75%);
+}
+
+/* ───── Nhân vật Ví ───── */
+.vi-body {
+  transform-origin: 60px 104px;
+  transform-box: view-box;
+}
+.vi[data-mood='calm'] .vi-body {
+  animation: vi-breathe 4.2s ease-in-out infinite;
+}
+.vi[data-mood='worried'] .vi-body {
+  animation: vi-sway 2.6s ease-in-out infinite;
+}
+.vi[data-mood='stressed'] .vi-body {
+  animation: vi-shiver 0.9s ease-in-out infinite;
+}
+.vi[data-mood='celebrate'] .vi-body {
+  animation: vi-hop 1.1s cubic-bezier(0.3, 0, 0.3, 1) infinite;
+}
+.vi-face {
+  animation: vi-pop 360ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: 60px 70px;
+  transform-box: view-box;
+}
+.vi-confetti {
+  animation: vi-confetti 1.1s ease-out infinite;
+  transform-box: view-box;
+}
+.vi-drop {
+  animation: vi-drip 2.6s ease-in infinite;
+  transform-box: view-box;
+}
+@keyframes vi-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.015, 1.03); }
+}
+@keyframes vi-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+@keyframes vi-shiver {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-1.5px); }
+  40% { transform: translateX(1.5px); }
+  60% { transform: translateX(-1px); }
+  80% { transform: translateX(1px); }
+}
+@keyframes vi-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  15% { transform: translateY(0) scale(1.06, 0.94); }
+  45% { transform: translateY(-9px) scale(0.97, 1.04); }
+  75% { transform: translateY(0) scale(1.03, 0.97); }
+}
+@keyframes vi-pop {
+  from { transform: scale(0.86); opacity: 0.2; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes vi-confetti {
+  0% { transform: translateY(4px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(-6px); opacity: 0.2; }
+}
+@keyframes vi-drip {
+  0%, 30% { transform: translateY(0); opacity: 1; }
+  90% { transform: translateY(8px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 0; }
+}
+
+/* Bong bóng câu nói đổi theo mood */
+.say-in {
+  animation: say-in 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes say-in {
+  from { opacity: 0.5; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.sheet-in {
+  animation: sheet-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes sheet-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.fade-in {
+  animation: fade-in 200ms ease-out;
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

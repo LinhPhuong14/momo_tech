@@ -1,0 +1,52 @@
+/** Bộ icon vẽ tay, lưới 24, nét 1.8, đầu tròn. Tên khớp `CategoryBudgetView.icon` của API. */
+const PATHS: Record<string, string> = {
+  utensils: 'M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M9 3v6M17 21V3c-2 1.5-3 4-3 7 0 2 1 3 3 3',
+  car: 'M5 16h14M6.5 16v2.5M17.5 16v2.5M4 16v-3.5L6 7.5A2 2 0 0 1 7.9 6h8.2a2 2 0 0 1 1.9 1.5l2 5V16M4.5 12.5h15M7.5 13.5h.01M16.5 13.5h.01',
+  'shopping-bag': 'M5 8h14l-1 12.2a1 1 0 0 1-1 .8H7a1 1 0 0 1-1-.8L5 8ZM9 10V7a3 3 0 0 1 6 0v3',
+  film: 'M4 5h16v14H4zM4 9h16M4 15h16M8 5v14M16 5v14',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6M9 16h3',
+  'more-horizontal': 'M6 12h.01M12 12h.01M18 12h.01',
+  plus: 'M12 5v14M5 12h14',
+  home: 'M4 11 12 4l8 7M6 9.5V20h4.5v-5h3v5H18V9.5',
+  chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16ZM10 20.5a2 2 0 0 0 4 0',
+  'arrow-right': 'M5 12h14M13 6l6 6-6 6',
+  'arrow-left': 'M19 12H5M11 6l-6 6 6 6',
+  check: 'M5 12.5 10 17l9-10',
+  x: 'M6 6l12 12M18 6 6 18',
+  shield: 'M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3ZM9 12l2 2 4-4',
+  refresh: 'M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4',
+  users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 3 3 6',
+  'chevron-down': 'M6 9l6 6 6-6',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  tag: 'M3 12V4h8l10 10-8 8L3 12ZM7.5 8h.01',
+  flame: 'M12 21c4 0 7-2.7 7-6.5 0-3-2-5.5-4-7.5 0 2.5-1.5 4-3 4 0-3-1.5-6-4-8 0 4-5 6.5-5 11.5C3 18.3 7 21 12 21Z',
+  transfer: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4',
+  send: 'M4 12 20 4l-6 16-3-7-7-1Z',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  wifi: 'M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
+};
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 20, className = '', label }: { name: string; size?: number; className?: string; label?: string }) {
+  const d = PATHS[name] ?? PATHS['more-horizontal'];
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`shrink-0 ${className}`}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      <path d={d} />
+    </svg>
+  );
+}
