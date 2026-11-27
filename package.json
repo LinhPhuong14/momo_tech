@@ -13,6 +13,8 @@
     "test": "npm test -w api",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w api && npm run typecheck -w web",
     "eval:intent": "npm run eval:intent -w api",
-    "eval:answers": "npm run eval:answers -w api"
+    "eval:answers": "npm run eval:answers -w api",
+    "deploy:web": "vercel deploy",
+    "deploy:web:prod": "vercel deploy --prod"
   }
 }

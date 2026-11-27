@@ -109,5 +109,6 @@ Chưa có, thuộc phần của Thắng: login email/password, `POST /api/budget
 ## Deploy
 
 - API: Render, dùng `render.yaml`. Free tier ngủ sau 15 phút, nên trong kỳ chấm chuyển sang gói starter.
-- Web: Vercel, root `web`, build `npm run build -w web`, env `VITE_API_URL=https://<api>.onrender.com`.
+- Web: Vercel, Root Directory `web`. `web/vercel.json` đã đặt sẵn lệnh cài và build từ gốc monorepo (`npm ci`, `npm run build -w web`), output `dist`, SPA rewrite và cache font. Env: `VITE_API_URL=https://<api>.onrender.com` (nhúng lúc build, đổi xong phải redeploy).
+  - Deploy bằng CLI: `npm i -g vercel`, `vercel login`, `vercel link` ở gốc repo (chọn Root Directory `web`), rồi `npm run deploy:web` (preview) hoặc `npm run deploy:web:prod`.
 - Đặt `CORS_ORIGIN` của API bằng URL Vercel.
