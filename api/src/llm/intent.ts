@@ -1,0 +1,138 @@
+import { z } from 'zod';
+import type { CategoryKey } from '@app/shared';
+import { parseMoney } from '../lib/money';
+import { normalizeVN } from '../lib/text';
+import type { LlmGateway } from './gateway';
+import { INTENT_SYSTEM } from './prompts';
+import type { RecIntentType } from '../services/recommendation';
+
+export type Intent = 'financial_query' | 'recommendation_query' | 'out_of_scope';
+
+export interface IntentResult {
+  intent: Intent;
+  intentType: RecIntentType | null;
+  maxBudget: number | null;
+  categoryHint: CategoryKey | null;
+  /** Chủ đề tài chính phát hiện bằng rule, dùng cho câu trả lời mẫu. */
+  topic: 'top_spending' | 'saving_tips' | 'overview' | 'category' | null;
+  source: 'quick_reply' | 'llm' | 'heuristic';
+}
+
+// ───────── Quick reply: đi thẳng, không gọi LLM ─────────
+const QUICK: Record<string, Omit<IntentResult, 'source'>> = {
+  'goi y an gi hom nay?': { intent: 'recommendation_query', intentType: 'food', maxBudget: null, categoryHint: 'food', topic: null },
+  'mua sam 200k?': { intent: 'recommendation_query', intentType: 'product', maxBudget: 200_000, categoryHint: 'shopping', topic: null },
+  'ngan sach thang nay?': { intent: 'financial_query', intentType: null, maxBudget: null, categoryHint: null, topic: 'overview' },
+  'chi nhieu nhat o dau?': { intent: 'financial_query', intentType: null, maxBudget: null, categoryHint: null, topic: 'top_spending' },
+  'goi y tiet kiem cho thang sau?': { intent: 'financial_query', intentType: null, maxBudget: null, categoryHint: null, topic: 'saving_tips' },
+};
+
+// ───────── Heuristic (fallback khi LLM lỗi + bản mock) ─────────
+const has = (s: string, words: string[]) => words.some((w) => new RegExp(`(^|[^a-z])${w}([^a-z]|$)`).test(s));
+
+const W = {
+  grocery: ['rau', 'rau cu', 'cu qua', 'thit', 'ca tuoi', 'ca hoi', 'trung', 'dau hu', 'dau phu', 'di cho', 'nau an', 'nau com', 'thuc pham', 'sieu thi', 'nguyen lieu'],
+  food: ['an gi', 'an o dau', 'an dau', 'uong gi', 'quan nao', 'quan an', 'mon gi', 'an trua', 'an toi', 'an sang', 'bua trua', 'bua toi', 'bua sang', 'dat do an', 'goi do an', 'pho', 'bun', 'com tam', 'lau', 'tra sua', 'an vat', 'nhau'],
+  product: ['mua', 'mua gi', 'mua sam', 'qua', 'kem chong nang', 'son', 'shopee', 'tiktok', 'lazada', 'qua tang', 'ao', 'giay', 'my pham', 'san pham', 'do dung', 'tai nghe'],
+  finance: ['ngan sach', 'con bao nhieu', 'con lai', 'da chi', 'chi tieu', 'chi nhieu', 'tieu', 'tiet kiem', 'vuot', 'thang nay', 'so du', 'streak', 'muc tieu', 'bao nhieu tien', 'tong', 'chi bao nhieu', 'het tien', 'du bao nhieu'],
+  recommendGeneric: ['goi y', 'nen', 'duoc gi', 'mua duoc'],
+};
+
+const CAT_WORDS: [CategoryKey, string[]][] = [
+  ['food', ['an uong', 'an', 'uong', 'do an', 'cafe', 'ca phe']],
+  ['transport', ['di chuyen', 'grab', 'xang', 'xe', 'taxi']],
+  ['shopping', ['mua sam', 'shopping', 'shopee']],
+  ['entertainment', ['giai tri', 'phim', 'cgv', 'netflix']],
+  ['bills', ['hoa don', 'tien dien', 'tien nuoc', 'internet', 'tien ich']],
+  ['other', ['khac']],
+];
+
+function categoryFromText(s: string): CategoryKey | null {
+  for (const [key, words] of CAT_WORDS) if (has(s, words)) return key;
+  return null;
+}
+
+export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
+  const s = normalizeVN(text);
+  const money = parseMoney(text);
+  const isGrocery = has(s, W.grocery);
+  const isFood = has(s, W.food);
+  const isProduct = has(s, W.product);
+  const askRec = has(s, W.recommendGeneric) || (money !== null && (isGrocery || isFood || isProduct));
+  const isFinance = has(s, W.finance);
+
+  if (isGrocery || isFood || (isProduct && (askRec || money !== null))) {
+    // "chi nhiều nhất cho ăn uống" là câu tài chính, không phải gợi ý
+    if (isFinance && !askRec && money === null && !isFood) {
+      // rơi xuống nhánh tài chính
+    } else {
+      const intentType: RecIntentType = isGrocery ? 'grocery' : isFood ? 'food' : 'product';
+      return {
+        intent: 'recommendation_query',
+        intentType,
+        maxBudget: money,
+        categoryHint: intentType === 'food' ? 'food' : 'shopping',
+        topic: null,
+      };
+    }
+  }
+  if (isFinance || categoryFromText(s)) {
+    const topic = has(s, ['nhieu nhat', 'chi nhieu', 'di dau', 'o dau'])
+      ? 'top_spending'
+      : has(s, ['tiet kiem', 'meo'])
+        ? 'saving_tips'
+        : categoryFromText(s)
+          ? 'category'
+          : 'overview';
+    return { intent: 'financial_query', intentType: null, maxBudget: money, categoryHint: categoryFromText(s), topic };
+  }
+  return { intent: 'out_of_scope', intentType: null, maxBudget: null, categoryHint: null, topic: null };
+}
+
+// ───────── LLM ─────────
+const CAT = z.enum(['food', 'transport', 'shopping', 'entertainment', 'bills', 'other']);
+const LlmIntentSchema = z.object({
+  intent: z.enum(['financial_query', 'recommendation_query', 'out_of_scope']),
+  intent_type: z.enum(['food', 'product', 'grocery']).nullable().optional(),
+  max_budget: z.number().int().positive().nullable().optional(),
+  category_hint: CAT.nullable().optional().catch(null),
+});
+
+export async function classifyIntent(llm: LlmGateway, text: string): Promise<IntentResult> {
+  const quick = QUICK[normalizeVN(text)];
+  if (quick) return { ...quick, source: 'quick_reply' };
+
+  const heuristic = classifyHeuristic(text);
+  try {
+    const { data } = await llm.completeJson({
+      tag: 'intent',
+      tier: 'fast',
+      system: INTENT_SYSTEM,
+      messages: [{ role: 'user', content: text }],
+      maxTokens: 120,
+      temperature: 0,
+      mock: () =>
+        JSON.stringify({
+          intent: heuristic.intent,
+          intent_type: heuristic.intentType,
+          max_budget: heuristic.maxBudget,
+          category_hint: heuristic.categoryHint,
+        }),
+    });
+    const parsed = LlmIntentSchema.parse(data);
+    const regexMoney = parseMoney(text);
+    const intentType = parsed.intent === 'recommendation_query' ? (parsed.intent_type ?? 'food') : null;
+    return {
+      intent: parsed.intent,
+      intentType,
+      // Số tiền: ưu tiên regex (tất định) hơn LLM.
+      maxBudget: regexMoney ?? parsed.max_budget ?? null,
+      categoryHint:
+        parsed.category_hint ?? (intentType ? (intentType === 'food' ? 'food' : 'shopping') : heuristic.categoryHint),
+      topic: parsed.intent === 'financial_query' ? (heuristic.topic ?? 'overview') : null,
+      source: llm.providerName === 'mock' ? 'heuristic' : 'llm',
+    };
+  } catch {
+    return { ...heuristic, source: 'heuristic' };
+  }
+}

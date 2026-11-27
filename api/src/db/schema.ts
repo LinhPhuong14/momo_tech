@@ -1,0 +1,79 @@
+import { bigint, boolean, date, index, pgTable, serial, smallint, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+
+/** Spec 2.5 + bổ sung: alert_events (chống lặp cảnh báo), badges (streak), key danh mục cố định. Tiền = bigint VND. */
+
+export const users = pgTable('users', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull(),
+  passwordHash: text('password_hash'),
+  demoTemplate: varchar('demo_template', { length: 10 }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const budgetCategories = pgTable(
+  'budget_categories',
+  {
+    id: serial('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    month: varchar('month', { length: 7 }).notNull(), // YYYY-MM
+    key: varchar('key', { length: 64 }).notNull(),
+    label: text('label').notNull(),
+    icon: varchar('icon', { length: 40 }).notNull(),
+    monthlyLimit: bigint('monthly_limit', { mode: 'number' }), // null = không đặt
+    priority: smallint('priority').notNull().default(2), // 1..3
+  },
+  (t) => [uniqueIndex('budget_user_key_month').on(t.userId, t.key, t.month)],
+);
+
+export const transactions = pgTable(
+  'transactions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    category: varchar('category', { length: 64 }).notNull(),
+    merchant: text('merchant'),
+    transactionDate: date('transaction_date', { mode: 'string' }).notNull(),
+    description: text('description'),
+    isIncome: boolean('is_income').notNull().default(false),
+  },
+  (t) => [index('tx_user_date').on(t.userId, t.transactionDate)],
+);
+
+export const alertEvents = pgTable(
+  'alert_events',
+  {
+    id: serial('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    month: varchar('month', { length: 7 }).notNull(),
+    category: varchar('category', { length: 64 }).notNull(),
+    level: varchar('level', { length: 8 }).notNull(), // near | over
+    limitSnapshot: bigint('limit_snapshot', { mode: 'number' }).notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('open'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [index('alert_user_month').on(t.userId, t.month)],
+);
+
+export const reallocationHistory = pgTable('reallocation_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  month: varchar('month', { length: 7 }).notNull(),
+  fromCategory: varchar('from_category', { length: 64 }).notNull(),
+  toCategory: varchar('to_category', { length: 64 }).notNull(),
+  amount: bigint('amount', { mode: 'number' }).notNull(),
+  appliedAt: timestamp('applied_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+});
+
+/** Cho streak (T50, Thắng): huy hiệu 7/14/30 ngày, lưu vĩnh viễn. */
+export const badges = pgTable(
+  'badges',
+  {
+    id: serial('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    code: varchar('code', { length: 20 }).notNull(), // streak_7 | streak_14 | streak_30
+    earnedAt: timestamp('earned_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('badge_user_code').on(t.userId, t.code)],
+);

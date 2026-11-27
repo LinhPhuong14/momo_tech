@@ -1,0 +1,195 @@
+/**
+ * API CONTRACT — nguồn sự thật giữa web (Thắng) và api (Linh).
+ * Đổi file này = mở PR + báo cả nhóm trước khi merge.
+ * Tiền: số nguyên VND. Ngày: 'YYYY-MM-DD'. Tháng: 'YYYY-MM'. Giờ: Asia/Ho_Chi_Minh.
+ */
+
+// ───────── Danh mục ─────────
+export const DEFAULT_CATEGORY_KEYS = [
+  'food',
+  'transport',
+  'shopping',
+  'entertainment',
+  'bills',
+  'other',
+] as const;
+export type DefaultCategoryKey = (typeof DEFAULT_CATEGORY_KEYS)[number];
+/** Danh mục tùy chỉnh dùng key `custom_<slug>`. */
+export type CategoryKey = DefaultCategoryKey | `custom_${string}`;
+
+export const CATEGORY_LABELS: Record<DefaultCategoryKey, string> = {
+  food: 'Ăn uống',
+  transport: 'Di chuyển',
+  shopping: 'Mua sắm',
+  entertainment: 'Giải trí',
+  bills: 'Hóa đơn & Tiện ích',
+  other: 'Khác',
+};
+
+/** 1 = Thấp (bị cắt trước), 2 = Trung bình, 3 = Cao. */
+export type Priority = 1 | 2 | 3;
+export const PRIORITY_LABELS: Record<Priority, string> = { 1: 'Thấp', 2: 'Trung bình', 3: 'Cao' };
+
+// ───────── Lỗi chung ─────────
+export interface ApiError {
+  error: { code: string; message: string };
+}
+
+// ───────── Auth (mock SSO) ─────────
+export interface DemoLoginRequest {
+  account: 'demo1' | 'demo2';
+}
+export interface LoginResponse {
+  token: string;
+  user: { id: string; name: string };
+}
+
+// ───────── Dashboard (US-01) ─────────
+/** green < 70%, warning 70–90%, danger > 90% (spec US-01 rule 2). */
+export type BudgetStatus = 'none' | 'green' | 'warning' | 'danger' | 'over';
+
+export interface CategoryBudgetView {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  priority: Priority;
+  /** null = chưa đặt ngân sách cho danh mục này. */
+  limit: number | null;
+  spent: number;
+  /** limit - spent; âm khi vượt. null khi limit null. */
+  remaining: number | null;
+  /** 0..n, ví dụ 0.88. null khi limit null. */
+  pct: number | null;
+  status: BudgetStatus;
+  /** true khi có cảnh báo chưa xử lý → hiện badge "Xem gợi ý". */
+  hasAlert: boolean;
+}
+
+export interface DashboardResponse {
+  month: string;
+  totalLimit: number;
+  totalSpent: number;
+  categories: CategoryBudgetView[]; // đã sắp xếp: vượt/gần hết lên đầu
+}
+
+// ───────── Ngân sách (US-02) ─────────
+export interface BudgetUpsertItem {
+  key: CategoryKey;
+  label?: string; // bắt buộc với custom_
+  icon?: string;
+  limit: number | null;
+  priority: Priority;
+}
+export interface BudgetUpsertRequest {
+  month: string;
+  items: BudgetUpsertItem[];
+}
+
+// ───────── Giao dịch ─────────
+export interface CreateTransactionRequest {
+  amount: number; // > 0
+  category: CategoryKey;
+  merchant?: string;
+  date?: string; // mặc định hôm nay (VN)
+  description?: string;
+}
+
+/** Cảnh báo trả kèm khi tạo giao dịch (US-03 rule 1–2). */
+export interface BudgetAlert {
+  category: CategoryKey;
+  label: string;
+  level: 'near' | 'over'; // near: ≥90%, over: ≥100%
+  spent: number;
+  limit: number;
+  remaining: number; // âm khi vượt
+  excess: number; // 0 khi near
+  message: string; // ví dụ "Ngân sách Ăn uống còn lại 180.000đ"
+}
+
+export interface CreateTransactionResponse {
+  transaction: { id: string; amount: number; category: CategoryKey; date: string };
+  alert: BudgetAlert | null;
+}
+
+// ───────── Tái phân bổ (US-03) ─────────
+export interface ReallocationSuggestion {
+  fromCategory: CategoryKey;
+  fromLabel: string;
+  toCategory: CategoryKey;
+  toLabel: string;
+  transferAmount: number;
+  fromRemainingAfter: number;
+  fromPriority: Priority;
+  /** Câu giải thích 1 dòng (template hoặc LLM). */
+  explanation: string;
+}
+export interface ReallocationSuggestResponse {
+  exceededCategory: CategoryKey;
+  excess: number;
+  suggestions: ReallocationSuggestion[];
+  /** true khi không còn nguồn → UI hiện "Điều chỉnh tổng ngân sách". */
+  noSource: boolean;
+  lastAppliedAt: string | null;
+}
+export interface ReallocationApplyRequest {
+  fromCategory: CategoryKey;
+  toCategory: CategoryKey;
+  transferAmount: number;
+}
+
+// ───────── Gợi ý (US-04) ─────────
+export type PlatformKey = 'grabfood' | 'shopeefood' | 'shopee' | 'tiktok' | 'lazada' | 'baemin' | 'cgv' | 'grab' | 'be' | 'tiki';
+
+export interface ComboItem {
+  name: string;
+  price: number;
+  deeplink: string;
+}
+
+export interface RecommendationCard {
+  id: string;
+  type: 'food' | 'product' | 'combo';
+  name: string;
+  thumbnail_url: string;
+  price_display: string;
+  price_max: number;
+  platform: string;
+  platform_key: PlatformKey;
+  deeplink: string;
+  rating?: number | null;
+  tag?: string | null;
+  combo_items?: ComboItem[];
+}
+
+export interface SuggestionsResponse {
+  category: CategoryKey;
+  budget: number;
+  cards: RecommendationCard[];
+  /** Danh mục không có dữ liệu tuyển → link nền tảng chung. */
+  platformLinks: { platform: string; icon: PlatformKey; url: string; label: string }[];
+  message: string | null;
+}
+
+// ───────── Chat (US-06) ─────────
+export type ChatIntent = 'financial_query' | 'recommendation_query' | 'out_of_scope' | 'limit_reached';
+
+export interface ChatRequest {
+  message: string;
+  session_id: string;
+}
+
+export interface ChatResponse {
+  reply: string;
+  turn_count: number;
+  max_turns: number;
+  intent: ChatIntent;
+  recommendation_cards: RecommendationCard[] | null;
+}
+
+export const CHAT_MAX_TURNS = 20;
+export const QUICK_REPLIES = [
+  'Gợi ý ăn gì hôm nay?',
+  'Mua sắm 200k?',
+  'Ngân sách tháng này?',
+  'Chi nhiều nhất ở đâu?',
+] as const;

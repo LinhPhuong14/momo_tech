@@ -1,0 +1,155 @@
+import { randomUUID } from 'node:crypto';
+import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import pg from 'pg';
+import type { CategoryKey, Priority } from '@app/shared';
+import { buildSeed } from '../data/seed';
+import type { AlertEventRow, BudgetRow, ReallocationRow, Repo, TransactionRow, UserRow } from '../data/types';
+import { todayVN } from '../lib/time';
+import * as s from './schema';
+
+type Db = NodePgDatabase<typeof s>;
+
+export class PgRepo implements Repo {
+  readonly db: Db;
+  readonly pool: pg.Pool;
+
+  constructor(url: string) {
+    this.pool = new pg.Pool({ connectionString: url, max: 5, ssl: /sslmode=require|neon\.tech/.test(url) ? { rejectUnauthorized: false } : undefined });
+    this.db = drizzle(this.pool, { schema: s });
+  }
+
+  async close() {
+    await this.pool.end();
+  }
+
+  async getUser(id: string): Promise<UserRow | null> {
+    const [u] = await this.db.select().from(s.users).where(eq(s.users.id, id));
+    return u ? { id: u.id, name: u.name, email: u.email, passwordHash: u.passwordHash, demoTemplate: (u.demoTemplate as UserRow['demoTemplate']) ?? null } : null;
+  }
+
+  async listBudgets(userId: string, month: string): Promise<BudgetRow[]> {
+    const rows = await this.db
+      .select()
+      .from(s.budgetCategories)
+      .where(and(eq(s.budgetCategories.userId, userId), eq(s.budgetCategories.month, month)))
+      .orderBy(s.budgetCategories.id);
+    return rows.map((r) => ({ key: r.key as CategoryKey, label: r.label, icon: r.icon, limit: r.monthlyLimit, priority: r.priority as Priority }));
+  }
+
+  async upsertBudgets(userId: string, month: string, items: BudgetRow[]) {
+    if (items.length === 0) return;
+    await this.db
+      .insert(s.budgetCategories)
+      .values(items.map((i) => ({ userId, month, key: i.key, label: i.label, icon: i.icon, monthlyLimit: i.limit, priority: i.priority })))
+      .onConflictDoUpdate({
+        target: [s.budgetCategories.userId, s.budgetCategories.key, s.budgetCategories.month],
+        set: {
+          label: sql`excluded.label`,
+          icon: sql`excluded.icon`,
+          monthlyLimit: sql`excluded.monthly_limit`,
+          priority: sql`excluded.priority`,
+        },
+      });
+  }
+
+  async adjustLimit(userId: string, month: string, key: CategoryKey, delta: number) {
+    const res = await this.db
+      .update(s.budgetCategories)
+      .set({ monthlyLimit: sql`${s.budgetCategories.monthlyLimit} + ${delta}` })
+      .where(and(eq(s.budgetCategories.userId, userId), eq(s.budgetCategories.month, month), eq(s.budgetCategories.key, key)));
+    if (res.rowCount === 0) throw new Error(`Không có ngân sách cho ${key} tháng ${month}`);
+  }
+
+  async listTransactions(userId: string, from: string, to: string): Promise<TransactionRow[]> {
+    const rows = await this.db
+      .select()
+      .from(s.transactions)
+      .where(and(eq(s.transactions.userId, userId), gte(s.transactions.transactionDate, from), lte(s.transactions.transactionDate, to)));
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      amount: r.amount,
+      category: r.category as CategoryKey,
+      merchant: r.merchant,
+      date: r.transactionDate,
+      description: r.description,
+      isIncome: r.isIncome,
+    }));
+  }
+
+  async addTransaction(row: Omit<TransactionRow, 'id'>): Promise<TransactionRow> {
+    const [r] = await this.db
+      .insert(s.transactions)
+      .values({ userId: row.userId, amount: row.amount, category: row.category, merchant: row.merchant, transactionDate: row.date, description: row.description, isIncome: row.isIncome })
+      .returning();
+    return { ...row, id: r!.id };
+  }
+
+  async listAlerts(userId: string, month: string): Promise<AlertEventRow[]> {
+    const rows = await this.db.select().from(s.alertEvents).where(and(eq(s.alertEvents.userId, userId), eq(s.alertEvents.month, month)));
+    return rows.map((r) => ({
+      userId: r.userId,
+      month: r.month,
+      category: r.category as CategoryKey,
+      level: r.level as AlertEventRow['level'],
+      limitSnapshot: r.limitSnapshot,
+      status: r.status as AlertEventRow['status'],
+      createdAt: r.createdAt,
+    }));
+  }
+
+  async addAlert(row: AlertEventRow) {
+    await this.db.insert(s.alertEvents).values({ ...row, createdAt: row.createdAt });
+  }
+
+  async setAlertStatus(userId: string, month: string, category: CategoryKey, status: AlertEventRow['status']) {
+    await this.db
+      .update(s.alertEvents)
+      .set({ status })
+      .where(and(eq(s.alertEvents.userId, userId), eq(s.alertEvents.month, month), eq(s.alertEvents.category, category), eq(s.alertEvents.status, 'open')));
+  }
+
+  async addReallocation(row: Omit<ReallocationRow, 'id'>): Promise<ReallocationRow> {
+    const [r] = await this.db.insert(s.reallocationHistory).values(row).returning();
+    return { ...row, id: r!.id };
+  }
+
+  async listReallocations(userId: string, limit: number): Promise<ReallocationRow[]> {
+    const rows = await this.db
+      .select()
+      .from(s.reallocationHistory)
+      .where(eq(s.reallocationHistory.userId, userId))
+      .orderBy(desc(s.reallocationHistory.appliedAt))
+      .limit(limit);
+    return rows.map((r) => ({ ...r, fromCategory: r.fromCategory as CategoryKey, toCategory: r.toCategory as CategoryKey }));
+  }
+
+  /** Nạp seed cho 1 user trong 1 transaction (dùng cho seed script, reset, clone). */
+  async loadSeed(template: 'demo1' | 'demo2', userId: string): Promise<UserRow> {
+    const seed = buildSeed(template, userId, todayVN());
+    await this.db.transaction(async (tx) => {
+      await tx.delete(s.users).where(eq(s.users.id, userId)); // cascade xóa hết dữ liệu con
+      await tx.insert(s.users).values({ id: userId, name: seed.user.name, email: seed.user.email, passwordHash: null, demoTemplate: template });
+      for (const [month, rows] of Object.entries(seed.budgets)) {
+        await tx.insert(s.budgetCategories).values(rows.map((b) => ({ userId, month, key: b.key, label: b.label, icon: b.icon, monthlyLimit: b.limit, priority: b.priority })));
+      }
+      if (seed.transactions.length > 0) {
+        await tx.insert(s.transactions).values(
+          seed.transactions.map((t) => ({ userId, amount: t.amount, category: t.category, merchant: t.merchant, transactionDate: t.date, description: t.description, isIncome: t.isIncome })),
+        );
+      }
+    });
+    return seed.user;
+  }
+
+  async resetDemo(userId: string) {
+    const u = await this.getUser(userId);
+    if (!u?.demoTemplate) throw new Error('Chỉ khôi phục được tài khoản demo');
+    await this.loadSeed(u.demoTemplate, userId);
+  }
+
+  async cloneDemo(template: 'demo1' | 'demo2') {
+    return this.loadSeed(template, `u_${template}_${randomUUID().slice(0, 8)}`);
+  }
+}

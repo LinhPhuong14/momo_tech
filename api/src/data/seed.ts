@@ -1,0 +1,138 @@
+import { CATEGORY_LABELS, type DefaultCategoryKey, type Priority } from '@app/shared';
+import { addDays, monthOf, previousMonth } from '../lib/time';
+import type { BudgetRow, TransactionRow, UserRow } from './types';
+
+/**
+ * STORYBOARD SỐ LIỆU DEMO (T05 — Tùng là chủ, Linh cập nhật seed theo).
+ * Ngày luôn tính tương đối theo "hôm nay" nên demo chạy được vào bất kỳ ngày nào.
+ *
+ * demo1 — Cảnh A (vượt ngân sách + tái phân bổ):
+ *   Ăn uống 1.760.000 / 2.000.000 (88%, vàng). BGK thêm 390.000 → 2.150.000 (vượt 150.000).
+ *   Nguồn hợp lệ (bỏ ưu tiên Cao): Giải trí P1 dư 400.000 → Mua sắm P1 dư 250.000 → Khác P2 dư 180.000.
+ *   Khớp AC US-03 scenario 2 (Giải trí trước Mua sắm, Di chuyển P3 không xuất hiện).
+ * demo2 — Cảnh streak: 6 ngày đạt mục tiêu liên tiếp (hôm qua → 6 ngày trước), ngày thứ 7 trước vượt.
+ *   Mục tiêu ngày = (tổng ngân sách − Hóa đơn) / số ngày trong tháng ≈ 170.000.
+ */
+
+export const ICONS: Record<DefaultCategoryKey, string> = {
+  food: 'utensils',
+  transport: 'car',
+  shopping: 'shopping-bag',
+  entertainment: 'film',
+  bills: 'receipt',
+  other: 'more-horizontal',
+};
+
+const DEFAULT_BUDGETS: { key: DefaultCategoryKey; limit: number; priority: Priority }[] = [
+  { key: 'food', limit: 2_000_000, priority: 2 },
+  { key: 'transport', limit: 800_000, priority: 3 },
+  { key: 'shopping', limit: 1_500_000, priority: 1 },
+  { key: 'entertainment', limit: 500_000, priority: 1 },
+  { key: 'bills', limit: 1_200_000, priority: 3 },
+  { key: 'other', limit: 300_000, priority: 2 },
+];
+
+export function defaultBudgets(): BudgetRow[] {
+  return DEFAULT_BUDGETS.map((b) => ({
+    key: b.key,
+    label: CATEGORY_LABELS[b.key],
+    icon: ICONS[b.key],
+    limit: b.limit,
+    priority: b.priority,
+  }));
+}
+
+const MERCHANTS: Record<DefaultCategoryKey, string[]> = {
+  food: ['Highlands Coffee', 'Cơm tấm', 'Phở', 'GrabFood', 'Bún bò', 'ShopeeFood'],
+  transport: ['Grab', 'Be', 'Xăng dầu', 'Gửi xe'],
+  shopping: ['Shopee', 'TikTok Shop', 'Lazada', 'Uniqlo'],
+  entertainment: ['CGV', 'Spotify', 'Netflix'],
+  bills: ['EVN điện', 'Nước', 'Internet FPT', 'Điện thoại'],
+  other: ['Quà tặng', 'Khác'],
+};
+
+export interface SeedData {
+  user: UserRow;
+  budgets: Record<string, BudgetRow[]>; // theo tháng
+  transactions: Omit<TransactionRow, 'id' | 'userId'>[];
+}
+
+/** Chia total thành n khoản (làm tròn 1.000đ), rải đều trong các ngày [first..today]. */
+function spread(
+  category: DefaultCategoryKey,
+  total: number,
+  n: number,
+  firstDay: string,
+  lastDay: string,
+): Omit<TransactionRow, 'id' | 'userId'>[] {
+  const days: string[] = [];
+  for (let d = firstDay; d <= lastDay; d = addDays(d, 1)) days.push(d);
+  const out: Omit<TransactionRow, 'id' | 'userId'>[] = [];
+  let left = total;
+  for (let i = 0; i < n; i++) {
+    const amount = i === n - 1 ? left : Math.round(total / n / 1000) * 1000;
+    left -= amount;
+    const merchants = MERCHANTS[category];
+    out.push({
+      amount,
+      category,
+      merchant: merchants[i % merchants.length] ?? null,
+      date: days[Math.floor((i * days.length) / n)] ?? lastDay,
+      description: null,
+      isIncome: false,
+    });
+  }
+  return out;
+}
+
+export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: string): SeedData {
+  const month = monthOf(today);
+  const prev = previousMonth(month);
+  const first = `${month}-01`;
+  const prevFirst = `${prev}-01`;
+  const prevLast = addDays(first, -1);
+
+  const user: UserRow =
+    template === 'demo1'
+      ? { id: userId, name: 'Minh Anh', email: 'demo1@test.com', passwordHash: null, demoTemplate: 'demo1' }
+      : { id: userId, name: 'Quang Huy', email: 'demo2@test.com', passwordHash: null, demoTemplate: 'demo2' };
+
+  // Tháng trước: chi gần đủ ngân sách, để month selector "←" có dữ liệu.
+  const prevTx = [
+    ...spread('food', 1_850_000, 8, prevFirst, prevLast),
+    ...spread('transport', 640_000, 5, prevFirst, prevLast),
+    ...spread('shopping', 1_320_000, 4, prevFirst, prevLast),
+    ...spread('entertainment', 380_000, 3, prevFirst, prevLast),
+    ...spread('bills', 1_150_000, 4, prevFirst, prevLast),
+    ...spread('other', 200_000, 2, prevFirst, prevLast),
+  ];
+
+  let curTx: Omit<TransactionRow, 'id' | 'userId'>[];
+  if (template === 'demo1') {
+    curTx = [
+      ...spread('food', 1_760_000, 9, first, today),
+      ...spread('transport', 520_000, 5, first, today),
+      ...spread('shopping', 1_250_000, 4, first, today),
+      ...spread('entertainment', 100_000, 1, first, today),
+      ...spread('bills', 1_150_000, 4, first, today),
+      ...spread('other', 120_000, 2, first, today),
+    ];
+  } else {
+    // demo2: 6 ngày gần nhất đạt (≤ 170k/ngày, không tính Hóa đơn), ngày thứ 7 vượt.
+    curTx = [];
+    const daily = [120_000, 95_000, 140_000, 60_000, 150_000, 110_000]; // hôm qua → 6 ngày trước
+    daily.forEach((amt, i) => {
+      const d = addDays(today, -(i + 1));
+      curTx.push({ amount: amt - 30_000, category: 'food', merchant: 'Cơm tấm', date: d, description: null, isIncome: false });
+      curTx.push({ amount: 30_000, category: 'transport', merchant: 'Grab', date: d, description: null, isIncome: false });
+    });
+    curTx.push({ amount: 260_000, category: 'shopping', merchant: 'Shopee', date: addDays(today, -7), description: null, isIncome: false });
+    curTx.push({ amount: 1_150_000, category: 'bills', merchant: 'EVN điện', date: addDays(today, -8), description: null, isIncome: false });
+  }
+
+  return {
+    user,
+    budgets: { [prev]: defaultBudgets(), [month]: defaultBudgets() },
+    transactions: [...prevTx, ...curTx],
+  };
+}

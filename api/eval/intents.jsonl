@@ -1,0 +1,30 @@
+{"text": "Còn bao nhiêu tiền ăn uống tháng này?", "intent": "financial_query", "category_hint": "food"}
+{"text": "con bao nhieu tien an uong", "intent": "financial_query", "category_hint": "food"}
+{"text": "Tháng này tôi chi nhiều nhất ở đâu?", "intent": "financial_query"}
+{"text": "ngân sách tháng này sao rồi", "intent": "financial_query"}
+{"text": "Mình có vượt ngân sách mua sắm chưa?", "intent": "financial_query", "category_hint": "shopping"}
+{"text": "tổng chi tiêu tháng này bao nhiêu", "intent": "financial_query"}
+{"text": "Gợi ý tiết kiệm cho tháng sau?", "intent": "financial_query"}
+{"text": "tien di chuyen con nhieu ko", "intent": "financial_query", "category_hint": "transport"}
+{"text": "Giải trí còn lại bao nhiêu vậy", "intent": "financial_query", "category_hint": "entertainment"}
+{"text": "hóa đơn điện nước tháng này hết bao nhiêu rồi", "intent": "financial_query", "category_hint": "bills"}
+{"text": "Hôm nay ăn gì với 150k?", "intent": "recommendation_query", "intent_type": "food", "max_budget": 150000}
+{"text": "hom nay an gi voi 150k", "intent": "recommendation_query", "intent_type": "food", "max_budget": 150000}
+{"text": "Gợi ý ăn gì hôm nay?", "intent": "recommendation_query", "intent_type": "food"}
+{"text": "trưa nay ăn ở đâu tầm 50 nghìn", "intent": "recommendation_query", "intent_type": "food", "max_budget": 50000}
+{"text": "tối nay đặt lẩu cho 2 người 300k được không", "intent": "recommendation_query", "intent_type": "food", "max_budget": 300000}
+{"text": "có 80k thì ăn bún hay phở", "intent": "recommendation_query", "intent_type": "food", "max_budget": 80000}
+{"text": "Ăn gì với 5k?", "intent": "recommendation_query", "intent_type": "food", "max_budget": 5000}
+{"text": "uống trà sữa gì dưới 60k", "intent": "recommendation_query", "intent_type": "food", "max_budget": 60000}
+{"text": "Mua rau củ 100k được gì?", "intent": "recommendation_query", "intent_type": "grocery", "max_budget": 100000}
+{"text": "mua rau cu qua 100k duoc gi", "intent": "recommendation_query", "intent_type": "grocery", "max_budget": 100000}
+{"text": "đi chợ nấu cơm tối 2 người với 120 nghìn", "intent": "recommendation_query", "intent_type": "grocery", "max_budget": 120000}
+{"text": "Mua sắm 200k?", "intent": "recommendation_query", "intent_type": "product", "max_budget": 200000}
+{"text": "có 1tr2 nên mua gì trên shopee", "intent": "recommendation_query", "intent_type": "product", "max_budget": 1200000}
+{"text": "mua quà sinh nhật cho bạn tầm 300k", "intent": "recommendation_query", "intent_type": "product", "max_budget": 300000}
+{"text": "kem chống nắng nào dưới 200k", "intent": "recommendation_query", "intent_type": "product", "max_budget": 200000}
+{"text": "Hôm nay thời tiết Hà Nội thế nào?", "intent": "out_of_scope"}
+{"text": "kết quả bóng đá tối qua", "intent": "out_of_scope"}
+{"text": "viết giúp tôi đoạn code python", "intent": "out_of_scope"}
+{"text": "kể chuyện cười đi", "intent": "out_of_scope"}
+{"text": "giá vàng hôm nay bao nhiêu", "intent": "out_of_scope"}

@@ -1,0 +1,32 @@
+# Render Blueprint cho API. Web deploy lên Vercel (root: web, build: npm run build -w web, output: web/dist).
+services:
+  - type: web
+    name: budget-assistant-api
+    runtime: node
+    plan: free # đổi sang starter (~7 USD/tháng) trong kỳ chấm để không bị ngủ
+    buildCommand: npm ci && npm run build -w api
+    startCommand: npm run db:migrate -w api && npm run start -w api
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DATA_SOURCE
+        value: postgres
+      - key: DATABASE_URL
+        sync: false # dán chuỗi Neon
+      - key: LLM_PROVIDER
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: LLM_MODEL_FAST
+        sync: false
+      - key: LLM_MODEL_SMART
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false # URL Vercel
+      - key: DEMO_MODE
+        value: 'true'

@@ -1,0 +1,98 @@
+import { formatVND, type CategoryKey, type Priority } from '@app/shared';
+import type { Repo } from '../data/types';
+import { buildCategoryViews } from '../services/budget';
+import { daysLeftInMonth, firstDayOfMonth, monthOf, todayVN } from '../lib/time';
+
+/**
+ * Ảnh chụp tài chính của user — số liệu do CODE tính, LLM chỉ diễn đạt.
+ * Mọi con số LLM được phép nói ra đều phải nằm trong allowedAmounts().
+ */
+export interface FinanceContext {
+  month: string; // YYYY-MM
+  today: string; // YYYY-MM-DD
+  daysLeft: number; // tính cả hôm nay
+  categories: {
+    key: CategoryKey;
+    label: string;
+    priority: Priority;
+    limit: number | null;
+    spent: number;
+    remaining: number | null;
+    pct: number | null;
+    /** remaining / daysLeft, làm tròn xuống 1.000đ; null nếu không có limit. */
+    perDayLeft: number | null;
+  }[];
+  totalLimit: number;
+  totalSpent: number;
+  totalRemaining: number;
+  top: { key: CategoryKey; label: string; spent: number } | null;
+}
+
+export async function buildFinanceContext(repo: Repo, userId: string, now = new Date()): Promise<FinanceContext> {
+  const today = todayVN(now);
+  const month = monthOf(today);
+  const [budgets, txns] = await Promise.all([
+    repo.listBudgets(userId, month),
+    repo.listTransactions(userId, firstDayOfMonth(month), today),
+  ]);
+  const views = buildCategoryViews(budgets, txns);
+  const daysLeft = daysLeftInMonth(today);
+  const categories = views.map((v) => ({
+    key: v.key,
+    label: v.label,
+    priority: v.priority,
+    limit: v.limit,
+    spent: v.spent,
+    remaining: v.remaining,
+    pct: v.pct,
+    perDayLeft: v.remaining === null ? null : Math.max(0, Math.floor(v.remaining / daysLeft / 1000) * 1000),
+  }));
+  const totalLimit = categories.reduce((s, c) => s + (c.limit ?? 0), 0);
+  const totalSpent = categories.reduce((s, c) => s + c.spent, 0);
+  const topCat = [...categories].sort((a, b) => b.spent - a.spent)[0];
+  return {
+    month,
+    today,
+    daysLeft,
+    categories,
+    totalLimit,
+    totalSpent,
+    totalRemaining: totalLimit - totalSpent,
+    top: topCat && topCat.spent > 0 ? { key: topCat.key, label: topCat.label, spent: topCat.spent } : null,
+  };
+}
+
+/** Các số tiền LLM được phép nhắc tới (number guard). */
+export function allowedAmounts(ctx: FinanceContext, extra: number[] = []): number[] {
+  const out = new Set<number>(extra);
+  for (const c of ctx.categories) {
+    for (const v of [c.limit, c.spent, c.remaining, c.perDayLeft]) {
+      if (v !== null) {
+        out.add(v);
+        out.add(Math.abs(v)); // "vượt 150.000đ" là |remaining|
+      }
+    }
+  }
+  [ctx.totalLimit, ctx.totalSpent, ctx.totalRemaining, Math.abs(ctx.totalRemaining)].forEach((v) => out.add(v));
+  return [...out];
+}
+
+/** Bản text gọn để nhét vào system prompt (đã format sẵn, LLM chỉ việc chép). */
+export function contextForPrompt(ctx: FinanceContext): string {
+  const [y, m] = ctx.month.split('-');
+  const lines = ctx.categories.map((c) => {
+    if (c.limit === null) return `- ${c.label}: đã chi ${formatVND(c.spent)} (chưa đặt ngân sách)`;
+    const state =
+      (c.remaining ?? 0) < 0
+        ? `VƯỢT ${formatVND(-(c.remaining ?? 0))}`
+        : `còn lại ${formatVND(c.remaining ?? 0)} (≈ ${formatVND(c.perDayLeft ?? 0)}/ngày cho ${ctx.daysLeft} ngày còn lại)`;
+    return `- ${c.label} [ưu tiên ${c.priority}]: đã chi ${formatVND(c.spent)} / ngân sách ${formatVND(c.limit)}, ${state}`;
+  });
+  return [
+    `Tháng ${m}/${y}, hôm nay ${ctx.today}, còn ${ctx.daysLeft} ngày (tính cả hôm nay).`,
+    `Tổng: đã chi ${formatVND(ctx.totalSpent)} / ngân sách ${formatVND(ctx.totalLimit)}, còn lại ${formatVND(ctx.totalRemaining)}.`,
+    ctx.top ? `Chi nhiều nhất: ${ctx.top.label} (${formatVND(ctx.top.spent)}).` : 'Chưa có giao dịch tháng này.',
+    'Theo danh mục:',
+    ...lines,
+  ].join('\n');
+}

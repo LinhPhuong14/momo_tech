@@ -1,0 +1,75 @@
+import type { CategoryKey, Priority } from '@app/shared';
+
+export interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  /** null với tài khoản demo (đăng nhập 1 chạm). */
+  passwordHash: string | null;
+  /** id tài khoản mẫu nếu là bản nhân bản demo. */
+  demoTemplate: 'demo1' | 'demo2' | null;
+}
+
+export interface BudgetRow {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  /** null = không đặt ngân sách. */
+  limit: number | null;
+  priority: Priority;
+}
+
+export interface TransactionRow {
+  id: string;
+  userId: string;
+  amount: number; // VND, > 0
+  category: CategoryKey;
+  merchant: string | null;
+  date: string; // YYYY-MM-DD (giờ VN)
+  description: string | null;
+  isIncome: boolean;
+}
+
+export interface AlertEventRow {
+  userId: string;
+  month: string;
+  category: CategoryKey;
+  level: 'near' | 'over';
+  /** limit lúc phát cảnh báo; limit đổi → cho phép cảnh báo lại. */
+  limitSnapshot: number;
+  status: 'open' | 'dismissed' | 'resolved';
+  createdAt: string;
+}
+
+export interface ReallocationRow {
+  id: string;
+  userId: string;
+  month: string;
+  fromCategory: CategoryKey;
+  toCategory: CategoryKey;
+  amount: number;
+  appliedAt: string; // ISO
+}
+
+/**
+ * Lớp truy cập dữ liệu. Có 2 bản: memoryRepo (dev/test) và pgRepo (prod).
+ * Service KHÔNG import thẳng DB, chỉ dùng interface này.
+ */
+export interface Repo {
+  getUser(id: string): Promise<UserRow | null>;
+  listBudgets(userId: string, month: string): Promise<BudgetRow[]>;
+  upsertBudgets(userId: string, month: string, items: BudgetRow[]): Promise<void>;
+  /** Cộng/trừ limit của 1 danh mục (dùng cho tái phân bổ). */
+  adjustLimit(userId: string, month: string, key: CategoryKey, delta: number): Promise<void>;
+  listTransactions(userId: string, from: string, to: string): Promise<TransactionRow[]>;
+  addTransaction(row: Omit<TransactionRow, 'id'>): Promise<TransactionRow>;
+  listAlerts(userId: string, month: string): Promise<AlertEventRow[]>;
+  addAlert(row: AlertEventRow): Promise<void>;
+  setAlertStatus(userId: string, month: string, category: CategoryKey, status: AlertEventRow['status']): Promise<void>;
+  addReallocation(row: Omit<ReallocationRow, 'id'>): Promise<ReallocationRow>;
+  listReallocations(userId: string, limit: number): Promise<ReallocationRow[]>;
+  /** Xóa dữ liệu của user và nạp lại seed theo tài khoản mẫu. */
+  resetDemo(userId: string): Promise<void>;
+  /** Tạo user mới mang dữ liệu seed của mẫu, trả id. */
+  cloneDemo(template: 'demo1' | 'demo2'): Promise<UserRow>;
+}
