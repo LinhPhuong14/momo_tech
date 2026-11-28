@@ -106,3 +106,24 @@ describe('danh mục có giao dịch nhưng chưa có ngân sách', () => {
     expect(d.body.categories[0]).toMatchObject({ key: 'food', label: 'Ăn uống', icon: 'utensils', limit: null, spent: 45_000 });
   });
 });
+
+describe('GET /api/dashboard?month= (US-01: chuyển xem tháng trước)', () => {
+  const D = { 'x-demo-user': 'demo1' };
+  it('tháng trước có số riêng, thêm chi hôm nay không làm đổi tháng trước', async () => {
+    const prev = previousMonth(month);
+    const p0 = await request(app).get(`/api/dashboard?month=${prev}`).set(D).expect(200);
+    expect(p0.body).toMatchObject({ month: prev, totalLimit: 6_300_000, totalSpent: 5_540_000 });
+    expect(p0.body.categories.find((c: { key: string }) => c.key === 'food')).toMatchObject({ spent: 1_850_000, hasAlert: false });
+
+    await request(app).post('/api/transactions').set(D).send({ amount: 390_000, category: 'food' }).expect(201);
+    const p1 = await request(app).get(`/api/dashboard?month=${prev}`).set(D);
+    expect(p1.body.totalSpent).toBe(5_540_000);
+    const now = await request(app).get('/api/dashboard').set(D);
+    expect(now.body.month).toBe(month);
+    expect(now.body.categories.find((c: { key: string }) => c.key === 'food').spent).toBe(2_150_000);
+  });
+
+  it('400 khi month sai định dạng', async () => {
+    await request(app).get('/api/dashboard?month=2026-1').set(D).expect(400);
+  });
+});

@@ -29,3 +29,12 @@ export function greetingVN(now = new Date()): string {
 export function monthSlash(month: string): string {
   return `${month.slice(5, 7)}/${month.slice(0, 4)}`;
 }
+
+/** ISO → '28/11 14:35' theo giờ VN (spec US-03: "Lần tái phân bổ gần nhất: DD/MM HH:MM"). */
+export function dateTimeVN(iso: string): string {
+  const d = new Date(iso);
+  // vi-VN in ngày/tháng là "28-11" nên ghép tay cho đúng "28/11"
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: '2-digit', month: '2-digit' }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('day')}/${get('month')} ${clockVN(d)}`;
+}

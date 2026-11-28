@@ -6,32 +6,36 @@ import {
   formatVND,
   moodOf,
   type CategoryBudgetView,
-  type CategoryKey,
   type DashboardResponse,
-  type ReallocationSuggestResponse,
+  type StreakResponse,
 } from '@app/shared';
 import { api, setUnauthorizedHandler } from '../api';
 import { Icon } from '../components/Icon';
-import { AddSheet, ReallocSheet } from '../components/Sheets';
+import { AddSheet } from '../components/Sheets';
 import { ToastStack, useToasts, type ToastFn } from '../components/Toasts';
-import { clockVN } from '../demo/time';
 import { BudgetSetup } from '../pages/BudgetSetup';
 import { ChatPage } from '../pages/ChatPage';
-import { ComingSoon } from '../pages/ComingSoon';
 import { Dashboard } from '../pages/Dashboard';
 import { Onboarding } from '../pages/Onboarding';
-import { Link, navigate } from '../router';
+import { Reallocation } from '../pages/Reallocation';
+import { Streak } from '../pages/Streak';
+import { Suggestions } from '../pages/Suggestions';
+import { Link, navigate, useLocation } from '../router';
 import { clearSession, getSession } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
+import { viewMonthOf } from './month';
+import { reallocationHref } from './links';
 import { APP_ROUTES } from './routes';
 
-type Sheet = { kind: 'add' } | { kind: 'realloc'; data: ReallocationSuggestResponse } | null;
+type Sheet = { kind: 'add' } | null;
 
 /** Khung chung của mọi màn sau đăng nhập: dữ liệu dashboard, toast, sheet thêm chi / tái phân bổ, thanh điều hướng. */
 export function AppShell({ path }: { path: string }) {
   const route = APP_ROUTES[path]!;
+  const { query } = useLocation();
   const [user] = useState(() => getSession()?.user ?? null);
   const [dash, setDash] = useState<DashboardResponse | null>(null);
+  const [streak, setStreak] = useState<StreakResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const { toasts, toast, clear } = useToasts();
@@ -43,11 +47,18 @@ export function AppShell({ path }: { path: string }) {
   const refresh = useCallback(async () => {
     try {
       setError(null);
-      setDash(await api.dashboard());
+      // Streak lỗi không chặn Tổng quan: Ví chỉ mất phần ăn mừng
+      const [d, s] = await Promise.all([api.dashboard(), api.streak().catch(() => null)]);
+      setDash(d);
+      if (s) {
+        setStreak(s);
+        const top = s.badges.filter((b) => s.just_earned.includes(b.code)).sort((a, b) => b.days - a.days)[0];
+        if (top) toast(`🏆 ${top.days} ngày liên tiếp!`, 'ok'); // US-05 AC: mốc 7/14/30 ngày
+      }
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     void refresh();
@@ -82,28 +93,17 @@ export function AppShell({ path }: { path: string }) {
     }
   }, [path, clear, toast]);
 
-  const openRealloc = useCallback(
-    async (category: CategoryKey) => {
-      try {
-        setSheet({ kind: 'realloc', data: await api.suggest(category) });
-      } catch (e) {
-        toast((e as Error).message, 'warn');
-      }
-    },
-    [toast],
-  );
-
   const logout = useCallback(() => {
     clearSession();
     navigate('/auth', { replace: true });
   }, []);
 
   const mood = useMemo(
-    () => (dash ? moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: null }) : null),
-    [dash],
+    () => (dash ? moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak?.streak_count ?? null }) : null),
+    [dash, streak],
   );
 
-  const state: AppState = { user, dash, error, mood, refresh, toast, flash, openAdd: () => setSheet({ kind: 'add' }), openRealloc, logout };
+  const state: AppState = { user, dash, error, mood, streak, updateStreak: setStreak, refresh, toast, flash, openAdd: () => setSheet({ kind: 'add' }), logout };
 
   return (
     <AppContext.Provider value={state}>
@@ -111,7 +111,14 @@ export function AppShell({ path }: { path: string }) {
         <div className="relative min-h-0 flex-1">
           <Page path={path} />
         </div>
-        {route.chrome === 'tabs' && <TabBar path={path} onAdd={() => setSheet({ kind: 'add' })} />}
+        {route.chrome === 'tabs' && (
+          <TabBar
+            path={path}
+            onAdd={() => setSheet({ kind: 'add' })}
+            // FLOW 2.3: đang xem tháng đã qua trên Tổng quan thì không thêm giao dịch
+            addDisabled={path === '/dashboard' && !!dash && viewMonthOf(query.get('month'), dash.month) !== dash.month}
+          />
+        )}
 
         <ToastStack toasts={toasts} onDismiss={clear} />
 
@@ -122,32 +129,12 @@ export function AppShell({ path }: { path: string }) {
             onSubmit={async (amount, category) => {
               const r = await api.addTransaction(amount, category);
               await refresh();
-              if (r.alert?.level === 'over') {
-                setSheet({ kind: 'realloc', data: await api.suggest(category) });
-              } else {
-                setSheet(null);
-                if (r.alert) toast(r.alert.message, 'warn');
-                else toast(`Đã thêm ${formatVND(amount)}`, 'ok');
-              }
-            }}
-          />
-        )}
-        {sheet?.kind === 'realloc' && (
-          <ReallocSheet
-            data={sheet.data}
-            onClose={() => setSheet(null)}
-            onApply={async (s) => {
-              await api.apply(s.fromCategory, s.toCategory, s.transferAmount);
-              await refresh();
+              // Vượt → mở thẳng màn tái phân bổ (US-03 rule 2); chạm 90% → toast có nút "Xem gợi ý" (FLOW 3.1)
+              if (r.alert?.level === 'over') return navigate(reallocationHref(category));
               setSheet(null);
-              toast(`Đã tái phân bổ ${formatVND(s.transferAmount)} từ ${s.fromLabel} sang ${s.toLabel} lúc ${clockVN()}`, 'ok');
+              if (r.alert) toast(r.alert.message, 'warn', { label: 'Xem gợi ý', onClick: () => navigate(reallocationHref(category)) });
+              else toast(`Đã thêm ${formatVND(amount)}`, 'ok');
             }}
-            onDismiss={async () => {
-              await api.dismiss(sheet.data.exceededCategory);
-              await refresh();
-              setSheet(null);
-            }}
-            onAdjust={() => navigate('/budget/setup')}
           />
         )}
       </div>
@@ -166,8 +153,14 @@ function Page({ path }: { path: string }): ReactNode {
       return <BudgetSetup />;
     case '/onboarding':
       return <Onboarding />;
+    case '/reallocation':
+      return <Reallocation />;
+    case '/suggestions':
+      return <Suggestions />;
+    case '/streak':
+      return <Streak />;
     default:
-      return <ComingSoon title={APP_ROUTES[path]!.title} back={APP_ROUTES[path]!.chrome === 'bare'} />;
+      return <Dashboard />; // mọi route trong APP_ROUTES đều có màn; nhánh này không chạy tới
   }
 }
 
@@ -193,7 +186,7 @@ const TABS = [
 ] as const;
 
 /** 4 tab + nút thêm chi nổi ở giữa (DESIGN.md · App bottom nav). Cài đặt nằm ở góc trên Tổng quan (US-02). */
-function TabBar({ path, onAdd }: { path: string; onAdd: () => void }) {
+function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void; addDisabled: boolean }) {
   const tab = (t: (typeof TABS)[number]) => (
     <Link
       key={t.href}
@@ -212,8 +205,10 @@ function TabBar({ path, onAdd }: { path: string; onAdd: () => void }) {
       <div className="flex flex-1 justify-center">
         <button
           onClick={onAdd}
-          aria-label="Thêm chi tiêu"
-          className="-mt-6 mb-1 grid h-14 w-14 place-items-center rounded-full bg-primary text-white shadow-cta ring-4 ring-white transition-colors hover:bg-accent"
+          disabled={addDisabled}
+          aria-label={addDisabled ? 'Thêm chi tiêu (chỉ thêm được cho tháng này)' : 'Thêm chi tiêu'}
+          title={addDisabled ? 'Chỉ thêm được cho tháng này' : undefined}
+          className="-mt-6 mb-1 grid h-14 w-14 place-items-center rounded-full bg-primary text-white shadow-cta ring-4 ring-white transition-colors hover:bg-accent disabled:bg-body/40 disabled:shadow-none"
         >
           <Icon name="plus" size={26} />
         </button>

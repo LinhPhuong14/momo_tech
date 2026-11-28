@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { CategoryKey, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
-import { EmailTakenError, type AlertEventRow, type BudgetRow, type ReallocationRow, type Repo, type TransactionRow, type UserRow } from '../data/types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
 import * as s from './schema';
 
@@ -144,6 +144,28 @@ export class PgRepo implements Repo {
       .orderBy(desc(s.reallocationHistory.appliedAt))
       .limit(limit);
     return rows.map((r) => ({ ...r, fromCategory: r.fromCategory as CategoryKey, toCategory: r.toCategory as CategoryKey }));
+  }
+
+  async getDailyGoal(userId: string): Promise<DailyGoal | null> {
+    const [u] = await this.db.select({ amount: s.users.dailyGoal, from: s.users.dailyGoalFrom }).from(s.users).where(eq(s.users.id, userId));
+    return u?.amount != null && u.from ? { amount: u.amount, from: u.from } : null;
+  }
+
+  async setDailyGoal(userId: string, goal: DailyGoal | null) {
+    await this.db
+      .update(s.users)
+      .set({ dailyGoal: goal?.amount ?? null, dailyGoalFrom: goal?.from ?? null })
+      .where(eq(s.users.id, userId));
+  }
+
+  async listBadges(userId: string): Promise<BadgeRow[]> {
+    const rows = await this.db.select().from(s.badges).where(eq(s.badges.userId, userId)).orderBy(s.badges.earnedAt);
+    return rows.map((r) => ({ code: r.code, earnedAt: r.earnedAt }));
+  }
+
+  async addBadge(userId: string, code: string): Promise<boolean> {
+    const rows = await this.db.insert(s.badges).values({ userId, code }).onConflictDoNothing().returning({ id: s.badges.id });
+    return rows.length > 0;
   }
 
   /** Nạp seed cho 1 user trong 1 transaction (dùng cho seed script, reset, clone). */

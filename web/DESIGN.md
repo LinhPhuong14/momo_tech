@@ -293,7 +293,7 @@ This section protects decisions that are easy to undo by accident. Anything list
 
 ### Known gaps (bring these up to the system, not the other way round)
 - `src/components/RecCards.tsx` still uses scaffold tokens (`bg-page`, `text-ink`, `text-muted`, `shadow-sm`, 10px text). When it is reworked (task L10), move it onto this system: Panel shadow, Blush Line border, 12px well radius, text ≥ 11.5px. Do not add `page`, `ink` or `muted` to new code.
-- Streak on the demo comes from `DEMO_STREAK` in `src/demo/snapshot.ts` until the streak API exists; then pass the real `streakDays` into `moodOf()` and delete the constant.
+- Streak comes from `GET /api/streak` in both the app and `/demo` and feeds `streakDays` into `moodOf()`. `DEMO_STREAK` in `src/demo/snapshot.ts` stays only for the offline path (Change Boundaries #6).
 - The app name "Ví Nhỏ" is temporary and lives in `APP_NAME` (`src/components/Budget.tsx`), the page titles in `src/main.tsx` and `index.html`. Rename in those places only.
 
 ### Working notes

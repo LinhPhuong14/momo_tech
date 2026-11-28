@@ -15,7 +15,7 @@ import { ToastStack, useToasts } from '../components/Toasts';
 import { ChatPage } from '../pages/ChatPage';
 import { Link } from '../router';
 import { connect, type DemoAccount, type DemoClient } from './client';
-import { DEMO_STREAK, DEMO_USERS } from './snapshot';
+import { DEMO_USERS } from './snapshot';
 import { clockVN, greetingVN, monthLabel } from './time';
 
 type Tab = 'home' | 'chat';
@@ -64,6 +64,7 @@ function Phone() {
   const [account, setAccount] = useState<DemoAccount | null>(null);
   const [client, setClient] = useState<DemoClient | null>(null);
   const [dash, setDash] = useState<DashboardResponse | null>(null);
+  const [streak, setStreak] = useState<number | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +91,9 @@ function Phone() {
     try {
       const c = await connect(acc);
       setClient(c);
-      setDash(await c.dashboard());
+      const [d, s] = await Promise.all([c.dashboard(), c.streak()]);
+      setDash(d);
+      setStreak(s.count);
       setTab('home');
     } catch (e) {
       setError((e as Error).message);
@@ -101,13 +104,18 @@ function Phone() {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (client) setDash(await client.dashboard());
-  }, [client]);
+    if (!client) return;
+    const [d, s] = await Promise.all([client.dashboard(), client.streak()]);
+    setDash(d);
+    setStreak(s.count);
+    if (s.justEarned) toast(`🏆 ${s.justEarned} ngày liên tiếp!`, 'ok');
+  }, [client, toast]);
 
   const leave = () => {
     setAccount(null);
     setClient(null);
     setDash(null);
+    setStreak(null);
     setSheet(null);
   };
 
@@ -115,7 +123,6 @@ function Phone() {
   if (connecting || !client || !dash)
     return <Connecting slow={slow} error={error} onRetry={() => start(account)} onBack={leave} />;
 
-  const streak = DEMO_STREAK[account];
   const mood = moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak });
 
   return (
@@ -324,7 +331,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
         <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-[13px] font-semibold text-body">{monthLabel(dash.month)} · còn chi được</p>
-            {streak !== null && (
+            {streak !== null && streak > 0 && (
               <p className="flex items-center gap-1 text-[13px] font-bold text-primary">
                 <Icon name="flame" size={15} /> {streak} ngày
               </p>

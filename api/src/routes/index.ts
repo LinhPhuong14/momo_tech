@@ -8,11 +8,15 @@ import {
   CUSTOM_CATEGORY_ICONS,
   DEFAULT_CATEGORY_KEYS,
   formatVND,
+  STREAK_MILESTONES,
   isDefaultCategory,
   type BudgetResponse,
   type CreateTransactionResponse,
   type ReallocationSuggestResponse,
   type SeedDemoResponse,
+  type StreakBadgeCode,
+  type StreakHistoryResponse,
+  type StreakResponse,
   type SuggestionsResponse,
 } from '@app/shared';
 import type { Config } from '../config';
@@ -27,7 +31,8 @@ import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth'
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
 import { evaluateAlert, suggestReallocation } from '../services/reallocation';
-import { recommend } from '../services/recommendation';
+import { MIN_BUDGET, recommend } from '../services/recommendation';
+import { autoGoal, computeStreak, LOOKBACK_DAYS, lookbackMonths, nextMilestone, streakHistory, type StreakInput } from '../services/streak';
 
 export interface Deps {
   cfg: Config;
@@ -201,6 +206,73 @@ export function buildRouter(d: Deps): Router {
     res.status(201).json(body);
   });
 
+  // ───── Streak (US-05, FLOW 6) ─────
+  async function streakInput(userId: string): Promise<StreakInput> {
+    const today = todayVN();
+    const months = lookbackMonths(today);
+    const [txns, override, ...budgets] = await Promise.all([
+      d.repo.listTransactions(userId, addDays(today, -LOOKBACK_DAYS), today),
+      d.repo.getDailyGoal(userId),
+      ...months.map((m) => d.repo.listBudgets(userId, m)),
+    ]);
+    return { today, txns, override, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) };
+  }
+
+  /** Tính streak và trao huy hiệu 7/14/30 ngày khi vừa chạm mốc (không có cron nên trao lúc đọc; huy hiệu giữ vĩnh viễn). */
+  async function streakSummary(userId: string): Promise<StreakResponse> {
+    const input = await streakInput(userId);
+    const s = computeStreak(input);
+    const have = await d.repo.listBadges(userId);
+    const justEarned: StreakBadgeCode[] = [];
+    for (const m of STREAK_MILESTONES) {
+      const code = `streak_${m}` as const;
+      if (s.count >= m && !have.some((b) => b.code === code) && (await d.repo.addBadge(userId, code))) justEarned.push(code);
+    }
+    const badges = justEarned.length > 0 ? await d.repo.listBadges(userId) : have;
+    const month = monthOf(input.today);
+    const t = s.today;
+    return {
+      streak_count: s.count,
+      daily_goal: t.goal,
+      auto_goal: autoGoal(input.budgets[month] ?? [], month),
+      goal_overridden: !!input.override && input.today >= input.override.from,
+      today_spent: t.spent,
+      today_status: t.status === 'met' ? 'on_track' : t.status === 'missed' ? 'over' : t.status,
+      goal_met_today: t.goal !== null && t.spent <= t.goal,
+      badges: badges
+        .filter((b) => /^streak_(7|14|30)$/.test(b.code))
+        .map((b) => ({ code: b.code as StreakBadgeCode, days: Number(b.code.slice(7)) as 7 | 14 | 30, earned_at: b.earnedAt })),
+      just_earned: justEarned,
+      next_milestone: nextMilestone(s.count),
+    };
+  }
+
+  r.get('/streak', auth, async (_req, res) => {
+    res.json(await streakSummary(userIdOf(res)));
+  });
+
+  r.get('/streak/history', auth, async (req, res) => {
+    const days = z.coerce.number().int().min(1).max(90).optional().parse(req.query.days) ?? 30;
+    const body: StreakHistoryResponse = { days: streakHistory(await streakInput(userIdOf(res)), days) };
+    res.json(body);
+  });
+
+  r.patch('/streak/goal', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const { daily_goal } = z
+      .object({
+        daily_goal: z
+          .number('Vui lòng nhập số tiền hợp lệ.')
+          .int('Vui lòng nhập số tiền hợp lệ.')
+          .min(1_000, 'Mục tiêu ngày tối thiểu 1.000đ')
+          .max(100_000_000, 'Vui lòng nhập số tiền hợp lệ.')
+          .nullable(),
+      })
+      .parse(req.body);
+    await d.repo.setDailyGoal(userId, daily_goal === null ? null : { amount: daily_goal, from: todayVN() });
+    res.json(await streakSummary(userId));
+  });
+
   // ───── Demo tools (T07) ─────
   r.post('/demo/clone', async (req, res) => {
     if (!d.cfg.DEMO_MODE) throw new HttpError(404, 'not_found', 'Tắt ở chế độ này');
@@ -326,6 +398,7 @@ export function buildRouter(d: Deps): Router {
       cards: rec.cards,
       platformLinks: rec.cards.length === 0 ? platformLinks(q.category, q.budget) : [],
       message: rec.message,
+      reason: q.budget < MIN_BUDGET ? 'budget_too_low' : intentType && rec.cards.length === 0 ? 'no_match' : null,
     };
     res.json(out);
   });

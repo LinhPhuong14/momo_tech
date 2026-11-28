@@ -9,6 +9,9 @@ export const users = pgTable('users', {
   email: text('email').notNull(),
   passwordHash: text('password_hash'),
   demoTemplate: varchar('demo_template', { length: 10 }),
+  /** Mục tiêu ngày tự đặt (US-05), áp dụng từ daily_goal_from; null = tự tính. */
+  dailyGoal: bigint('daily_goal', { mode: 'number' }),
+  dailyGoalFrom: date('daily_goal_from', { mode: 'string' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   // Bản sao demo dùng chung email mẫu (demo1@test.com) nên chỉ ràng buộc tài khoản thật.

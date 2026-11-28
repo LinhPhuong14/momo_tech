@@ -10,6 +10,9 @@ import type {
   ReallocationSuggestResponse,
   RegisterRequest,
   SeedDemoResponse,
+  StreakHistoryResponse,
+  StreakResponse,
+  SuggestionsResponse,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
@@ -94,9 +97,15 @@ export const api = {
     return r;
   },
   isLoggedIn: () => getSession() !== null,
-  dashboard: () => call<DashboardResponse>('/dashboard'),
+  dashboard: (month?: string) => call<DashboardResponse>(`/dashboard${month ? `?month=${month}` : ''}`),
   budget: (month?: string) => call<BudgetResponse>(`/budget${month ? `?month=${month}` : ''}`),
   saveBudget: (req: BudgetUpsertRequest) => call<BudgetResponse>('/budget', post(req)),
+  suggestions: (category: CategoryKey, budget: number) =>
+    call<SuggestionsResponse>(`/suggestions?category=${encodeURIComponent(category)}&budget=${budget}`),
+  streak: () => call<StreakResponse>('/streak'),
+  streakHistory: (days = 30) => call<StreakHistoryResponse>(`/streak/history?days=${days}`),
+  setStreakGoal: (daily_goal: number | null) =>
+    call<StreakResponse>('/streak/goal', { method: 'PATCH', body: JSON.stringify({ daily_goal }) }),
   seedDemo: () => call<SeedDemoResponse>('/transactions/seed-demo', { method: 'POST' }),
   addTransaction: (amount: number, category: CategoryKey) =>
     call<CreateTransactionResponse>('/transactions', post({ amount, category })),

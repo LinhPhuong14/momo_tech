@@ -75,7 +75,7 @@ npm run db:seed -w api       # idempotent: nạp lại demo1, demo2
 
 | Lệnh | Việc |
 | --- | --- |
-| `npm test` | 84 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, đăng ký / đăng nhập, ngân sách + dữ liệu mẫu, API end-to-end cảnh A |
+| `npm test` | 103 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, đăng ký / đăng nhập, ngân sách + dữ liệu mẫu, xem tháng trước, màn gợi ý, streak (storyboard đúng mọi ngày), API end-to-end cảnh A |
 | `npm run typecheck` | TypeScript strict cho shared, api, web |
 | `npm run eval:intent` | Độ chính xác intent trên `api/eval/intents.jsonl` |
 | `npm run build` | Build api (tsup) + web (vite) |
@@ -101,7 +101,7 @@ web/src/
   components/            Vi (nhân vật SVG 4 tâm trạng), Icon, Budget (CategoryRow, Wordmark), RecCards
   app/routes.ts          bảng route sau đăng nhập (/dashboard, /suggestions, /chat, /streak, /reallocation, /budget/setup, /onboarding)
   app/AppShell.tsx       khung app: dữ liệu dashboard, toast, sheet thêm chi / tái phân bổ, thanh điều hướng
-  pages/                 AuthPage (/auth), Onboarding (wizard 3 bước), Dashboard, BudgetSetup, ChatPage (nhúng trong app và demo), ComingSoon (màn chưa làm)
+  pages/                 AuthPage (/auth), Onboarding (wizard 3 bước), Dashboard (?month=), BudgetSetup, Reallocation (?category=), Suggestions (?category=&budget=), Streak, ChatPage (nhúng trong app và demo), ComingSoon (màn chưa làm)
   components/BudgetForm.tsx  form ngân sách theo danh mục, dùng chung cho onboarding và /budget/setup
   components/Sheets.tsx  sheet thêm chi + gỡ phần vượt, dùng chung cho app và /demo
   router.tsx             router (T10): path + query, Redirect, chặn redirect ra ngoài; không dùng thư viện
@@ -124,10 +124,13 @@ docs/DECISIONS.md        quyết định sản phẩm và lý do
 | POST | `/api/transactions/seed-demo` | Onboarding bước 3B: giao dịch mẫu theo ngân sách; 409 nếu tháng này đã có giao dịch |
 | POST | `/api/transactions` | Trả kèm `alert` khi chạm 90% / vượt |
 | POST | `/api/reallocation/suggest` · `/apply` · `/dismiss` · GET `/history` | US-03 |
-| GET | `/api/suggestions?category=food&budget=200000` | US-04 (màn /suggestions) |
+| GET | `/api/suggestions?category=food&budget=200000` | US-04 (màn /suggestions); `reason`: `budget_too_low` (< 30.000đ) / `no_match` / null |
+| GET | `/api/streak` | US-05: số ngày liên tiếp, mục tiêu hôm nay, huy hiệu 7/14/30 (`just_earned` khi vừa đạt) |
+| GET | `/api/streak/history?days=30` | Heatmap: `met` / `missed` / `no_data` / `no_goal` từng ngày, ngày cuối là hôm nay |
+| PATCH | `/api/streak/goal` | `{daily_goal}` đặt mục tiêu ngày; `null` = dùng lại mức tự tính |
 | POST | `/api/chat` | US-04 + US-06 |
 
-Chưa có, thuộc phần của Thắng: `GET /api/transactions`, nhập CSV, streak.
+Chưa có, thuộc phần của Thắng: `GET /api/transactions`, nhập CSV, push notification 20:00.
 
 ## Deploy
 

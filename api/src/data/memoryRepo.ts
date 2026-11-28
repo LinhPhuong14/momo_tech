@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
 import { buildSeed } from './seed';
-import { EmailTakenError, type AlertEventRow, type BudgetRow, type ReallocationRow, type Repo, type TransactionRow, type UserRow } from './types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionRow, type UserRow } from './types';
 
 /** Repo trong RAM: dev, test, và fallback khi chưa có Postgres. Mất dữ liệu khi restart. */
 export class MemoryRepo implements Repo {
@@ -11,6 +11,8 @@ export class MemoryRepo implements Repo {
   private txns: TransactionRow[] = [];
   private alerts: AlertEventRow[] = [];
   private reallocs: ReallocationRow[] = [];
+  private goals = new Map<string, DailyGoal>();
+  private badges = new Map<string, BadgeRow[]>();
 
   constructor(seedDemo = true) {
     if (seedDemo) {
@@ -34,6 +36,8 @@ export class MemoryRepo implements Repo {
     this.txns = this.txns.filter((t) => t.userId !== userId);
     this.alerts = this.alerts.filter((a) => a.userId !== userId);
     this.reallocs = this.reallocs.filter((r) => r.userId !== userId);
+    this.goals.delete(userId);
+    this.badges.delete(userId);
   }
 
   async getUser(id: string) {
@@ -107,6 +111,28 @@ export class MemoryRepo implements Repo {
       .filter((r) => r.userId === userId)
       .sort((a, b) => b.appliedAt.localeCompare(a.appliedAt))
       .slice(0, limit);
+  }
+
+  async getDailyGoal(userId: string) {
+    const g = this.goals.get(userId);
+    return g ? { ...g } : null;
+  }
+
+  async setDailyGoal(userId: string, goal: DailyGoal | null) {
+    if (goal) this.goals.set(userId, { ...goal });
+    else this.goals.delete(userId);
+  }
+
+  async listBadges(userId: string) {
+    return (this.badges.get(userId) ?? []).map((b) => ({ ...b }));
+  }
+
+  async addBadge(userId: string, code: string) {
+    const list = this.badges.get(userId) ?? [];
+    if (list.some((b) => b.code === code)) return false;
+    list.push({ code, earnedAt: new Date().toISOString() });
+    this.badges.set(userId, list);
+    return true;
   }
 
   async resetDemo(userId: string) {

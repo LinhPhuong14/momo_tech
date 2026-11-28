@@ -48,6 +48,17 @@ export interface AlertEventRow {
   createdAt: string;
 }
 
+export interface DailyGoal {
+  amount: number;
+  /** 'YYYY-MM-DD': ngày trước đó vẫn dùng mức tự tính. */
+  from: string;
+}
+
+export interface BadgeRow {
+  code: string;
+  earnedAt: string; // ISO
+}
+
 export interface ReallocationRow {
   id: string;
   userId: string;
@@ -80,6 +91,13 @@ export interface Repo {
   addReallocation(row: Omit<ReallocationRow, 'id'>): Promise<ReallocationRow>;
   listReallocations(userId: string, limit: number): Promise<ReallocationRow[]>;
   /** Xóa dữ liệu của user và nạp lại seed theo tài khoản mẫu. */
+  /** Mục tiêu ngày người dùng tự đặt, áp dụng từ ngày `from` (US-05 rule 1: có thể override). */
+  getDailyGoal(userId: string): Promise<DailyGoal | null>;
+  setDailyGoal(userId: string, goal: DailyGoal | null): Promise<void>;
+  /** Huy hiệu streak đã đạt (lưu vĩnh viễn, US-05). */
+  listBadges(userId: string): Promise<BadgeRow[]>;
+  /** true nếu vừa thêm; false nếu đã có. */
+  addBadge(userId: string, code: string): Promise<boolean>;
   resetDemo(userId: string): Promise<void>;
   /** Tạo user mới mang dữ liệu seed của mẫu, trả id. */
   cloneDemo(template: 'demo1' | 'demo2'): Promise<UserRow>;

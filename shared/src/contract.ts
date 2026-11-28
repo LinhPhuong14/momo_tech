@@ -225,6 +225,53 @@ export interface SuggestionsResponse {
   /** Danh mục không có dữ liệu tuyển → link nền tảng chung. */
   platformLinks: { platform: string; icon: PlatformKey; url: string; label: string }[];
   message: string | null;
+  /** budget_too_low: dưới mức tối thiểu (FLOW 4.4); no_match: có dữ liệu tuyển nhưng không món nào vừa ngân sách. */
+  reason: 'budget_too_low' | 'no_match' | null;
+}
+
+// ───────── Streak (US-05, FLOW 6) ─────────
+/** met: chi ≤ mục tiêu; missed: vượt (streak về 0); no_data: không chi (không phạt); no_goal: tháng đó chưa có ngân sách. */
+export type StreakDayStatus = 'met' | 'missed' | 'no_data' | 'no_goal';
+export interface StreakDay {
+  date: string;
+  /** Đã chi trong ngày, không tính chi cố định (Hóa đơn & Tiện ích). */
+  spent: number;
+  goal: number | null;
+  status: StreakDayStatus;
+}
+export const STREAK_MILESTONES = [7, 14, 30] as const;
+export type StreakMilestone = (typeof STREAK_MILESTONES)[number];
+export type StreakBadgeCode = `streak_${StreakMilestone}`;
+export interface StreakBadge {
+  code: StreakBadgeCode;
+  days: StreakMilestone;
+  earned_at: string;
+}
+/** GET /api/streak, PATCH /api/streak/goal. */
+export interface StreakResponse {
+  /** Số ngày liên tiếp đạt mục tiêu; hôm nay được tính ngay khi đã chi mà vẫn trong mục tiêu. */
+  streak_count: number;
+  /** Mục tiêu hôm nay (tự tính hoặc người dùng đặt); null khi tháng này chưa có ngân sách. */
+  daily_goal: number | null;
+  /** (Ngân sách tháng − chi cố định) / số ngày trong tháng, làm tròn 1.000đ. */
+  auto_goal: number | null;
+  goal_overridden: boolean;
+  today_spent: number;
+  /** on_track: đã chi, còn trong mục tiêu; over: vượt, streak về 0 sau 23:59; no_data: chưa chi gì. */
+  today_status: 'on_track' | 'over' | 'no_data' | 'no_goal';
+  goal_met_today: boolean;
+  badges: StreakBadge[];
+  /** Huy hiệu vừa đạt ở lần gọi này: web ăn mừng một lần. */
+  just_earned: StreakBadgeCode[];
+  next_milestone: StreakMilestone | null;
+}
+export interface StreakHistoryResponse {
+  /** Cũ → mới, ngày cuối là hôm nay. */
+  days: StreakDay[];
+}
+/** PATCH /api/streak/goal. null = dùng lại mức tự tính. */
+export interface StreakGoalRequest {
+  daily_goal: number | null;
 }
 
 // ───────── Chat (US-06) ─────────

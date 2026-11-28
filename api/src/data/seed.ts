@@ -151,9 +151,14 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
     curTx.push({ amount: 1_150_000, category: 'bills', merchant: 'EVN điện', date: addDays(today, -8), description: null, isIncome: false });
   }
 
+  // demo2: giao dịch tháng trước rải đều cả tháng; đầu tháng mới chúng rơi vào 8 ngày storyboard và làm gãy streak.
+  // Bỏ các khoản đó để "6 ngày đạt, ngày thứ 7 vượt" đúng vào bất kỳ ngày nào (kỳ chấm kéo qua 1/12).
+  const storyStart = addDays(today, -8);
+  const prevKept = template === 'demo2' ? prevTx.filter((t) => t.date < storyStart) : prevTx;
+
   return {
     user,
     budgets: { [prev]: defaultBudgets(), [month]: defaultBudgets() },
-    transactions: [...prevTx, ...curTx],
+    transactions: [...prevKept, ...curTx],
   };
 }
