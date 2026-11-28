@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -5,9 +6,11 @@ import { formatVND, type CreateTransactionResponse, type ReallocationSuggestResp
 import type { Config } from '../config';
 import { handleChat } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
-import type { Repo } from '../data/types';
+import { DEMO_LOGINS, DEMO_PASSWORD } from '../data/seed';
+import { EmailTakenError, type Repo, type UserRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
 import { firstDayOfMonth, currentMonthVN, monthOf, todayVN, addDays } from '../lib/time';
+import { hashPassword, safeEqual, verifyPassword } from '../lib/password';
 import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
@@ -24,6 +27,19 @@ export interface Deps {
 const Month = z.string().regex(/^\d{4}-\d{2}$/);
 const CategoryKeyZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+)$/);
 const Money = z.number().int().positive().max(1_000_000_000);
+const Email = z
+  .string({ error: 'Email không hợp lệ' })
+  .trim()
+  .toLowerCase()
+  .max(254, 'Email không hợp lệ')
+  .pipe(z.email('Email không hợp lệ'));
+
+// Câu chữ theo FLOW 1.2–1.3 (bảng Error cases), web hiện nguyên văn.
+const MSG = {
+  taken: 'Email này đã được đăng ký. Thử đăng nhập?',
+  wrongPassword: 'Email hoặc mật khẩu không đúng',
+  noAccount: 'Chưa có tài khoản với email này',
+};
 
 export function buildRouter(d: Deps): Router {
   const r = Router();
@@ -51,6 +67,62 @@ export function buildRouter(d: Deps): Router {
     const user = await d.repo.getUser(`u_${account}`);
     if (!user) throw new HttpError(404, 'not_found', 'Không có tài khoản demo');
     res.json({ token: signToken(user.id, d.cfg.JWT_SECRET), user: { id: user.id, name: user.name } });
+  });
+
+  // ───── Đăng ký / đăng nhập email + mật khẩu (FLOW 1.2–1.3, T06) ─────
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
+    message: { error: { code: 'rate_limited', message: 'Bạn thử hơi nhiều lần, đợi vài phút rồi thử lại nhé.' } },
+  });
+  const session = (u: UserRow, hasBudget: boolean) => ({
+    token: signToken(u.id, d.cfg.JWT_SECRET),
+    user: { id: u.id, name: u.name, email: u.email },
+    has_budget: hasBudget,
+  });
+  const hasBudget = async (userId: string) => (await d.repo.listBudgets(userId, currentMonthVN())).some((b) => (b.limit ?? 0) > 0);
+
+  r.post('/auth/register', authLimiter, async (req, res) => {
+    const b = z
+      .object({
+        name: z.string({ error: 'Vui lòng nhập tên' }).trim().min(1, 'Vui lòng nhập tên').max(80, 'Tên tối đa 80 ký tự'),
+        email: Email,
+        password: z.string({ error: 'Mật khẩu tối thiểu 6 ký tự' }).min(6, 'Mật khẩu tối thiểu 6 ký tự').max(128, 'Mật khẩu tối đa 128 ký tự'),
+      })
+      .parse(req.body);
+    // Email demo dành cho tài khoản mẫu, không cho đăng ký đè.
+    if (Object.hasOwn(DEMO_LOGINS, b.email) || (await d.repo.findUserByEmail(b.email))) throw new HttpError(409, 'email_taken', MSG.taken);
+    try {
+      const user = await d.repo.createUser({
+        id: `u_${randomUUID()}`,
+        name: b.name,
+        email: b.email,
+        passwordHash: await hashPassword(b.password),
+        demoTemplate: null,
+      });
+      res.status(201).json(session(user, false));
+    } catch (e) {
+      if (e instanceof EmailTakenError) throw new HttpError(409, 'email_taken', MSG.taken);
+      throw e;
+    }
+  });
+
+  r.post('/auth/login', authLimiter, async (req, res) => {
+    const b = z
+      .object({ email: Email, password: z.string({ error: 'Vui lòng nhập mật khẩu' }).min(1, 'Vui lòng nhập mật khẩu').max(128) })
+      .parse(req.body);
+    const demo = Object.hasOwn(DEMO_LOGINS, b.email) ? DEMO_LOGINS[b.email] : undefined;
+    if (demo && d.cfg.DEMO_MODE) {
+      if (!safeEqual(b.password, DEMO_PASSWORD)) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
+      return res.json(session(await d.repo.cloneDemo(demo), true));
+    }
+    const user = await d.repo.findUserByEmail(b.email);
+    if (!user?.passwordHash) throw new HttpError(404, 'no_account', MSG.noAccount);
+    if (!(await verifyPassword(b.password, user.passwordHash))) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
+    res.json(session(user, await hasBudget(user.id)));
   });
 
   // ───── Demo tools (T07) ─────

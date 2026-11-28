@@ -34,10 +34,11 @@ export function useToasts(duration?: number) {
   return { toasts, toast, clear };
 }
 
-/** Đặt trong khung `relative`; toast nằm dưới vùng an toàn phía trên. */
-export function ToastStack({ toasts, onDismiss }: { toasts: ToastItem[]; onDismiss?: () => void }) {
+/** Mặc định nằm trong khung `relative` (app, demo); `fixed` bám theo màn hình cho trang cuộn (/auth). */
+export function ToastStack({ toasts, onDismiss, fixed = false }: { toasts: ToastItem[]; onDismiss?: () => void; fixed?: boolean }) {
+  const pos = fixed ? 'fixed inset-x-0 mx-auto max-w-[480px] px-3' : 'absolute inset-x-3';
   return (
-    <div className="pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 flex flex-col gap-2" role="status" aria-live="polite">
+    <div className={`pointer-events-none ${pos} top-[max(0.75rem,env(safe-area-inset-top))] z-50 flex flex-col gap-2`} role="status" aria-live="polite">
       {toasts.map((t) => (
         <div
           key={t.id}

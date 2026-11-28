@@ -85,6 +85,13 @@ function spread(
   return out;
 }
 
+/**
+ * Đăng nhập demo bằng email + mật khẩu (spec 5.4, user guide cho BGK).
+ * Mỗi lần đăng nhập mở một bản sao riêng của seed, như nút một chạm (Change Boundaries #7).
+ */
+export const DEMO_LOGINS: Record<string, 'demo1' | 'demo2'> = { 'demo1@test.com': 'demo1', 'demo2@test.com': 'demo2' };
+export const DEMO_PASSWORD = 'demo123';
+
 export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: string): SeedData {
   const month = monthOf(today);
   const prev = previousMonth(month);

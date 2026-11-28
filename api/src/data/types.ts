@@ -10,6 +10,13 @@ export interface UserRow {
   demoTemplate: 'demo1' | 'demo2' | null;
 }
 
+/** Email đã có tài khoản thật (kể cả khi 2 request đăng ký chạy cùng lúc). */
+export class EmailTakenError extends Error {
+  constructor() {
+    super('email_taken');
+  }
+}
+
 export interface BudgetRow {
   key: CategoryKey;
   label: string;
@@ -57,6 +64,10 @@ export interface ReallocationRow {
  */
 export interface Repo {
   getUser(id: string): Promise<UserRow | null>;
+  /** Tài khoản thật (không phải demo/bản sao) theo email đã chuẩn hoá chữ thường. */
+  findUserByEmail(email: string): Promise<UserRow | null>;
+  /** Tạo tài khoản thật; email trùng → ném EmailTakenError. */
+  createUser(row: UserRow): Promise<UserRow>;
   listBudgets(userId: string, month: string): Promise<BudgetRow[]>;
   upsertBudgets(userId: string, month: string, items: BudgetRow[]): Promise<void>;
   /** Cộng/trừ limit của 1 danh mục (dùng cho tái phân bổ). */

@@ -32,7 +32,8 @@ export const PRIORITY_LABELS: Record<Priority, string> = { 1: 'Thấp', 2: 'Trun
 
 // ───────── Lỗi chung ─────────
 export interface ApiError {
-  error: { code: string; message: string };
+  /** fields: lỗi theo từng ô khi validate thất bại (400), ví dụ { email: 'Email không hợp lệ' }. */
+  error: { code: string; message: string; fields?: Record<string, string> };
 }
 
 // ───────── Auth (mock SSO) ─────────
@@ -41,7 +42,21 @@ export interface DemoLoginRequest {
 }
 export interface LoginResponse {
   token: string;
-  user: { id: string; name: string };
+  user: { id: string; name: string; email?: string };
+  /** Có ở /auth/login và /auth/register (FLOW 1.3): false → chuyển /onboarding. */
+  has_budget?: boolean;
+}
+
+/** FLOW 1.2. Lỗi: 400 (fields), 409 email đã đăng ký. */
+export interface RegisterRequest {
+  name: string;
+  email: string;
+  password: string; // ≥ 6 ký tự
+}
+/** FLOW 1.3. Lỗi: 401 sai mật khẩu, 404 chưa có tài khoản. demo1@test.com / demo123 mở bản sao demo riêng. */
+export interface LoginRequest {
+  email: string;
+  password: string;
 }
 
 // ───────── Dashboard (US-01) ─────────

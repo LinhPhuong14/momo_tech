@@ -42,3 +42,14 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
 - **Phương án:** thanh dưới có 4 tab (Tổng quan, Gợi ý, Trợ lý, Streak) quanh nút thêm chi nổi ở giữa; Cài đặt / Thiết lập ngân sách và Đăng xuất là icon ở góc trên Tổng quan.
   **Lý do:** FLOW 2.1 liệt kê 5 mục nhưng nút thêm chi ở giữa là thiết kế đã chốt, và US-02 đặt Cài đặt ở góc trên phải.
 
+## 2026-11-28 · Đăng ký / đăng nhập email (T06)
+
+- **Phương án:** băm mật khẩu bằng `scrypt` có sẵn trong Node (salt riêng, so sánh `timingSafeEqual`) thay cho bcrypt mà spec ghi.
+  **Lý do:** cùng mục đích, không thêm native module phải build trên Render và Docker; định dạng hash ghi kèm tham số nên đổi thuật toán sau vẫn đọc được hash cũ.
+- **Phương án:** `demo1@test.com` / `demo2@test.com` với mật khẩu `demo123` (spec 5.4) đăng nhập được qua form, nhưng mỗi lần đăng nhập mở một bản sao riêng như nút một chạm; email demo không đăng ký đè được; DEMO_MODE tắt thì email demo coi như chưa có tài khoản.
+  **Lý do:** giám khảo gõ tài khoản trong user guide vẫn không phá cảnh A của nhau (Change Boundaries #7).
+- **Phương án:** email duy nhất bằng unique index một phần `users_email_real` (chỉ tài khoản có `demo_template` null), email lưu chữ thường; API giữ 404 "Chưa có tài khoản với email này" và 401 "Email hoặc mật khẩu không đúng" như FLOW 1.3, có rate limit 20 lần / 15 phút / IP cho 2 route auth.
+  **Lý do:** bản sao demo dùng chung email mẫu nên không đặt unique toàn bảng; unique ở DB chặn cả 2 lần đăng ký trùng chạy song song; 404 tách riêng là yêu cầu của spec, rate limit hạn chế dò email và đoán mật khẩu.
+- **Phương án:** đăng ký xong vào `/onboarding`; đăng nhập theo `has_budget` (false → `/onboarding`, true → trang đang định mở). Landing có thêm link "Đăng nhập" ở header và menu mobile, CTA chính vẫn là "Dùng thử demo".
+  **Lý do:** đúng FLOW 1.2–1.3, và giám khảo muốn thử app thật vẫn tìm được lối vào mà không đổi thông điệp chính của landing.
+

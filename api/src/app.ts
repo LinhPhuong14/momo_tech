@@ -44,7 +44,9 @@ export function createApp({ cfg, repo, llm, logger }: AppOptions) {
   // Express 5 tự chuyển lỗi async vào đây.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ZodError) {
-      return res.status(400).json({ error: { code: 'invalid_input', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') } });
+      const fields: Record<string, string> = {};
+      for (const i of err.issues) fields[i.path.join('.') || '_'] ??= i.message;
+      return res.status(400).json({ error: { code: 'invalid_input', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), fields } });
     }
     if (err instanceof HttpError) return res.status(err.status).json({ error: { code: err.code, message: err.message } });
     log.error({ err }, 'unhandled');

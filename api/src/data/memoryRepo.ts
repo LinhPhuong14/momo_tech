@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
 import { buildSeed } from './seed';
-import type { AlertEventRow, BudgetRow, ReallocationRow, Repo, TransactionRow, UserRow } from './types';
+import { EmailTakenError, type AlertEventRow, type BudgetRow, type ReallocationRow, type Repo, type TransactionRow, type UserRow } from './types';
 
 /** Repo trong RAM: dev, test, và fallback khi chưa có Postgres. Mất dữ liệu khi restart. */
 export class MemoryRepo implements Repo {
@@ -38,6 +38,17 @@ export class MemoryRepo implements Repo {
 
   async getUser(id: string) {
     return this.users.get(id) ?? null;
+  }
+
+  async findUserByEmail(email: string) {
+    for (const u of this.users.values()) if (u.demoTemplate === null && u.email === email) return { ...u };
+    return null;
+  }
+
+  async createUser(row: UserRow) {
+    if (await this.findUserByEmail(row.email)) throw new EmailTakenError();
+    this.users.set(row.id, { ...row });
+    return { ...row };
   }
 
   async listBudgets(userId: string, month: string) {

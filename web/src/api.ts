@@ -3,13 +3,26 @@ import type {
   ChatResponse,
   CreateTransactionResponse,
   DashboardResponse,
+  LoginRequest,
   LoginResponse,
   ReallocationSuggestResponse,
+  RegisterRequest,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
 /** Prod: VITE_API_URL=https://<api>.onrender.com ; dev: rỗng → proxy /api của Vite. */
 const BASE = import.meta.env.VITE_API_URL ?? '';
+
+/** Lỗi 4xx có mã HTTP và lỗi theo từng ô (400) để form hiện đúng chỗ. */
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly fields: Record<string, string> = {},
+  ) {
+    super(message);
+  }
+}
 
 /** App đăng ký để xử lý 401 (xoá phiên, về /auth). /demo không đăng ký nên giữ hành vi cũ. */
 let onUnauthorized: (() => void) | null = null;
@@ -43,7 +56,7 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 12_000)
   const body = await res.json().catch(() => ({}));
   if (res.status === 401) onUnauthorized?.();
   if (res.status >= 500) throw new NetworkError(body?.error?.message ?? `Lỗi máy chủ ${res.status}`);
-  if (!res.ok) throw new Error(body?.error?.message ?? `Lỗi ${res.status}`);
+  if (!res.ok) throw new ApiRequestError(body?.error?.message ?? `Lỗi ${res.status}`, res.status, body?.error?.fields);
   return body as T;
 }
 
@@ -64,6 +77,17 @@ export const api = {
   async demoClone(account: 'demo1' | 'demo2', persist = false) {
     const r = await call<LoginResponse>('/demo/clone', post({ account }), 20_000);
     keep(r, persist);
+    return r;
+  },
+  /** FLOW 1.2–1.3: phiên lưu localStorage (7 ngày). */
+  async register(body: RegisterRequest) {
+    const r = await call<LoginResponse>('/auth/register', post(body));
+    keep(r, true);
+    return r;
+  },
+  async login(body: LoginRequest) {
+    const r = await call<LoginResponse>('/auth/login', post(body), 20_000);
+    keep(r, true);
     return r;
   },
   isLoggedIn: () => getSession() !== null,

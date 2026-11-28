@@ -75,7 +75,7 @@ npm run db:seed -w api       # idempotent: nạp lại demo1, demo2
 
 | Lệnh | Việc |
 | --- | --- |
-| `npm test` | 60 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, API end-to-end cảnh A |
+| `npm test` | 70 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, đăng ký / đăng nhập, API end-to-end cảnh A |
 | `npm run typecheck` | TypeScript strict cho shared, api, web |
 | `npm run eval:intent` | Độ chính xác intent trên `api/eval/intents.jsonl` |
 | `npm run build` | Build api (tsup) + web (vite) |
@@ -113,6 +113,8 @@ docs/DECISIONS.md        quyết định sản phẩm và lý do
 | Method | Path | Ghi chú |
 | --- | --- | --- |
 | GET | `/api/health` | provider, data source, đếm token |
+| POST | `/api/auth/register` | `{name,email,password}` → 201 `{token,user,has_budget}`; 400 (kèm `fields`), 409 email đã có |
+| POST | `/api/auth/login` | `{email,password}` → `{token,user,has_budget}`; 401 sai mật khẩu, 404 chưa có tài khoản. `demo1@test.com` / `demo123` mở bản sao demo riêng |
 | POST | `/api/auth/demo-login` | `{account:"demo1"}` → token |
 | POST | `/api/demo/clone` · `/api/demo/reset` | Nhân bản / khôi phục dữ liệu demo |
 | GET | `/api/dashboard?month=YYYY-MM` | US-01 |
@@ -121,7 +123,7 @@ docs/DECISIONS.md        quyết định sản phẩm và lý do
 | GET | `/api/suggestions?category=food&budget=200000` | US-04 (màn /suggestions) |
 | POST | `/api/chat` | US-04 + US-06 |
 
-Chưa có, thuộc phần của Thắng: login email/password, `POST /api/budget`, streak.
+Chưa có, thuộc phần của Thắng: `GET/POST /api/budget`, `GET /api/transactions`, streak.
 
 ## Deploy
 
