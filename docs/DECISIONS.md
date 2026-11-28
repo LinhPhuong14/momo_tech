@@ -28,3 +28,17 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
   **Lý do:** đúng AC US-03 và cho phép gửi link thẳng tới từng kịch bản chấm.
 - **Phương án:** thanh tiến độ dùng 4 màu tách khỏi màu thương hiệu: xanh lá (dưới 70%), vàng (70–90%), cam đậm (từ 90%), đỏ (vượt); Hóa đơn chạm 90% hiện thanh xám kèm nhãn "Chi cố định".
   **Lý do:** nhìn là phân biệt được mức cảnh báo, và thanh số liệu không mâu thuẫn với câu "Mọi thứ vẫn xanh" của Ví.
+
+## 2026-11-28 · Khung app sau đăng nhập (T10)
+
+- **Phương án:** các màn theo Navigation Map của spec (`/dashboard`, `/suggestions`, `/chat`, `/streak`, `/reallocation`, `/budget/setup`, `/onboarding`) chạy trong một `AppShell` chung, cần đăng nhập, thiếu phiên thì về `/auth?redirect=…`; `/demo` giữ nguyên làm lối vào cho giám khảo.
+  **Lý do:** AC và deep link của spec (ví dụ `/reallocation?category=X`) cần route thật, còn khung điện thoại của demo vẫn là cách trình bày tốt nhất trên desktop.
+- **Phương án:** router tự viết (`useSyncExternalStore` trên History API) và toast tự làm thay cho react-router / react-hot-toast mà FLOW gợi ý.
+  **Lý do:** app chỉ có ~10 route tĩnh với query string; không thêm thư viện UI (Change Boundaries #10), toast theo đúng DESIGN.md, thời lượng 3 s / 5 s theo FLOW.
+- **Phương án:** `/chat` giờ nằm sau đăng nhập, không tự đăng nhập demo1 nữa.
+  **Lý do:** spec yêu cầu mọi route trừ `/` và `/auth` cần JWT; link `/chat` vẫn chạy, chỉ qua `/auth` một lần.
+- **Phương án:** đăng nhập trong app lưu localStorage (sống theo hạn JWT 7 ngày, đúng FLOW 1), bản sao của `/demo` vẫn lưu sessionStorage; tab nào có sessionStorage thì dùng nó trước, đăng nhập trong app thì xoá nó đi.
+  **Lý do:** người dùng thật không phải đăng nhập lại mỗi tab, còn mỗi tab demo vẫn là một tài khoản riêng (Change Boundaries #7).
+- **Phương án:** thanh dưới có 4 tab (Tổng quan, Gợi ý, Trợ lý, Streak) quanh nút thêm chi nổi ở giữa; Cài đặt / Thiết lập ngân sách và Đăng xuất là icon ở góc trên Tổng quan.
+  **Lý do:** FLOW 2.1 liệt kê 5 mục nhưng nút thêm chi ở giữa là thiết kế đã chốt, và US-02 đặt Cài đặt ở góc trên phải.
+

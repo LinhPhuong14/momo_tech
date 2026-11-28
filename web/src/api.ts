@@ -6,11 +6,16 @@ import type {
   LoginResponse,
   ReallocationSuggestResponse,
 } from '@app/shared';
+import { getSession, saveSession } from './session';
 
 /** Prod: VITE_API_URL=https://<api>.onrender.com ; dev: rỗng → proxy /api của Vite. */
 const BASE = import.meta.env.VITE_API_URL ?? '';
 
-let token: string | null = sessionStorage.getItem('token');
+/** App đăng ký để xử lý 401 (xoá phiên, về /auth). /demo không đăng ký nên giữ hành vi cũ. */
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn;
+}
 
 /** Lỗi mạng / timeout / 5xx: demo chuyển sang dữ liệu dựng sẵn. Lỗi 4xx thì không. */
 export class NetworkError extends Error {}
@@ -18,6 +23,7 @@ export class NetworkError extends Error {}
 async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 12_000): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const token = getSession()?.token;
   let res: Response;
   try {
     res = await fetch(`${BASE}/api${path}`, {
@@ -35,31 +41,32 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 12_000)
     clearTimeout(timer);
   }
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401) onUnauthorized?.();
   if (res.status >= 500) throw new NetworkError(body?.error?.message ?? `Lỗi máy chủ ${res.status}`);
   if (!res.ok) throw new Error(body?.error?.message ?? `Lỗi ${res.status}`);
   return body as T;
 }
 
-function setToken(t: string) {
-  token = t;
-  sessionStorage.setItem('token', t);
+/** persist = false: phiên riêng của tab (/demo); true: đăng nhập trong app (/auth). */
+function keep(r: LoginResponse, persist: boolean) {
+  saveSession(r.token, r.user, persist);
 }
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
 
 export const api = {
-  async demoLogin(account: 'demo1' | 'demo2') {
+  async demoLogin(account: 'demo1' | 'demo2', persist = false) {
     const r = await call<LoginResponse>('/auth/demo-login', post({ account }));
-    setToken(r.token);
+    keep(r, persist);
     return r;
   },
   /** Bản sao riêng của seed cho mỗi phiên, để người sau vẫn chạy lại được cảnh A. */
-  async demoClone(account: 'demo1' | 'demo2') {
+  async demoClone(account: 'demo1' | 'demo2', persist = false) {
     const r = await call<LoginResponse>('/demo/clone', post({ account }), 20_000);
-    setToken(r.token);
+    keep(r, persist);
     return r;
   },
-  isLoggedIn: () => token !== null,
+  isLoggedIn: () => getSession() !== null,
   dashboard: () => call<DashboardResponse>('/dashboard'),
   addTransaction: (amount: number, category: CategoryKey) =>
     call<CreateTransactionResponse>('/transactions', post({ amount, category })),

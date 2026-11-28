@@ -18,3 +18,9 @@ export function clockVN(now = new Date()): string {
 export function monthLabel(month: string): string {
   return `Tháng ${Number(month.slice(5, 7))}`;
 }
+
+/** Lời chào theo giờ VN. */
+export function greetingVN(now = new Date()): string {
+  const h = Number(clockVN(now).slice(0, 2));
+  return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+}
