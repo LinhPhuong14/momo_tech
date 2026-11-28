@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { CategoryKey, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
-import type { AlertEventRow, BudgetRow, ReallocationRow, Repo, TransactionRow, UserRow } from '../data/types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
 import * as s from './schema';
 
@@ -26,6 +26,27 @@ export class PgRepo implements Repo {
   async getUser(id: string): Promise<UserRow | null> {
     const [u] = await this.db.select().from(s.users).where(eq(s.users.id, id));
     return u ? { id: u.id, name: u.name, email: u.email, passwordHash: u.passwordHash, demoTemplate: (u.demoTemplate as UserRow['demoTemplate']) ?? null } : null;
+  }
+
+  async findUserByEmail(email: string): Promise<UserRow | null> {
+    const [u] = await this.db
+      .select()
+      .from(s.users)
+      .where(and(eq(s.users.email, email), isNull(s.users.demoTemplate)))
+      .limit(1);
+    return u ? { id: u.id, name: u.name, email: u.email, passwordHash: u.passwordHash, demoTemplate: null } : null;
+  }
+
+  async createUser(row: UserRow): Promise<UserRow> {
+    try {
+      await this.db.insert(s.users).values({ id: row.id, name: row.name, email: row.email, passwordHash: row.passwordHash, demoTemplate: row.demoTemplate });
+    } catch (e) {
+      // 23505 = unique_violation (users_email_real): đăng ký trùng chạy song song
+      const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+      if (code === '23505') throw new EmailTakenError();
+      throw e;
+    }
+    return { ...row };
   }
 
   async listBudgets(userId: string, month: string): Promise<BudgetRow[]> {
@@ -123,6 +144,28 @@ export class PgRepo implements Repo {
       .orderBy(desc(s.reallocationHistory.appliedAt))
       .limit(limit);
     return rows.map((r) => ({ ...r, fromCategory: r.fromCategory as CategoryKey, toCategory: r.toCategory as CategoryKey }));
+  }
+
+  async getDailyGoal(userId: string): Promise<DailyGoal | null> {
+    const [u] = await this.db.select({ amount: s.users.dailyGoal, from: s.users.dailyGoalFrom }).from(s.users).where(eq(s.users.id, userId));
+    return u?.amount != null && u.from ? { amount: u.amount, from: u.from } : null;
+  }
+
+  async setDailyGoal(userId: string, goal: DailyGoal | null) {
+    await this.db
+      .update(s.users)
+      .set({ dailyGoal: goal?.amount ?? null, dailyGoalFrom: goal?.from ?? null })
+      .where(eq(s.users.id, userId));
+  }
+
+  async listBadges(userId: string): Promise<BadgeRow[]> {
+    const rows = await this.db.select().from(s.badges).where(eq(s.badges.userId, userId)).orderBy(s.badges.earnedAt);
+    return rows.map((r) => ({ code: r.code, earnedAt: r.earnedAt }));
+  }
+
+  async addBadge(userId: string, code: string): Promise<boolean> {
+    const rows = await this.db.insert(s.badges).values({ userId, code }).onConflictDoNothing().returning({ id: s.badges.id });
+    return rows.length > 0;
   }
 
   /** Nạp seed cho 1 user trong 1 transaction (dùng cho seed script, reset, clone). */

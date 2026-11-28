@@ -1,18 +1,38 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { formatVND, type CreateTransactionResponse, type ReallocationSuggestResponse, type SuggestionsResponse } from '@app/shared';
+import {
+  CATEGORY_ICONS,
+  CATEGORY_LABELS,
+  CUSTOM_CATEGORY_ICONS,
+  DEFAULT_CATEGORY_KEYS,
+  formatVND,
+  STREAK_MILESTONES,
+  isDefaultCategory,
+  type BudgetResponse,
+  type CreateTransactionResponse,
+  type ReallocationSuggestResponse,
+  type SeedDemoResponse,
+  type StreakBadgeCode,
+  type StreakHistoryResponse,
+  type StreakResponse,
+  type SuggestionsResponse,
+} from '@app/shared';
 import type { Config } from '../config';
 import { handleChat } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
-import type { Repo } from '../data/types';
+import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
+import { EmailTakenError, type BudgetRow, type Repo, type UserRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
-import { firstDayOfMonth, currentMonthVN, monthOf, todayVN, addDays } from '../lib/time';
+import { firstDayOfMonth, currentMonthVN, daysInMonth, monthOf, previousMonth, todayVN, addDays } from '../lib/time';
+import { hashPassword, MAX_PASSWORD_BYTES, safeEqual, verifyPassword } from '../lib/password';
 import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
 import { evaluateAlert, suggestReallocation } from '../services/reallocation';
-import { recommend } from '../services/recommendation';
+import { MIN_BUDGET, recommend } from '../services/recommendation';
+import { autoGoal, computeStreak, LOOKBACK_DAYS, lookbackMonths, nextMilestone, streakHistory, type StreakInput } from '../services/streak';
 
 export interface Deps {
   cfg: Config;
@@ -24,6 +44,19 @@ export interface Deps {
 const Month = z.string().regex(/^\d{4}-\d{2}$/);
 const CategoryKeyZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+)$/);
 const Money = z.number().int().positive().max(1_000_000_000);
+const Email = z
+  .string({ error: 'Email không hợp lệ' })
+  .trim()
+  .toLowerCase()
+  .max(254, 'Email không hợp lệ')
+  .pipe(z.email('Email không hợp lệ'));
+
+// Câu chữ theo FLOW 1.2–1.3 (bảng Error cases), web hiện nguyên văn.
+const MSG = {
+  taken: 'Email này đã được đăng ký. Thử đăng nhập?',
+  wrongPassword: 'Email hoặc mật khẩu không đúng',
+  noAccount: 'Chưa có tài khoản với email này',
+};
 
 export function buildRouter(d: Deps): Router {
   const r = Router();
@@ -51,6 +84,193 @@ export function buildRouter(d: Deps): Router {
     const user = await d.repo.getUser(`u_${account}`);
     if (!user) throw new HttpError(404, 'not_found', 'Không có tài khoản demo');
     res.json({ token: signToken(user.id, d.cfg.JWT_SECRET), user: { id: user.id, name: user.name } });
+  });
+
+  // ───── Đăng ký / đăng nhập email + mật khẩu (FLOW 1.2–1.3, T06) ─────
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
+    message: { error: { code: 'rate_limited', message: 'Bạn thử hơi nhiều lần, đợi vài phút rồi thử lại nhé.' } },
+  });
+  const session = (u: UserRow, hasBudget: boolean) => ({
+    token: signToken(u.id, d.cfg.JWT_SECRET),
+    user: { id: u.id, name: u.name, email: u.email },
+    has_budget: hasBudget,
+  });
+  const hasBudget = async (userId: string) => (await d.repo.listBudgets(userId, currentMonthVN())).some((b) => (b.limit ?? 0) > 0);
+
+  r.post('/auth/register', authLimiter, async (req, res) => {
+    const b = z
+      .object({
+        name: z.string({ error: 'Vui lòng nhập tên' }).trim().min(1, 'Vui lòng nhập tên').max(80, 'Tên tối đa 80 ký tự'),
+        email: Email,
+        password: z
+          .string({ error: 'Mật khẩu tối thiểu 6 ký tự' })
+          .min(6, 'Mật khẩu tối thiểu 6 ký tự')
+          .refine((p) => Buffer.byteLength(p) <= MAX_PASSWORD_BYTES, 'Mật khẩu quá dài, tối đa 72 ký tự không dấu'),
+      })
+      .parse(req.body);
+    // Email demo dành cho tài khoản mẫu, không cho đăng ký đè.
+    if (Object.hasOwn(DEMO_LOGINS, b.email) || (await d.repo.findUserByEmail(b.email))) throw new HttpError(409, 'email_taken', MSG.taken);
+    try {
+      const user = await d.repo.createUser({
+        id: `u_${randomUUID()}`,
+        name: b.name,
+        email: b.email,
+        passwordHash: await hashPassword(b.password),
+        demoTemplate: null,
+      });
+      res.status(201).json(session(user, false));
+    } catch (e) {
+      if (e instanceof EmailTakenError) throw new HttpError(409, 'email_taken', MSG.taken);
+      throw e;
+    }
+  });
+
+  r.post('/auth/login', authLimiter, async (req, res) => {
+    const b = z
+      .object({ email: Email, password: z.string({ error: 'Vui lòng nhập mật khẩu' }).min(1, 'Vui lòng nhập mật khẩu').max(128) })
+      .parse(req.body);
+    const demo = Object.hasOwn(DEMO_LOGINS, b.email) ? DEMO_LOGINS[b.email] : undefined;
+    if (demo && d.cfg.DEMO_MODE) {
+      if (!safeEqual(b.password, DEMO_PASSWORD)) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
+      return res.json(session(await d.repo.cloneDemo(demo), true));
+    }
+    const user = await d.repo.findUserByEmail(b.email);
+    if (!user?.passwordHash) throw new HttpError(404, 'no_account', MSG.noAccount);
+    if (!(await verifyPassword(b.password, user.passwordHash))) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
+    res.json(session(user, await hasBudget(user.id)));
+  });
+
+  // ───── Ngân sách (US-02, FLOW 1.4) ─────
+  /** 6 danh mục mặc định theo thứ tự chuẩn (ô trống nếu chưa có), rồi danh mục tự tạo. */
+  const withDefaults = (rows: BudgetRow[]): BudgetRow[] => [
+    ...DEFAULT_CATEGORY_KEYS.map(
+      (key) => rows.find((r) => r.key === key) ?? { key, label: CATEGORY_LABELS[key], icon: CATEGORY_ICONS[key], limit: null, priority: 2 as const },
+    ),
+    ...rows.filter((r) => !isDefaultCategory(r.key)),
+  ];
+  async function budgetView(userId: string, month: string): Promise<BudgetResponse> {
+    const rows = await d.repo.listBudgets(userId, month);
+    if (rows.length > 0) return { month, items: withDefaults(rows), saved: true, copiedFrom: null };
+    // Sang tháng mới: điền sẵn theo tháng trước để chỉ cần bấm Lưu
+    const prev = previousMonth(month);
+    const prevRows = await d.repo.listBudgets(userId, prev);
+    if (prevRows.some((b) => (b.limit ?? 0) > 0)) return { month, items: withDefaults(prevRows), saved: false, copiedFrom: prev };
+    return { month, items: withDefaults([]), saved: false, copiedFrom: null };
+  }
+
+  r.get('/budget', auth, async (req, res) => {
+    const month = Month.optional().parse(req.query.month) ?? currentMonthVN();
+    res.json(await budgetView(userIdOf(res), month));
+  });
+
+  const BudgetItemZ = z.object({
+    key: CategoryKeyZ.max(64),
+    label: z.string().trim().min(1, 'Vui lòng nhập tên danh mục').max(40, 'Tên danh mục tối đa 40 ký tự').optional(),
+    icon: z.enum(CUSTOM_CATEGORY_ICONS).optional(),
+    limit: z.number('Vui lòng nhập số tiền hợp lệ.').int('Vui lòng nhập số tiền hợp lệ.').positive('Vui lòng nhập số tiền hợp lệ.').max(10_000_000_000, 'Vui lòng nhập số tiền hợp lệ.').nullable(),
+    priority: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  });
+  r.post('/budget', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ month: Month, items: z.array(BudgetItemZ).min(1).max(30) }).parse(req.body);
+    if (b.month < currentMonthVN()) throw new HttpError(400, 'past_month', 'Chỉ sửa được ngân sách từ tháng này trở đi');
+    if (new Set(b.items.map((i) => i.key)).size !== b.items.length) throw new HttpError(400, 'duplicate_category', 'Danh mục bị trùng');
+    if (!b.items.some((i) => (i.limit ?? 0) > 0)) throw new HttpError(400, 'empty_budget', 'Nhập ngân sách cho ít nhất 1 danh mục');
+    const rows: BudgetRow[] = b.items.map((i) => {
+      if (isDefaultCategory(i.key)) return { key: i.key, label: CATEGORY_LABELS[i.key], icon: CATEGORY_ICONS[i.key], limit: i.limit, priority: i.priority };
+      if (!i.label) throw new HttpError(400, 'invalid_input', 'Danh mục tự tạo cần có tên');
+      return { key: i.key as BudgetRow['key'], label: i.label, icon: i.icon ?? 'tag', limit: i.limit, priority: i.priority };
+    });
+    const labels = rows.map((r) => r.label.toLocaleLowerCase('vi'));
+    if (new Set(labels).size !== labels.length) throw new HttpError(400, 'duplicate_category', 'Đã có danh mục cùng tên');
+    await d.repo.upsertBudgets(userId, b.month, rows);
+    res.json(await budgetView(userId, b.month));
+  });
+
+  /** Onboarding bước 3B: thêm giao dịch mẫu theo ngân sách vừa đặt. Chỉ chạy khi tháng này chưa có giao dịch. */
+  r.post('/transactions/seed-demo', auth, async (_req, res) => {
+    const userId = userIdOf(res);
+    const month = currentMonthVN();
+    const today = todayVN();
+    const first = firstDayOfMonth(month);
+    const [budgets, existing] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, first, today)]);
+    if (existing.length > 0) throw new HttpError(409, 'has_transactions', 'Tháng này đã có giao dịch nên không thêm dữ liệu mẫu nữa.');
+    const rows = sampleTransactions(budgets, first, today, daysInMonth(month));
+    for (const t of rows) await d.repo.addTransaction({ ...t, userId });
+    const body: SeedDemoResponse = { added: rows.length };
+    res.status(201).json(body);
+  });
+
+  // ───── Streak (US-05, FLOW 6) ─────
+  async function streakInput(userId: string): Promise<StreakInput> {
+    const today = todayVN();
+    const months = lookbackMonths(today);
+    const [txns, override, ...budgets] = await Promise.all([
+      d.repo.listTransactions(userId, addDays(today, -LOOKBACK_DAYS), today),
+      d.repo.getDailyGoal(userId),
+      ...months.map((m) => d.repo.listBudgets(userId, m)),
+    ]);
+    return { today, txns, override, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) };
+  }
+
+  /** Tính streak và trao huy hiệu 7/14/30 ngày khi vừa chạm mốc (không có cron nên trao lúc đọc; huy hiệu giữ vĩnh viễn). */
+  async function streakSummary(userId: string): Promise<StreakResponse> {
+    const input = await streakInput(userId);
+    const s = computeStreak(input);
+    const have = await d.repo.listBadges(userId);
+    const justEarned: StreakBadgeCode[] = [];
+    for (const m of STREAK_MILESTONES) {
+      const code = `streak_${m}` as const;
+      if (s.count >= m && !have.some((b) => b.code === code) && (await d.repo.addBadge(userId, code))) justEarned.push(code);
+    }
+    const badges = justEarned.length > 0 ? await d.repo.listBadges(userId) : have;
+    const month = monthOf(input.today);
+    const t = s.today;
+    return {
+      streak_count: s.count,
+      daily_goal: t.goal,
+      auto_goal: autoGoal(input.budgets[month] ?? [], month),
+      goal_overridden: !!input.override && input.today >= input.override.from,
+      today_spent: t.spent,
+      today_status: t.status === 'met' ? 'on_track' : t.status === 'missed' ? 'over' : t.status,
+      goal_met_today: t.goal !== null && t.spent <= t.goal,
+      badges: badges
+        .filter((b) => /^streak_(7|14|30)$/.test(b.code))
+        .map((b) => ({ code: b.code as StreakBadgeCode, days: Number(b.code.slice(7)) as 7 | 14 | 30, earned_at: b.earnedAt })),
+      just_earned: justEarned,
+      next_milestone: nextMilestone(s.count),
+    };
+  }
+
+  r.get('/streak', auth, async (_req, res) => {
+    res.json(await streakSummary(userIdOf(res)));
+  });
+
+  r.get('/streak/history', auth, async (req, res) => {
+    const days = z.coerce.number().int().min(1).max(90).optional().parse(req.query.days) ?? 30;
+    const body: StreakHistoryResponse = { days: streakHistory(await streakInput(userIdOf(res)), days) };
+    res.json(body);
+  });
+
+  r.patch('/streak/goal', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const { daily_goal } = z
+      .object({
+        daily_goal: z
+          .number('Vui lòng nhập số tiền hợp lệ.')
+          .int('Vui lòng nhập số tiền hợp lệ.')
+          .min(1_000, 'Mục tiêu ngày tối thiểu 1.000đ')
+          .max(100_000_000, 'Vui lòng nhập số tiền hợp lệ.')
+          .nullable(),
+      })
+      .parse(req.body);
+    await d.repo.setDailyGoal(userId, daily_goal === null ? null : { amount: daily_goal, from: todayVN() });
+    res.json(await streakSummary(userId));
   });
 
   // ───── Demo tools (T07) ─────
@@ -178,6 +398,7 @@ export function buildRouter(d: Deps): Router {
       cards: rec.cards,
       platformLinks: rec.cards.length === 0 ? platformLinks(q.category, q.budget) : [],
       message: rec.message,
+      reason: q.budget < MIN_BUDGET ? 'budget_too_low' : intentType && rec.cards.length === 0 ? 'no_match' : null,
     };
     res.json(out);
   });

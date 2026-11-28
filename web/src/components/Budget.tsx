@@ -61,6 +61,18 @@ export function CategoryRow({ c, onAction, actionLabel }: { c: CategoryBudgetVie
   );
 }
 
+/** Ô thao tác nhanh trong thẻ tóm tắt (icon 44px + nhãn). */
+export function QuickAction({ icon, label, onClick, strong = false }: { icon: string; label: string; onClick: () => void; strong?: boolean }) {
+  return (
+    <button onClick={onClick} className="group flex flex-col items-center gap-1.5 rounded-well px-1 py-1.5 text-center hover:bg-well">
+      <span className={`grid h-11 w-11 place-items-center rounded-[14px] ${strong ? 'bg-primary text-white' : 'bg-blush text-primary'}`}>
+        <Icon name={icon} size={20} />
+      </span>
+      <span className="text-[11.5px] font-semibold leading-tight text-heading">{label}</span>
+    </button>
+  );
+}
+
 export function Wordmark({ className = '' }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-extrabold tracking-[-0.02em] text-heading ${className}`}>

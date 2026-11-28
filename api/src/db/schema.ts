@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { bigint, boolean, date, index, pgTable, serial, smallint, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 
 /** Spec 2.5 + bổ sung: alert_events (chống lặp cảnh báo), badges (streak), key danh mục cố định. Tiền = bigint VND. */
@@ -8,8 +9,14 @@ export const users = pgTable('users', {
   email: text('email').notNull(),
   passwordHash: text('password_hash'),
   demoTemplate: varchar('demo_template', { length: 10 }),
+  /** Mục tiêu ngày tự đặt (US-05), áp dụng từ daily_goal_from; null = tự tính. */
+  dailyGoal: bigint('daily_goal', { mode: 'number' }),
+  dailyGoalFrom: date('daily_goal_from', { mode: 'string' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  // Bản sao demo dùng chung email mẫu (demo1@test.com) nên chỉ ràng buộc tài khoản thật.
+  uniqueIndex('users_email_real').on(t.email).where(sql`${t.demoTemplate} is null`),
+]);
 
 export const budgetCategories = pgTable(
   'budget_categories',

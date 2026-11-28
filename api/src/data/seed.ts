@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS, type DefaultCategoryKey, type Priority } from '@app/shared';
+import { CATEGORY_ICONS, CATEGORY_LABELS, type CategoryKey, type DefaultCategoryKey, type Priority } from '@app/shared';
 import { addDays, monthOf, previousMonth } from '../lib/time';
 import type { BudgetRow, TransactionRow, UserRow } from './types';
 
@@ -14,14 +14,7 @@ import type { BudgetRow, TransactionRow, UserRow } from './types';
  *   Mục tiêu ngày = (tổng ngân sách − Hóa đơn) / số ngày trong tháng ≈ 170.000.
  */
 
-export const ICONS: Record<DefaultCategoryKey, string> = {
-  food: 'utensils',
-  transport: 'car',
-  shopping: 'shopping-bag',
-  entertainment: 'film',
-  bills: 'receipt',
-  other: 'more-horizontal',
-};
+export const ICONS = CATEGORY_ICONS;
 
 const DEFAULT_BUDGETS: { key: DefaultCategoryKey; limit: number; priority: Priority }[] = [
   { key: 'food', limit: 2_000_000, priority: 2 },
@@ -59,7 +52,7 @@ export interface SeedData {
 
 /** Chia total thành n khoản (làm tròn 1.000đ), rải đều trong các ngày [first..today]. */
 function spread(
-  category: DefaultCategoryKey,
+  category: CategoryKey,
   total: number,
   n: number,
   firstDay: string,
@@ -72,7 +65,7 @@ function spread(
   for (let i = 0; i < n; i++) {
     const amount = i === n - 1 ? left : Math.round(total / n / 1000) * 1000;
     left -= amount;
-    const merchants = MERCHANTS[category];
+    const merchants: string[] = MERCHANTS[category as DefaultCategoryKey] ?? [];
     out.push({
       amount,
       category,
@@ -84,6 +77,34 @@ function spread(
   }
   return out;
 }
+
+/** Phần ngân sách đã chi trong dữ liệu mẫu, khi tháng đã trôi hết (onboarding 3B). Dưới 70% nên mọi thanh còn xanh. */
+const SAMPLE_SHARE: Partial<Record<DefaultCategoryKey, number>> = { food: 0.55, transport: 0.5, shopping: 0.4, entertainment: 0.3, bills: 0.6, other: 0.25 };
+const SAMPLE_COUNT: Partial<Record<DefaultCategoryKey, number>> = { food: 8, transport: 5, shopping: 3, entertainment: 2, bills: 3, other: 1 };
+
+/**
+ * Giao dịch mẫu cho người dùng mới, theo đúng ngân sách họ vừa đặt: mỗi danh mục chi
+ * SAMPLE_SHARE × phần tháng đã qua (tối thiểu 35%), rải từ đầu tháng tới hôm nay, ghi chú "Dữ liệu mẫu".
+ */
+export function sampleTransactions(budgets: BudgetRow[], first: string, today: string, monthDays: number): Omit<TransactionRow, 'id' | 'userId'>[] {
+  const day = Number(today.slice(8, 10));
+  const progress = Math.min(1, Math.max(0.35, day / monthDays));
+  return budgets.flatMap((b) => {
+    if (b.limit === null || b.limit <= 0) return [];
+    const k = b.key as DefaultCategoryKey;
+    const total = Math.round((b.limit * (SAMPLE_SHARE[k] ?? 0.4) * progress) / 1000) * 1000;
+    if (total < 1000) return [];
+    const n = Math.max(1, Math.min(SAMPLE_COUNT[k] ?? 2, Math.floor(total / 20_000)));
+    return spread(b.key, total, n, first, today).map((t) => ({ ...t, description: 'Dữ liệu mẫu' }));
+  });
+}
+
+/**
+ * Đăng nhập demo bằng email + mật khẩu (spec 5.4, user guide cho BGK).
+ * Mỗi lần đăng nhập mở một bản sao riêng của seed, như nút một chạm (Change Boundaries #7).
+ */
+export const DEMO_LOGINS: Record<string, 'demo1' | 'demo2'> = { 'demo1@test.com': 'demo1', 'demo2@test.com': 'demo2' };
+export const DEMO_PASSWORD = 'demo123';
 
 export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: string): SeedData {
   const month = monthOf(today);
@@ -130,9 +151,14 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
     curTx.push({ amount: 1_150_000, category: 'bills', merchant: 'EVN điện', date: addDays(today, -8), description: null, isIncome: false });
   }
 
+  // demo2: giao dịch tháng trước rải đều cả tháng; đầu tháng mới chúng rơi vào 8 ngày storyboard và làm gãy streak.
+  // Bỏ các khoản đó để "6 ngày đạt, ngày thứ 7 vượt" đúng vào bất kỳ ngày nào (kỳ chấm kéo qua 1/12).
+  const storyStart = addDays(today, -8);
+  const prevKept = template === 'demo2' ? prevTx.filter((t) => t.date < storyStart) : prevTx;
+
   return {
     user,
     budgets: { [prev]: defaultBudgets(), [month]: defaultBudgets() },
-    transactions: [...prevTx, ...curTx],
+    transactions: [...prevKept, ...curTx],
   };
 }

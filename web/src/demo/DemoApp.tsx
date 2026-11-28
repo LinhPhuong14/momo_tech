@@ -9,20 +9,17 @@ import {
 } from '@app/shared';
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
-import { APP_NAME, CategoryRow, Wordmark } from '../components/Budget';
+import { APP_NAME, CategoryRow, QuickAction, Wordmark } from '../components/Budget';
+import { AddSheet, ReallocSheet } from '../components/Sheets';
+import { ToastStack, useToasts } from '../components/Toasts';
 import { ChatPage } from '../pages/ChatPage';
 import { Link } from '../router';
 import { connect, type DemoAccount, type DemoClient } from './client';
-import { DEMO_STREAK, DEMO_USERS } from './snapshot';
-import { clockVN, monthLabel } from './time';
+import { DEMO_USERS } from './snapshot';
+import { clockVN, greetingVN, monthLabel } from './time';
 
 type Tab = 'home' | 'chat';
 type Sheet = { kind: 'add' } | { kind: 'realloc'; data: ReallocationSuggestResponse } | null;
-interface Toast {
-  id: number;
-  text: string;
-  tone: 'info' | 'warn' | 'ok';
-}
 
 /** /demo — giao diện điện thoại kiểu app ngân hàng. Desktop: đặt trong khung máy; mobile: toàn màn hình. */
 export function DemoApp() {
@@ -67,13 +64,13 @@ function Phone() {
   const [account, setAccount] = useState<DemoAccount | null>(null);
   const [client, setClient] = useState<DemoClient | null>(null);
   const [dash, setDash] = useState<DashboardResponse | null>(null);
+  const [streak, setStreak] = useState<number | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('home');
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const toastId = useRef(0);
+  const { toasts, toast, clear: clearToasts } = useToasts(4200);
 
   // /demo?account=demo1 mở thẳng tài khoản (link từ landing, kịch bản chấm)
   const deepLinked = useRef(false);
@@ -85,12 +82,6 @@ function Phone() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const toast = useCallback((text: string, tone: Toast['tone'] = 'info') => {
-    const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-1), { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
-  }, []);
-
   const start = useCallback(async (acc: DemoAccount) => {
     setAccount(acc);
     setConnecting(true);
@@ -100,7 +91,9 @@ function Phone() {
     try {
       const c = await connect(acc);
       setClient(c);
-      setDash(await c.dashboard());
+      const [d, s] = await Promise.all([c.dashboard(), c.streak()]);
+      setDash(d);
+      setStreak(s.count);
       setTab('home');
     } catch (e) {
       setError((e as Error).message);
@@ -111,13 +104,18 @@ function Phone() {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (client) setDash(await client.dashboard());
-  }, [client]);
+    if (!client) return;
+    const [d, s] = await Promise.all([client.dashboard(), client.streak()]);
+    setDash(d);
+    setStreak(s.count);
+    if (s.justEarned) toast(`🏆 ${s.justEarned} ngày liên tiếp!`, 'ok');
+  }, [client, toast]);
 
   const leave = () => {
     setAccount(null);
     setClient(null);
     setDash(null);
+    setStreak(null);
     setSheet(null);
   };
 
@@ -125,7 +123,6 @@ function Phone() {
   if (connecting || !client || !dash)
     return <Connecting slow={slow} error={error} onRetry={() => start(account)} onBack={leave} />;
 
-  const streak = DEMO_STREAK[account];
   const mood = moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak });
 
   return (
@@ -147,7 +144,7 @@ function Phone() {
             mood={mood}
             streak={streak}
             onAdd={() => setSheet({ kind: 'add' })}
-            onChat={() => { setToasts([]); setTab('chat'); }}
+            onChat={() => { clearToasts(); setTab('chat'); }}
             onSuggest={async (k) => {
               try {
                 setSheet({ kind: 'realloc', data: await client.suggest(k) });
@@ -171,21 +168,9 @@ function Phone() {
           <ChatPage key={account} embedded mood={mood.mood} send={(m, s) => client.chat(m, s)} />
         </div>
       </div>
-      <BottomNav tab={tab} onTab={(t) => { setToasts([]); setTab(t); }} onAdd={() => setSheet({ kind: 'add' })} />
+      <BottomNav tab={tab} onTab={(t) => { clearToasts(); setTab(t); }} onAdd={() => setSheet({ kind: 'add' })} />
 
-      <div className="pointer-events-none absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 flex flex-col gap-2" role="status" aria-live="polite">
-        {toasts.map((t) => (
-          <p
-            key={t.id}
-            className={`sheet-in flex items-start gap-2 rounded-well px-4 py-3 text-[14px] font-semibold shadow-lift ${
-              t.tone === 'warn' ? 'bg-heading text-white' : 'border border-line bg-white text-heading'
-            }`}
-          >
-            {t.tone === 'ok' && <Icon name="check" size={18} className="mt-px text-success" />}
-            {t.text}
-          </p>
-        ))}
-      </div>
+      <ToastStack toasts={toasts} />
 
       {sheet?.kind === 'add' && (
         <AddSheet
@@ -294,11 +279,6 @@ function Connecting({ slow, error, onRetry, onBack }: { slow: boolean; error: st
 
 // ───────── Trang chủ ─────────
 
-function greeting(): string {
-  const h = Number(clockVN().slice(0, 2));
-  return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
-}
-
 interface HomeProps {
   account: DemoAccount;
   dash: DashboardResponse;
@@ -328,7 +308,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
               .join('')}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] text-white/80">{greeting()}</p>
+            <p className="text-[12px] text-white/80">{greetingVN()}</p>
             <p className="text-[16px] font-bold">{name}</p>
           </div>
           <button onClick={onSwitch} aria-label="Đổi tài khoản demo" className="grid h-10 w-10 place-items-center rounded-full bg-white/15 hover:bg-white/25">
@@ -351,7 +331,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
         <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-[13px] font-semibold text-body">{monthLabel(dash.month)} · còn chi được</p>
-            {streak !== null && (
+            {streak !== null && streak > 0 && (
               <p className="flex items-center gap-1 text-[13px] font-bold text-primary">
                 <Icon name="flame" size={15} /> {streak} ngày
               </p>
@@ -392,17 +372,6 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
   );
 }
 
-function QuickAction({ icon, label, onClick, strong = false }: { icon: string; label: string; onClick: () => void; strong?: boolean }) {
-  return (
-    <button onClick={onClick} className="group flex flex-col items-center gap-1.5 rounded-well px-1 py-1.5 text-center hover:bg-well">
-      <span className={`grid h-11 w-11 place-items-center rounded-[14px] ${strong ? 'bg-primary text-white' : 'bg-blush text-primary'}`}>
-        <Icon name={icon} size={20} />
-      </span>
-      <span className="text-[11.5px] font-semibold leading-tight text-heading">{label}</span>
-    </button>
-  );
-}
-
 function BottomNav({ tab, onTab, onAdd }: { tab: Tab; onTab: (t: Tab) => void; onAdd: () => void }) {
   const item = (t: Tab, icon: string, label: string) => (
     <button
@@ -428,221 +397,5 @@ function BottomNav({ tab, onTab, onAdd }: { tab: Tab; onTab: (t: Tab) => void; o
       </div>
       {item('chat', 'chat', 'Trợ lý')}
     </nav>
-  );
-}
-
-// ───────── Sheet thêm chi tiêu ─────────
-
-function SheetFrame({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', on);
-    return () => window.removeEventListener('keydown', on);
-  }, [onClose]);
-  return (
-    <div className="absolute inset-0 z-40 flex flex-col justify-end">
-      <button aria-label="Đóng" onClick={onClose} className="fade-in absolute inset-0 bg-heading/40" />
-      <div role="dialog" aria-modal="true" aria-label={title} className="sheet-in relative max-h-[88%] overflow-y-auto rounded-t-[24px] bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-        <div className="mx-auto h-1 w-10 rounded-full bg-line" aria-hidden />
-        <div className="mt-3 flex items-center justify-between">
-          <h2 className="text-[19px] font-bold tracking-[-0.02em]">{title}</h2>
-          <button onClick={onClose} aria-label="Đóng" className="grid h-9 w-9 place-items-center rounded-full hover:bg-well">
-            <Icon name="x" size={20} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-const PRESETS = [50_000, 100_000, 390_000];
-const digits = (s: string) => Number(s.replace(/\D/g, '').slice(0, 10)) || 0;
-
-function AddSheet({
-  categories,
-  onClose,
-  onSubmit,
-}: {
-  categories: CategoryBudgetView[];
-  onClose: () => void;
-  onSubmit: (amount: number, category: CategoryKey) => Promise<void>;
-}) {
-  const [amount, setAmount] = useState(0);
-  const [category, setCategory] = useState<CategoryKey>('food');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  return (
-    <SheetFrame title="Thêm khoản chi" onClose={onClose}>
-      <form
-        className="mt-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (amount <= 0) return setErr('Nhập số tiền lớn hơn 0đ');
-          setBusy(true);
-          setErr(null);
-          try {
-            await onSubmit(amount, category);
-          } catch (x) {
-            setErr((x as Error).message);
-            setBusy(false);
-          }
-        }}
-      >
-        <label htmlFor="amt" className="text-[13px] font-semibold text-body">
-          Số tiền
-        </label>
-        <div className="mt-1 flex items-baseline gap-1 border-b-2 border-line pb-1 focus-within:border-primary">
-          <input
-            id="amt"
-            ref={inputRef}
-            inputMode="numeric"
-            autoComplete="off"
-            value={amount ? amount.toLocaleString('vi-VN') : ''}
-            onChange={(e) => setAmount(digits(e.target.value))}
-            placeholder="0"
-            className="num min-w-0 flex-1 bg-transparent text-[32px] font-extrabold tracking-[-0.02em] text-heading outline-none placeholder:text-line"
-          />
-          <span className="text-[22px] font-bold text-body">đ</span>
-        </div>
-        <div className="mt-3 flex gap-2">
-          {PRESETS.map((p) => (
-            <button
-              type="button"
-              key={p}
-              onClick={() => setAmount(p)}
-              className={`num rounded-full border px-3 py-1.5 text-[14px] font-semibold ${amount === p ? 'border-primary bg-blush text-primary' : 'border-line text-heading hover:border-primary/40'}`}
-            >
-              {formatVND(p)}
-            </button>
-          ))}
-        </div>
-        <fieldset className="mt-5">
-          <legend className="text-[13px] font-semibold text-body">Danh mục</legend>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {categories.map((c) => (
-              <label
-                key={c.key}
-                className={`flex cursor-pointer flex-col items-center gap-1 rounded-well border px-1 py-2.5 text-center text-[12.5px] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
-                  category === c.key ? 'border-primary bg-blush text-primary' : 'border-line text-heading'
-                }`}
-              >
-                <input type="radio" name="cat" value={c.key} checked={category === c.key} onChange={() => setCategory(c.key)} className="sr-only" />
-                <Icon name={c.icon} size={20} />
-                <span className="leading-tight">{c.label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {err && (
-          <p role="alert" className="mt-3 text-[14px] font-semibold text-danger">
-            {err}
-          </p>
-        )}
-        <button
-          disabled={busy}
-          className="mt-5 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-60"
-        >
-          {busy ? 'Đang lưu…' : 'Thêm khoản chi'}
-        </button>
-      </form>
-    </SheetFrame>
-  );
-}
-
-// ───────── Sheet tái phân bổ ─────────
-
-type Suggestion = ReallocationSuggestResponse['suggestions'][number];
-
-function ReallocSheet({
-  data,
-  onClose,
-  onApply,
-  onDismiss,
-}: {
-  data: ReallocationSuggestResponse;
-  onClose: () => void;
-  onApply: (s: Suggestion) => Promise<void>;
-  onDismiss: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const label = data.suggestions[0]?.toLabel ?? 'Danh mục';
-  const run = async (key: string, fn: () => Promise<void>) => {
-    setBusy(key);
-    setErr(null);
-    try {
-      await fn();
-    } catch (x) {
-      setErr((x as Error).message);
-      setBusy(null);
-    }
-  };
-
-  return (
-    <SheetFrame title="Gỡ phần vượt" onClose={onClose}>
-      <div className="mt-3 flex items-center gap-3 rounded-well bg-danger/10 p-3">
-        <Vi mood="stressed" size={52} labelled={false} />
-        <p className="text-[15px] font-bold leading-snug text-heading">
-          {data.excess > 0 ? (
-            <>
-              {label} vượt <span className="num text-danger">{formatVND(data.excess)}</span>. Chọn một nguồn để bù:
-            </>
-          ) : (
-            'Danh mục này không còn vượt ngân sách.'
-          )}
-        </p>
-      </div>
-      {data.noSource ? (
-        <div className="mt-4 rounded-well bg-well p-4">
-          <p className="text-[15px] font-bold">Hầu hết ngân sách tháng này đã được phân bổ hết</p>
-          <button disabled className="mt-3 min-h-[44px] w-full rounded-well border border-line bg-white text-[15px] font-bold text-body">
-            Điều chỉnh tổng ngân sách tháng này (sắp có)
-          </button>
-        </div>
-      ) : (
-        <ul className="mt-4 space-y-2">
-          {data.suggestions.map((s, i) => (
-            <li key={s.fromCategory} className={`rounded-well border p-3 ${i === 0 ? 'border-primary/40 bg-blush/40' : 'border-line'}`}>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[15px] font-bold">
-                  {s.fromLabel} → {s.toLabel}
-                </p>
-                <p className="num text-[15px] font-extrabold text-primary">{formatVND(s.transferAmount)}</p>
-              </div>
-              <p className="mt-1 text-[13px] leading-snug text-body">{s.explanation}</p>
-              <button
-                onClick={() => run(s.fromCategory, () => onApply(s))}
-                disabled={busy !== null}
-                className={`mt-3 min-h-[40px] w-full rounded-[10px] text-[14px] font-bold transition-colors disabled:opacity-60 ${
-                  i === 0 ? 'bg-primary text-white hover:bg-accent' : 'bg-white text-primary ring-1 ring-primary/30 hover:bg-blush'
-                }`}
-              >
-                {busy === s.fromCategory ? 'Đang áp dụng…' : 'Áp dụng'}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {err && (
-        <p role="alert" className="mt-3 text-[14px] font-semibold text-danger">
-          {err}
-        </p>
-      )}
-      {data.suggestions.length > 0 && (
-        <button
-          onClick={() => run('dismiss', onDismiss)}
-          disabled={busy !== null}
-          className="mt-3 min-h-[44px] w-full rounded-well text-[15px] font-bold text-body hover:bg-well disabled:opacity-60"
-        >
-          Bỏ qua tất cả
-        </button>
-      )}
-    </SheetFrame>
   );
 }

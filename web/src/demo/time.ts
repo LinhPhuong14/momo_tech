@@ -18,3 +18,23 @@ export function clockVN(now = new Date()): string {
 export function monthLabel(month: string): string {
   return `Tháng ${Number(month.slice(5, 7))}`;
 }
+
+/** Lời chào theo giờ VN. */
+export function greetingVN(now = new Date()): string {
+  const h = Number(clockVN(now).slice(0, 2));
+  return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+}
+
+/** 'YYYY-MM' → '11/2026' (spec US-02: "Ngân sách tháng [MM/YYYY]"). */
+export function monthSlash(month: string): string {
+  return `${month.slice(5, 7)}/${month.slice(0, 4)}`;
+}
+
+/** ISO → '28/11 14:35' theo giờ VN (spec US-03: "Lần tái phân bổ gần nhất: DD/MM HH:MM"). */
+export function dateTimeVN(iso: string): string {
+  const d = new Date(iso);
+  // vi-VN in ngày/tháng là "28-11" nên ghép tay cho đúng "28/11"
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: '2-digit', month: '2-digit' }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('day')}/${get('month')} ${clockVN(d)}`;
+}

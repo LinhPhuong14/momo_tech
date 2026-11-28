@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "users_email_real" ON "users" USING btree ("email") WHERE "users"."demo_template" is null;

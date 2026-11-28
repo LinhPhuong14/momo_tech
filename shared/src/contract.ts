@@ -26,13 +26,32 @@ export const CATEGORY_LABELS: Record<DefaultCategoryKey, string> = {
   other: 'Khác',
 };
 
+/** Icon (tên trong web/src/components/Icon.tsx) của 6 danh mục mặc định. */
+export const CATEGORY_ICONS: Record<DefaultCategoryKey, string> = {
+  food: 'utensils',
+  transport: 'car',
+  shopping: 'shopping-bag',
+  entertainment: 'film',
+  bills: 'receipt',
+  other: 'more-horizontal',
+};
+
+/** Icon cho danh mục tự tạo (US-02 rule 2: chọn từ preset). */
+export const CUSTOM_CATEGORY_ICONS = ['tag', 'paw', 'gift', 'heart', 'book', 'coffee'] as const;
+export type CustomCategoryIcon = (typeof CUSTOM_CATEGORY_ICONS)[number];
+
+export function isDefaultCategory(key: string): key is DefaultCategoryKey {
+  return (DEFAULT_CATEGORY_KEYS as readonly string[]).includes(key);
+}
+
 /** 1 = Thấp (bị cắt trước), 2 = Trung bình, 3 = Cao. */
 export type Priority = 1 | 2 | 3;
 export const PRIORITY_LABELS: Record<Priority, string> = { 1: 'Thấp', 2: 'Trung bình', 3: 'Cao' };
 
 // ───────── Lỗi chung ─────────
 export interface ApiError {
-  error: { code: string; message: string };
+  /** fields: lỗi theo từng ô khi validate thất bại (400), ví dụ { email: 'Email không hợp lệ' }. */
+  error: { code: string; message: string; fields?: Record<string, string> };
 }
 
 // ───────── Auth (mock SSO) ─────────
@@ -41,7 +60,21 @@ export interface DemoLoginRequest {
 }
 export interface LoginResponse {
   token: string;
-  user: { id: string; name: string };
+  user: { id: string; name: string; email?: string };
+  /** Có ở /auth/login và /auth/register (FLOW 1.3): false → chuyển /onboarding. */
+  has_budget?: boolean;
+}
+
+/** FLOW 1.2. Lỗi: 400 (fields), 409 email đã đăng ký. */
+export interface RegisterRequest {
+  name: string;
+  email: string;
+  password: string; // ≥ 6 ký tự
+}
+/** FLOW 1.3. Lỗi: 401 sai mật khẩu, 404 chưa có tài khoản. demo1@test.com / demo123 mở bản sao demo riêng. */
+export interface LoginRequest {
+  email: string;
+  password: string;
 }
 
 // ───────── Dashboard (US-01) ─────────
@@ -80,9 +113,33 @@ export interface BudgetUpsertItem {
   limit: number | null;
   priority: Priority;
 }
+/** POST /api/budget. Lỗi 400: không mục nào > 0, tháng đã qua, key trùng, danh mục tự tạo thiếu tên. */
 export interface BudgetUpsertRequest {
   month: string;
   items: BudgetUpsertItem[];
+}
+
+export interface BudgetItemView {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  limit: number | null;
+  priority: Priority;
+}
+/** GET /api/budget?month= và kết quả của POST /api/budget. */
+export interface BudgetResponse {
+  month: string;
+  /** 6 danh mục mặc định theo thứ tự chuẩn, rồi tới danh mục tự tạo. */
+  items: BudgetItemView[];
+  /** false: tháng này chưa lưu, items chỉ là gợi ý điền sẵn. */
+  saved: boolean;
+  /** Tháng được chép sang khi tháng này chưa lưu (ví dụ '2026-11'); null nếu là 6 ô trống. */
+  copiedFrom: string | null;
+}
+
+/** POST /api/transactions/seed-demo (onboarding bước 3B). 409 nếu tháng này đã có giao dịch. */
+export interface SeedDemoResponse {
+  added: number;
 }
 
 // ───────── Giao dịch ─────────
@@ -168,6 +225,53 @@ export interface SuggestionsResponse {
   /** Danh mục không có dữ liệu tuyển → link nền tảng chung. */
   platformLinks: { platform: string; icon: PlatformKey; url: string; label: string }[];
   message: string | null;
+  /** budget_too_low: dưới mức tối thiểu (FLOW 4.4); no_match: có dữ liệu tuyển nhưng không món nào vừa ngân sách. */
+  reason: 'budget_too_low' | 'no_match' | null;
+}
+
+// ───────── Streak (US-05, FLOW 6) ─────────
+/** met: chi ≤ mục tiêu; missed: vượt (streak về 0); no_data: không chi (không phạt); no_goal: tháng đó chưa có ngân sách. */
+export type StreakDayStatus = 'met' | 'missed' | 'no_data' | 'no_goal';
+export interface StreakDay {
+  date: string;
+  /** Đã chi trong ngày, không tính chi cố định (Hóa đơn & Tiện ích). */
+  spent: number;
+  goal: number | null;
+  status: StreakDayStatus;
+}
+export const STREAK_MILESTONES = [7, 14, 30] as const;
+export type StreakMilestone = (typeof STREAK_MILESTONES)[number];
+export type StreakBadgeCode = `streak_${StreakMilestone}`;
+export interface StreakBadge {
+  code: StreakBadgeCode;
+  days: StreakMilestone;
+  earned_at: string;
+}
+/** GET /api/streak, PATCH /api/streak/goal. */
+export interface StreakResponse {
+  /** Số ngày liên tiếp đạt mục tiêu; hôm nay được tính ngay khi đã chi mà vẫn trong mục tiêu. */
+  streak_count: number;
+  /** Mục tiêu hôm nay (tự tính hoặc người dùng đặt); null khi tháng này chưa có ngân sách. */
+  daily_goal: number | null;
+  /** (Ngân sách tháng − chi cố định) / số ngày trong tháng, làm tròn 1.000đ. */
+  auto_goal: number | null;
+  goal_overridden: boolean;
+  today_spent: number;
+  /** on_track: đã chi, còn trong mục tiêu; over: vượt, streak về 0 sau 23:59; no_data: chưa chi gì. */
+  today_status: 'on_track' | 'over' | 'no_data' | 'no_goal';
+  goal_met_today: boolean;
+  badges: StreakBadge[];
+  /** Huy hiệu vừa đạt ở lần gọi này: web ăn mừng một lần. */
+  just_earned: StreakBadgeCode[];
+  next_milestone: StreakMilestone | null;
+}
+export interface StreakHistoryResponse {
+  /** Cũ → mới, ngày cuối là hôm nay. */
+  days: StreakDay[];
+}
+/** PATCH /api/streak/goal. null = dùng lại mức tự tính. */
+export interface StreakGoalRequest {
+  daily_goal: number | null;
 }
 
 // ───────── Chat (US-06) ─────────

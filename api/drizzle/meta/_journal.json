@@ -8,6 +8,20 @@
       "when": 1795752278826,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795880742380,
+      "tag": "0001_users_email_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795883197569,
+      "tag": "0002_user_daily_goal",
+      "breakpoints": true
     }
   ]
 }

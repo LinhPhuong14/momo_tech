@@ -1,0 +1,66 @@
+# Chạy cả hệ thống local: Postgres + API + web.
+#   docker compose up --build        → http://localhost:3000 (web), http://localhost:8080/api/health (api)
+# Mặc định LLM_PROVIDER=mock (không cần key). Dùng LLM thật: tạo file .env ở gốc repo (xem README).
+name: budget-assistant
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: budget
+      POSTGRES_PASSWORD: budget
+      POSTGRES_DB: budget
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U budget -d budget"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      target: api
+    init: true
+    environment:
+      PORT: 8080
+      DATA_SOURCE: postgres
+      DATABASE_URL: postgres://budget:budget@db:5432/budget
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL_FAST: ${LLM_MODEL_FAST:-gpt-4o-mini}
+      LLM_MODEL_SMART: ${LLM_MODEL_SMART:-gpt-4o}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-8000}
+      LLM_OMIT_TEMPERATURE: ${LLM_OMIT_TEMPERATURE:-false}
+      JWT_SECRET: ${JWT_SECRET:-local-docker-secret-local-docker-secret}
+      CORS_ORIGIN: http://localhost:${WEB_PORT:-3000},http://localhost:5173
+      DEMO_MODE: "true"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:

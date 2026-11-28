@@ -126,6 +126,9 @@ function Header() {
           </ul>
         </nav>
         <div className="flex items-center gap-2">
+          <Link href="/auth" className="hidden min-h-[40px] items-center rounded-well px-3 text-[14px] font-bold text-heading transition-colors hover:text-primary sm:inline-flex">
+            Đăng nhập
+          </Link>
           <PrimaryCta className="hidden !min-h-[40px] !px-4 !text-[14px] sm:inline-flex">Dùng thử demo</PrimaryCta>
           <button
             className="grid h-10 w-10 place-items-center rounded-well text-heading hover:bg-well md:hidden"
@@ -148,6 +151,11 @@ function Header() {
                 </a>
               </li>
             ))}
+            <li>
+              <Link href="/auth" className="block py-3 text-heading">
+                Đăng nhập
+              </Link>
+            </li>
           </ul>
           <PrimaryCta className="w-full" />
         </nav>

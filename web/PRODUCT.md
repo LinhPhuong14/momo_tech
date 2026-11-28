@@ -32,7 +32,7 @@ Trợ lý có hình dạng và có tâm trạng: một nhân vật nhỏ tự th
 
 - Tiền là số nguyên VND, hiển thị qua `formatVND` (`1.234.567đ`) / `formatShortVND`.
 - Danh mục: Ăn uống, Di chuyển, Mua sắm, Giải trí, Hóa đơn & Tiện ích, Khác. Trạng thái ngân sách API trả về: `none | green | warning | danger | over`.
-- Streak: API chưa có (phần frontend/streak của nhóm). Nhân vật nhận `streakDays` tùy chọn; demo2 dùng 6 ngày theo seed cho tới khi có API.
+- Streak: `GET /api/streak` tính lại từ giao dịch mỗi lần đọc (không có cron). Mục tiêu ngày = (ngân sách − Hóa đơn) / số ngày trong tháng; demo2 có 6 ngày theo seed, chi trong mục tiêu hôm nay thì lên 7 và nhận huy hiệu. Bản dựng sẵn (offline) giữ 6 ngày.
 - Chatbot tự xưng "trợ lý", không dùng chữ "AI", ≤ 80 từ, tối đa 20 tin/phiên.
 - Màu dùng token Tailwind có sẵn (`primary` #A50064, `accent`, `success`, `warning`, `danger`…), không hard-code hex trong component.
 - Tên app chưa chốt; "Ví Nhỏ" là tên tạm, đổi qua một hằng số. Không dùng tên chứa "MoMo", "Moni", "MoMi".

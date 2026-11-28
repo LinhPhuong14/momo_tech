@@ -1,37 +1,41 @@
-import { StrictMode, useEffect, useState } from 'react';
-import { api } from './api';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Landing } from './pages/Landing';
+import { AppShell } from './app/AppShell';
+import { APP_ROUTES } from './app/routes';
+import { APP_NAME } from './components/Budget';
 import { DemoApp } from './demo/DemoApp';
-import { ChatPage } from './pages/ChatPage';
-import { usePath } from './router';
+import { AuthPage } from './pages/AuthPage';
+import { Landing } from './pages/Landing';
+import { Redirect, useLocation } from './router';
+import { getSession } from './session';
 import './fonts.css';
 import './index.css';
 
 /**
- * Router tạm: / landing, /demo app điện thoại, /chat màn chat độc lập.
- * Thắng thay bằng router thật (T10) khi gắn các màn chính.
+ * Công khai: / landing, /auth đăng nhập, /demo app điện thoại (giữ nguyên, Change Boundaries #6–7, #9).
+ * Còn lại theo `APP_ROUTES`: cần đăng nhập, thiếu token thì về /auth?redirect=<màn đang mở>.
  */
 function App() {
-  const path = usePath();
-  useEffect(() => {
-    document.title = path.startsWith('/demo') ? 'Demo — Ví Nhỏ' : 'Ví Nhỏ — trợ lý ngân sách có tâm trạng';
-  }, [path]);
-  if (path.startsWith('/demo')) return <DemoApp />;
-  if (path.startsWith('/chat')) return <ChatRoute />;
-  return <Landing />;
-}
+  const { path, search } = useLocation();
+  const route = APP_ROUTES[path];
 
-/** /chat độc lập: tự đăng nhập demo1 như vỏ cũ. */
-function ChatRoute() {
-  const [ready, setReady] = useState(api.isLoggedIn());
-  const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    if (!ready) api.demoLogin('demo1').then(() => setReady(true), (e: Error) => setErr(e.message));
-  }, [ready]);
-  if (err) return <p className="p-4 text-danger">Không kết nối được API: {err}</p>;
-  if (!ready) return <p className="p-4 text-body">Đang đăng nhập demo…</p>;
-  return <ChatPage />;
+    document.title = route
+      ? `${route.title} — ${APP_NAME}`
+      : path === '/auth'
+        ? `Đăng nhập — ${APP_NAME}`
+        : path.startsWith('/demo')
+          ? 'Demo — Ví Nhỏ'
+          : 'Ví Nhỏ — trợ lý ngân sách có tâm trạng';
+  }, [path, route]);
+
+  if (path === '/auth') return <AuthPage />;
+  if (route) {
+    if (!getSession()) return <Redirect to={`/auth?redirect=${encodeURIComponent(path + search)}`} />;
+    return <AppShell path={path} />;
+  }
+  if (path.startsWith('/demo')) return <DemoApp />;
+  return <Landing />;
 }
 
 createRoot(document.getElementById('root')!).render(

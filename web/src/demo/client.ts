@@ -11,7 +11,7 @@ import {
 } from '@app/shared';
 import { api, NetworkError } from '../api';
 import { monthVN } from './time';
-import { SNAPSHOT } from './snapshot';
+import { DEMO_STREAK, SNAPSHOT } from './snapshot';
 
 export type DemoAccount = 'demo1' | 'demo2';
 
@@ -25,6 +25,8 @@ export interface DemoClient {
   dismiss(category: CategoryKey): Promise<void>;
   reset(): Promise<void>;
   chat(message: string, sessionId: string): Promise<ChatResponse>;
+  /** Số ngày streak (null = không có), kèm số ngày của mốc vừa đạt để ăn mừng. */
+  streak(): Promise<{ count: number | null; justEarned: number | null }>;
 }
 
 /** Đăng nhập bản sao riêng của seed; API lỗi mạng → dùng bản dựng sẵn. */
@@ -60,6 +62,15 @@ function onlineClient(first: DashboardResponse): DemoClient {
     dismiss: async (category) => void (await api.dismiss(category)),
     reset: async () => void (await api.reset()),
     chat: (message, sessionId) => api.chat(message, sessionId),
+    async streak() {
+      try {
+        const s = await api.streak();
+        const top = s.badges.filter((b) => s.just_earned.includes(b.code)).sort((a, b) => b.days - a.days)[0];
+        return { count: s.streak_count, justEarned: top?.days ?? null };
+      } catch {
+        return { count: null, justEarned: null }; // streak lỗi không làm hỏng màn demo
+      }
+    },
   };
 }
 
@@ -76,6 +87,7 @@ function statusOf(spent: number, limit: number | null): BudgetStatus {
 const RANK: Record<BudgetStatus, number> = { over: 0, danger: 1, warning: 2, green: 3, none: 4 };
 
 function offlineClient(account: DemoAccount): DemoClient {
+  // Bản dựng sẵn không tính streak theo giao dịch: giữ số của seed (demo2: 6 ngày).
   let cats: CategoryBudgetView[] = structuredClone(SNAPSHOT[account].categories);
   const alerted = new Set<string>();
 
@@ -185,6 +197,9 @@ function offlineClient(account: DemoAccount): DemoClient {
         intent: 'out_of_scope',
         recommendation_cards: null,
       };
+    },
+    async streak() {
+      return { count: DEMO_STREAK[account], justEarned: null };
     },
   };
 }

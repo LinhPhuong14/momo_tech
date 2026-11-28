@@ -23,7 +23,7 @@ Web app mobile-first. Nó cảnh báo khi một danh mục sắp vượt ngân s
 npm install
 cp api/.env.example api/.env      # mặc định: DATA_SOURCE=memory, LLM_PROVIDER=mock
 npm run dev:api                   # http://localhost:8080
-npm run dev:web                   # http://localhost:5173 → landing; /demo → app điện thoại; /chat → chat độc lập
+npm run dev:web                   # http://localhost:5173 → landing; /auth → đăng nhập → /dashboard; /demo → app điện thoại
 ```
 
 Thử nhanh bằng curl (DEMO_MODE cho dùng header `x-demo-user`):
@@ -35,6 +35,19 @@ curl -s -X POST localhost:8080/api/chat -H 'content-type: application/json' -H '
 curl -s -X POST 'localhost:8080/api/chat?debug=1' -H 'content-type: application/json' -H 'x-demo-user: demo1' \
   -d '{"message":"Còn bao nhiêu tiền ăn uống?","session_id":"t1"}'   # debug=1: xem intent, có dùng LLM không, guard có chặn không
 ```
+
+## Chạy bằng Docker (Postgres + API + web)
+
+```bash
+docker compose up --build     # web: http://localhost:3000 · api: http://localhost:8080/api/health · db: localhost:5432
+docker compose down           # dừng, giữ dữ liệu
+docker compose down -v        # dừng và xoá DB
+docker compose exec api npm run db:seed -w api   # nạp lại demo1, demo2 về trạng thái gốc
+```
+
+- Lúc khởi động, API tự migrate rồi seed demo1/demo2 nếu chưa có (giống Render). Web là bản build Vite chạy trên nginx, `/api/*` được proxy sang API.
+- Mặc định `LLM_PROVIDER=mock`. Muốn dùng LLM thật hoặc đổi cổng (`WEB_PORT`, `API_PORT`, `DB_PORT`), tạo file `.env` ở gốc repo (đã gitignore) với các biến như phần dưới, rồi chạy lại `docker compose up -d`.
+- Cần hot reload thì chỉ chạy DB trong Docker: `docker compose up -d db`, đặt `DATA_SOURCE=postgres` và `DATABASE_URL=postgres://budget:budget@localhost:5432/budget` trong `api/.env`, rồi `npm run dev`.
 
 ## Dùng LLM thật
 
@@ -62,7 +75,7 @@ npm run db:seed -w api       # idempotent: nạp lại demo1, demo2
 
 | Lệnh | Việc |
 | --- | --- |
-| `npm test` | 60 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, API end-to-end cảnh A |
+| `npm test` | 103 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, đăng ký / đăng nhập, ngân sách + dữ liệu mẫu, xem tháng trước, màn gợi ý, streak (storyboard đúng mọi ngày), API end-to-end cảnh A |
 | `npm run typecheck` | TypeScript strict cho shared, api, web |
 | `npm run eval:intent` | Độ chính xác intent trên `api/eval/intents.jsonl` |
 | `npm run build` | Build api (tsup) + web (vite) |
@@ -86,8 +99,13 @@ web/src/
   pages/Landing.tsx      / — trang giới thiệu
   demo/                  /demo — app điện thoại (DemoApp), client API + dự phòng offline, snapshot seed
   components/            Vi (nhân vật SVG 4 tâm trạng), Icon, Budget (CategoryRow, Wordmark), RecCards
-  pages/ChatPage.tsx     màn chat (dùng độc lập ở /chat hoặc nhúng trong demo)
-  router.tsx             router tạm theo pathname (Thắng thay bằng router thật)
+  app/routes.ts          bảng route sau đăng nhập (/dashboard, /suggestions, /chat, /streak, /reallocation, /budget/setup, /onboarding)
+  app/AppShell.tsx       khung app: dữ liệu dashboard, toast, sheet thêm chi / tái phân bổ, thanh điều hướng
+  pages/                 AuthPage (/auth), Onboarding (wizard 3 bước), Dashboard (?month=), BudgetSetup, Reallocation (?category=), Suggestions (?category=&budget=), Streak, ChatPage (nhúng trong app và demo), ComingSoon (màn chưa làm)
+  components/BudgetForm.tsx  form ngân sách theo danh mục, dùng chung cho onboarding và /budget/setup
+  components/Sheets.tsx  sheet thêm chi + gỡ phần vượt, dùng chung cho app và /demo
+  router.tsx             router (T10): path + query, Redirect, chặn redirect ra ngoài; không dùng thư viện
+  session.ts             phiên: localStorage cho đăng nhập trong app, sessionStorage cho bản sao /demo
 docs/DECISIONS.md        quyết định sản phẩm và lý do
 ```
 
@@ -96,15 +114,23 @@ docs/DECISIONS.md        quyết định sản phẩm và lý do
 | Method | Path | Ghi chú |
 | --- | --- | --- |
 | GET | `/api/health` | provider, data source, đếm token |
+| POST | `/api/auth/register` | `{name,email,password}` → 201 `{token,user,has_budget}`; 400 (kèm `fields`), 409 email đã có |
+| POST | `/api/auth/login` | `{email,password}` → `{token,user,has_budget}`; 401 sai mật khẩu, 404 chưa có tài khoản. `demo1@test.com` / `demo123` mở bản sao demo riêng |
 | POST | `/api/auth/demo-login` | `{account:"demo1"}` → token |
 | POST | `/api/demo/clone` · `/api/demo/reset` | Nhân bản / khôi phục dữ liệu demo |
 | GET | `/api/dashboard?month=YYYY-MM` | US-01 |
+| GET | `/api/budget?month=YYYY-MM` | US-02: 6 danh mục mặc định + tự tạo; tháng chưa lưu thì điền sẵn theo tháng trước (`copiedFrom`) |
+| POST | `/api/budget` | US-02: `{month, items:[{key,label?,icon?,limit,priority}]}`; 400 nếu không mục nào > 0, tháng đã qua, trùng |
+| POST | `/api/transactions/seed-demo` | Onboarding bước 3B: giao dịch mẫu theo ngân sách; 409 nếu tháng này đã có giao dịch |
 | POST | `/api/transactions` | Trả kèm `alert` khi chạm 90% / vượt |
 | POST | `/api/reallocation/suggest` · `/apply` · `/dismiss` · GET `/history` | US-03 |
-| GET | `/api/suggestions?category=food&budget=200000` | US-04 (màn /suggestions) |
+| GET | `/api/suggestions?category=food&budget=200000` | US-04 (màn /suggestions); `reason`: `budget_too_low` (< 30.000đ) / `no_match` / null |
+| GET | `/api/streak` | US-05: số ngày liên tiếp, mục tiêu hôm nay, huy hiệu 7/14/30 (`just_earned` khi vừa đạt) |
+| GET | `/api/streak/history?days=30` | Heatmap: `met` / `missed` / `no_data` / `no_goal` từng ngày, ngày cuối là hôm nay |
+| PATCH | `/api/streak/goal` | `{daily_goal}` đặt mục tiêu ngày; `null` = dùng lại mức tự tính |
 | POST | `/api/chat` | US-04 + US-06 |
 
-Chưa có, thuộc phần của Thắng: login email/password, `POST /api/budget`, streak.
+Chưa có, thuộc phần của Thắng: `GET /api/transactions`, nhập CSV, push notification 20:00.
 
 ## Deploy
 

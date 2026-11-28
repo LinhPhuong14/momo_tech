@@ -1,0 +1,21 @@
+/**
+ * Các màn của app sau đăng nhập (Navigation Map, spec 3.3). Mọi route ở đây đều cần JWT;
+ * `/`, `/auth` và `/demo` là công khai và nằm ngoài bảng này.
+ * tabs: có thanh điều hướng dưới; bare: màn tập trung (form, wizard), có nút quay lại.
+ */
+export interface AppRoute {
+  title: string;
+  chrome: 'tabs' | 'bare';
+}
+
+export const APP_ROUTES: Record<string, AppRoute> = {
+  '/dashboard': { title: 'Tổng quan', chrome: 'tabs' },
+  '/suggestions': { title: 'Gợi ý chi tiêu', chrome: 'tabs' },
+  '/chat': { title: 'Trợ lý', chrome: 'tabs' },
+  '/streak': { title: 'Streak', chrome: 'tabs' },
+  '/reallocation': { title: 'Tái phân bổ', chrome: 'bare' },
+  '/budget/setup': { title: 'Thiết lập ngân sách', chrome: 'bare' },
+  '/onboarding': { title: 'Bắt đầu', chrome: 'bare' },
+};
+
+export const HOME_ROUTE = '/dashboard';

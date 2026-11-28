@@ -169,5 +169,5 @@ export const DEMO_USERS = {
   demo2: { name: 'Quang Huy', scene: 'Cảnh giữ streak', hint: '6 ngày liền chi đúng mục tiêu, Ví đang ăn mừng.' },
 } as const;
 
-/** Streak theo seed (API streak chưa có — T50). Có API thì thay bằng số thật. */
+/** Streak theo seed, chỉ dùng khi chạy bản dựng sẵn (API không phản hồi). Online lấy từ GET /api/streak. */
 export const DEMO_STREAK: Record<'demo1' | 'demo2', number | null> = { demo1: null, demo2: 6 };

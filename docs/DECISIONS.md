@@ -28,3 +28,75 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
   **Lý do:** đúng AC US-03 và cho phép gửi link thẳng tới từng kịch bản chấm.
 - **Phương án:** thanh tiến độ dùng 4 màu tách khỏi màu thương hiệu: xanh lá (dưới 70%), vàng (70–90%), cam đậm (từ 90%), đỏ (vượt); Hóa đơn chạm 90% hiện thanh xám kèm nhãn "Chi cố định".
   **Lý do:** nhìn là phân biệt được mức cảnh báo, và thanh số liệu không mâu thuẫn với câu "Mọi thứ vẫn xanh" của Ví.
+
+## 2026-11-28 · Khung app sau đăng nhập (T10)
+
+- **Phương án:** các màn theo Navigation Map của spec (`/dashboard`, `/suggestions`, `/chat`, `/streak`, `/reallocation`, `/budget/setup`, `/onboarding`) chạy trong một `AppShell` chung, cần đăng nhập, thiếu phiên thì về `/auth?redirect=…`; `/demo` giữ nguyên làm lối vào cho giám khảo.
+  **Lý do:** AC và deep link của spec (ví dụ `/reallocation?category=X`) cần route thật, còn khung điện thoại của demo vẫn là cách trình bày tốt nhất trên desktop.
+- **Phương án:** router tự viết (`useSyncExternalStore` trên History API) và toast tự làm thay cho react-router / react-hot-toast mà FLOW gợi ý.
+  **Lý do:** app chỉ có ~10 route tĩnh với query string; không thêm thư viện UI (Change Boundaries #10), toast theo đúng DESIGN.md, thời lượng 3 s / 5 s theo FLOW.
+- **Phương án:** `/chat` giờ nằm sau đăng nhập, không tự đăng nhập demo1 nữa.
+  **Lý do:** spec yêu cầu mọi route trừ `/` và `/auth` cần JWT; link `/chat` vẫn chạy, chỉ qua `/auth` một lần.
+- **Phương án:** đăng nhập trong app lưu localStorage (sống theo hạn JWT 7 ngày, đúng FLOW 1), bản sao của `/demo` vẫn lưu sessionStorage; tab nào có sessionStorage thì dùng nó trước, đăng nhập trong app thì xoá nó đi.
+  **Lý do:** người dùng thật không phải đăng nhập lại mỗi tab, còn mỗi tab demo vẫn là một tài khoản riêng (Change Boundaries #7).
+- **Phương án:** thanh dưới có 4 tab (Tổng quan, Gợi ý, Trợ lý, Streak) quanh nút thêm chi nổi ở giữa; Cài đặt / Thiết lập ngân sách và Đăng xuất là icon ở góc trên Tổng quan.
+  **Lý do:** FLOW 2.1 liệt kê 5 mục nhưng nút thêm chi ở giữa là thiết kế đã chốt, và US-02 đặt Cài đặt ở góc trên phải.
+
+## 2026-11-28 · Đăng ký / đăng nhập email (T06)
+
+- **Phương án:** băm mật khẩu bằng bcrypt như spec 2.3 (cost 10), qua gói `bcryptjs`; mật khẩu dài hơn 72 byte bị từ chối (400).
+  **Lý do:** `bcryptjs` cho hash `$2b$` chuẩn mà không cần build native module trên Render và Docker; bcrypt chỉ đọc 72 byte đầu nên chặn sớm thay vì âm thầm cắt mật khẩu.
+- **Phương án:** `demo1@test.com` / `demo2@test.com` với mật khẩu `demo123` (spec 5.4) đăng nhập được qua form, nhưng mỗi lần đăng nhập mở một bản sao riêng như nút một chạm; email demo không đăng ký đè được; DEMO_MODE tắt thì email demo coi như chưa có tài khoản.
+  **Lý do:** giám khảo gõ tài khoản trong user guide vẫn không phá cảnh A của nhau (Change Boundaries #7).
+- **Phương án:** email duy nhất bằng unique index một phần `users_email_real` (chỉ tài khoản có `demo_template` null), email lưu chữ thường; API giữ 404 "Chưa có tài khoản với email này" và 401 "Email hoặc mật khẩu không đúng" như FLOW 1.3, có rate limit 20 lần / 15 phút / IP cho 2 route auth.
+  **Lý do:** bản sao demo dùng chung email mẫu nên không đặt unique toàn bảng; unique ở DB chặn cả 2 lần đăng ký trùng chạy song song; 404 tách riêng là yêu cầu của spec, rate limit hạn chế dò email và đoán mật khẩu.
+- **Phương án:** đăng ký xong vào `/onboarding`; đăng nhập theo `has_budget` (false → `/onboarding`, true → trang đang định mở). Landing có thêm link "Đăng nhập" ở header và menu mobile, CTA chính vẫn là "Dùng thử demo".
+  **Lý do:** đúng FLOW 1.2–1.3, và giám khảo muốn thử app thật vẫn tìm được lối vào mà không đổi thông điệp chính của landing.
+
+## 2026-11-28 · Ngân sách và onboarding (US-02, FLOW 1.4)
+
+- **Phương án:** một form ngân sách dùng chung cho onboarding bước 2 và `/budget/setup`; ô tiền nhận `2000000`, `2.000.000`, `2,000,000`, `2 000 000`, còn `-500000`, `abc`, `0` thì viền đỏ + "Vui lòng nhập số tiền hợp lệ." và khoá nút lưu; để trống = không đặt ngân sách. Nhãn và icon của 6 danh mục mặc định do server quyết định; danh mục tự tạo có tên + icon từ 6 preset (thêm `paw`, `gift`, `heart`, `book`, `coffee` vào Icon.tsx).
+  **Lý do:** đúng AC US-02 (gõ chữ hay số âm phải báo lỗi chứ không lặng lẽ bỏ), không ai đổi được tên "Ăn uống" thành thứ khác qua API.
+- **Phương án:** `GET /api/budget` cho tháng chưa lưu thì điền sẵn theo tháng trước (`copiedFrom`), Tổng quan hiện thẻ "Chưa có ngân sách tháng N" + nút Thiết lập ngân sách khi tháng này chưa có hạn mức nào.
+  **Lý do:** kỳ chấm kéo qua 1/12; ngân sách tháng 11 của người dùng thật không tự áp sang tháng 12, nên sang tháng chỉ cần một lần bấm Lưu thay vì nhập lại từ đầu.
+- **Phương án:** onboarding bước 3 chỉ có "Dùng dữ liệu mẫu" (giao dịch theo đúng ngân sách vừa đặt, ghi chú "Dữ liệu mẫu", mọi thanh còn xanh, chỉ chạy khi tháng này chưa có giao dịch) và "Bỏ qua"; nhập CSV để sau.
+  **Lý do:** người dùng mới thấy ngay app hoạt động trên số của chính họ, dữ liệu mẫu ghi rõ nhãn (DESIGN.md: không trình bày số mẫu mà không ghi chú).
+- **Phương án:** toast sau khi chuyển màn dùng `flash()` của AppShell ("Đã lưu ngân sách tháng MM/YYYY", "Thiết lập xong! Chào mừng bạn đến …"); đổi token ở tab khác thì tab đang mở tải lại.
+  **Lý do:** chuyển màn xoá toast cũ nên toast phải hẹn cho màn kế tiếp; không tải lại thì tab cũ hiện số của tài khoản A nhưng ghi khoản chi vào tài khoản B.
+
+## 2026-11-28 · Xem tháng trước trên Tổng quan (US-01, FLOW 2.3)
+
+- **Phương án:** bộ chọn "← Tháng MM/YYYY →" nằm đầu thẻ tóm tắt (không đặt trong dải hồng có Ví); tháng đang xem lưu ở `?month=YYYY-MM` và đổi tháng bằng `replace` nên nút Back vẫn về màn trước; lùi tối đa 12 tháng, không tiến quá tháng này, `?month=` sai hay ngoài khoảng thì về tháng này.
+  **Lý do:** đầu màn là Ví + một câu (Change Boundaries #2); để trong URL thì tải lại hay gửi link vẫn mở đúng tháng.
+- **Phương án:** tháng đã qua chỉ để xem: chip "Đã qua", thanh tổng màu trung tính, "Còn dư cuối tháng" / "Vượt ngân sách", không có nút "Xem gợi ý", nút + trên thanh dưới bị khoá, 4 thao tác nhanh thay bằng "Về tháng này". Ví vẫn nói về tháng này.
+  **Lý do:** đúng FLOW 2.3 (không badge, không thêm giao dịch); `moodOf()` viết câu theo "tháng này" nên áp vào tháng cũ sẽ sai nghĩa, còn Ví là trợ lý của hiện tại.
+
+## 2026-11-28 · Màn tái phân bổ `/reallocation?category=X` (US-03, FLOW 3.2–3.4)
+
+- **Phương án:** trong app, mọi lối vào tái phân bổ mở trang riêng thay cho bottom sheet: thêm chi làm vượt thì chuyển thẳng tới trang; chạm 90% thì toast "Ngân sách … còn lại …" có nút "Xem gợi ý"; badge "Xem gợi ý" hiện khi vượt hoặc từ 90% (trừ Hóa đơn ở 90–100%). `/demo` vẫn dùng sheet.
+  **Lý do:** spec có route và deep link riêng (push notification sẽ mở link này), một chỗ code cho mọi lối vào; Hóa đơn chạm 90% là bình thường (The Fixed Cost Rule).
+- **Phương án:** trang có 4 trạng thái: vượt (2–3 gợi ý, "Áp dụng gợi ý này", "Bỏ qua tất cả", "Lần tái phân bổ gần nhất: DD/MM HH:MM"), không còn nguồn ("Hầu hết ngân sách…" + "Điều chỉnh tổng ngân sách tháng này" → `/budget/setup`), chưa vượt (còn lại bao nhiêu + "Xem gợi ý chi tiêu với …đ"), vừa áp dụng (hạn mức mới của 2 danh mục). "Bỏ qua tất cả" gọi API dismiss rồi về Tổng quan; badge vẫn còn vì vẫn đang vượt, nhưng thêm chi tiếp không mở lại trang.
+  **Lý do:** đúng AC US-03; dismiss lưu ở server (không phải localStorage như FLOW 3.4) nên đổi máy hay tab vẫn không bị nhắc lại.
+- **Phương án:** sau khi áp dụng, nút "Khám phá với ngân sách mới" chỉ hiện khi danh mục còn tiền; nếu vừa đủ (luôn đúng với thuật toán spec vì chuyển đúng bằng phần vượt) thì hiện ghi chú và nút "Về Tổng quan".
+  **Lý do:** ngân sách còn lại lúc đó là 0đ, mở màn gợi ý sẽ chỉ báo "ngân sách quá ít"; cần Tùng chốt "ngân sách mới" nghĩa là gì (hạn mức mới, phần vừa chuyển, hay mức chi theo ngày).
+
+## 2026-11-28 · Màn gợi ý `/suggestions?category=X&budget=Y` (US-04, FLOW 4.1–4.4)
+
+- **Phương án:** lưới 2 cột card dọc (ảnh, tên, giá, ★ rating, tag, nhãn nền tảng, "Xem trên …" mở tab mới), chip đổi danh mục kèm số còn dư; thiếu tham số thì chọn Ăn uống (hoặc danh mục còn dư nhiều nhất), ngân sách = phần còn lại tháng này. Giải trí và Di chuyển chưa có danh sách tuyển nên hiện link mở thẳng ứng dụng (spec 5.6); Hóa đơn, Khác không có nút "Khám phá".
+  **Lý do:** đúng mô tả standalone của US-04; card mới làm theo DESIGN.md trong `RecGrid.tsx`, còn `RecCards.tsx` (carousel chat) để nguyên cho task L10 của Linh.
+- **Phương án:** API trả thêm `reason` (`budget_too_low` | `no_match` | null); dưới 30.000đ hiện màn FLOW 4.4 ("Ngân sách … còn lại quá ít để gợi ý." + "Xem gợi ý tái phân bổ" / "Về Tổng quan").
+  **Lý do:** web cần biết vì sao không có card thay vì đoán từ câu chữ; ngưỡng 30k theo `MIN_BUDGET` của API và AC US-04 ("Thử với 30k trở lên"), không phải 20k của FLOW 4.4, để chat và màn gợi ý nói cùng một điều.
+- **Phương án:** dưới lưới card ghi rõ "Danh sách mẫu để minh họa, quán và sản phẩm chưa lấy từ các ứng dụng thật" kèm câu disclaimer giá của spec.
+  **Lý do:** `recommendations.json` là dữ liệu mẫu (`verified:false`, ảnh placeholder, link trang chủ); DESIGN.md cấm trình bày số liệu mẫu không có nhãn.
+
+## 2026-11-28 · Streak (US-05, FLOW 6)
+
+- **Phương án:** streak tính lại từ giao dịch mỗi lần gọi `GET /api/streak`, không có cron 23:59; hôm nay được cộng ngay khi đã chi mà vẫn trong mục tiêu, vượt thì không cộng và từ mai streak về 0; ngày không chi bỏ qua (không phạt, không cộng); tháng chưa có ngân sách thì dừng đếm. Huy hiệu 7/14/30 ngày trao lúc đọc, lưu vĩnh viễn (`badges`), `just_earned` để web ăn mừng đúng một lần.
+  **Lý do:** Render free tier ngủ nên cron không tin được; cộng ngay trong ngày thì giám khảo thấy được mốc 7 ngày của demo2 (spec 5.4) thay vì phải chờ qua 23:59.
+- **Phương án:** mục tiêu ngày = (tổng ngân sách − chi cố định) / số ngày trong tháng, làm tròn 1.000đ, và chi cố định không tính vào số đã chi trong ngày; người dùng đặt mức riêng thì áp dụng từ ngày đặt trở đi (`users.daily_goal`, migration 0002).
+  **Lý do:** theo storyboard seed (≈170.000đ cho demo2) và The Fixed Cost Rule: đóng tiền điện một lần không được làm gãy streak. Spec 2.5 ghi "tổng ngân sách / số ngày" (210.000đ ở ví dụ FLOW 6.1), cần Tùng chốt.
+- **Phương án:** seed demo2 bỏ các giao dịch tháng trước rơi vào 8 ngày storyboard.
+  **Lý do:** giao dịch tháng trước rải đều cả tháng nên vào ngày 1–3 của tháng mới chúng làm gãy streak 6 ngày; test kiểm tra mọi ngày từ 10/2026 tới 01/2027.
+- **Phương án:** chưa làm push notification 20:00; câu nhắc của FLOW 6.4 hiện trên màn `/streak` theo trạng thái hôm nay. `/demo` cũng lấy streak từ API, offline vẫn dùng `DEMO_STREAK`.
+  **Lý do:** push cần service worker + lịch gửi phía server, không chạy được trên Render free; câu nhắc trong app vẫn đúng nội dung spec.
+

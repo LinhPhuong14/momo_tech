@@ -1,0 +1,299 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import {
+  CUSTOM_CATEGORY_ICONS,
+  formatVND,
+  isDefaultCategory,
+  PRIORITY_LABELS,
+  type BudgetItemView,
+  type BudgetUpsertItem,
+  type CategoryKey,
+  type CustomCategoryIcon,
+  type Priority,
+} from '@app/shared';
+import { Icon } from './Icon';
+
+interface Row {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  priority: Priority;
+  /** Chuỗi người dùng gõ; chỉ đổi sang số lúc lưu. */
+  raw: string;
+  /** Danh mục vừa thêm trong lần sửa này (chưa lưu) thì bỏ được. */
+  isNew: boolean;
+}
+
+const MAX_LIMIT = 10_000_000_000;
+const INVALID = 'Vui lòng nhập số tiền hợp lệ.';
+const PRIORITIES: Priority[] = [1, 2, 3];
+
+/**
+ * '' → null (không đặt ngân sách, US-02 rule 5); số nguyên dương → number; còn lại → 'invalid'.
+ * Nhận 2000000, 2.000.000, 2,000,000, 2 000 000, có thể kèm "đ". "-500000", "abc", "0" là không hợp lệ.
+ */
+export function parseAmount(raw: string): number | null | 'invalid' {
+  const t = raw.trim().replace(/\s*đ$/i, '');
+  if (t === '') return null;
+  if (!/^\d+$/.test(t) && !/^\d{1,3}(?:[.,\s]\d{3})+$/.test(t)) return 'invalid';
+  const n = Number(t.replace(/[.,\s]/g, ''));
+  return n > 0 && n <= MAX_LIMIT ? n : 'invalid';
+}
+
+const show = (n: number | null) => (n === null ? '' : n.toLocaleString('vi-VN'));
+
+/** 'Thú cưng' → 'custom_thu-cung' (khớp regex key của API), thêm -2, -3 nếu trùng. */
+function customKey(label: string, taken: Set<string>): CategoryKey {
+  const slug =
+    label
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/đ/gi, 'd')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'muc';
+  let key = `custom_${slug}`;
+  for (let i = 2; taken.has(key); i++) key = `custom_${slug}-${i}`;
+  return key as CategoryKey;
+}
+
+interface Props {
+  items: BudgetItemView[];
+  submitLabel: string;
+  busy: boolean;
+  onSubmit: (items: BudgetUpsertItem[]) => void;
+  onCancel?: () => void;
+  /** Nội dung phía trên danh sách (tiêu đề bước, ghi chú chép từ tháng trước). */
+  intro?: ReactNode;
+}
+
+/** Form ngân sách theo danh mục (US-02): dùng ở onboarding bước 2 và /budget/setup. Tự cuộn, nút lưu dính đáy. */
+export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro }: Props) {
+  const [rows, setRows] = useState<Row[]>(() =>
+    items.map((i) => ({ key: i.key, label: i.label, icon: i.icon, priority: i.priority, raw: show(i.limit), isNew: false })),
+  );
+  const [adding, setAdding] = useState(false);
+
+  const parsed = rows.map((r) => parseAmount(r.raw));
+  const invalid = parsed.includes('invalid');
+  const total = parsed.reduce<number>((s, p) => s + (typeof p === 'number' ? p : 0), 0);
+  const empty = total === 0;
+
+  const update = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy || invalid || empty) return;
+    onSubmit(
+      rows.map((r, i) => {
+        const custom = !isDefaultCategory(r.key);
+        return {
+          key: r.key,
+          label: custom ? r.label : undefined,
+          icon: custom ? r.icon : undefined,
+          limit: parsed[i] as number | null,
+          priority: r.priority,
+        };
+      }),
+    );
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-4">
+        {intro}
+        <p className="flex items-start gap-2 rounded-well bg-well px-3 py-2.5 text-[13px] leading-snug text-body">
+          <Icon name="transfer" size={16} className="mt-0.5 text-primary" />
+          Khi một mục bị vượt, Ví gợi ý lấy bớt từ mục ưu tiên Thấp trước. Để trống mục nào không cần theo dõi.
+        </p>
+
+        <ul className="mt-3 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
+          {rows.map((r, i) => {
+            const bad = parsed[i] === 'invalid';
+            const id = `amt-${r.key}`;
+            return (
+              <li key={r.key} className="py-3">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-well bg-blush text-primary">
+                    <Icon name={r.icon} size={20} />
+                  </span>
+                  <label htmlFor={id} className="min-w-0 flex-1 truncate text-[15px] font-semibold text-heading">
+                    {r.label}
+                  </label>
+                  {r.isNew && (
+                    <button
+                      type="button"
+                      onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                      aria-label={`Bỏ danh mục ${r.label}`}
+                      className="grid h-9 w-9 place-items-center rounded-full text-body hover:bg-well"
+                    >
+                      <Icon name="x" size={18} />
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <div
+                    className={`flex min-w-0 flex-1 items-baseline gap-1 rounded-well border bg-canvas px-3 transition-colors ${
+                      bad ? 'border-danger' : 'border-line focus-within:border-primary'
+                    }`}
+                  >
+                    <input
+                      id={id}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={r.raw}
+                      placeholder="0"
+                      onChange={(e) => update(i, { raw: e.target.value })}
+                      onBlur={() => {
+                        const p = parseAmount(r.raw);
+                        if (typeof p === 'number') update(i, { raw: show(p) });
+                      }}
+                      aria-invalid={bad || undefined}
+                      aria-describedby={bad ? `${id}-err` : undefined}
+                      className="num min-h-[44px] w-full min-w-[5.5rem] flex-1 bg-transparent text-[17px] font-bold text-heading outline-none placeholder:text-body/50"
+                    />
+                    <span className="text-[15px] font-bold text-body">đ</span>
+                  </div>
+                  <select
+                    value={r.priority}
+                    onChange={(e) => update(i, { priority: Number(e.target.value) as Priority })}
+                    aria-label={`Mức ưu tiên của ${r.label}`}
+                    className="min-h-[44px] shrink-0 rounded-well border border-line bg-white px-2 text-[16px] font-semibold text-heading outline-none focus:border-primary"
+                  >
+                    {PRIORITIES.map((p) => (
+                      <option key={p} value={p}>
+                        Ưu tiên: {PRIORITY_LABELS[p]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {bad && (
+                  <p id={`${id}-err`} className="mt-1 text-[13px] font-semibold text-danger">
+                    {INVALID}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        {adding ? (
+          <AddCategory
+            labels={rows.map((r) => r.label)}
+            onCancel={() => setAdding(false)}
+            onAdd={(label, icon) => {
+              const key = customKey(label, new Set(rows.map((r) => r.key)));
+              setRows((rs) => [...rs, { key, label, icon, priority: 2, raw: '', isNew: true }]);
+              setAdding(false);
+              requestAnimationFrame(() => document.getElementById(`amt-${key}`)?.focus());
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-well border border-dashed border-primary/40 bg-white text-[15px] font-bold text-primary hover:bg-blush"
+          >
+            <Icon name="plus" size={18} /> Thêm danh mục
+          </button>
+        )}
+      </div>
+
+      <div className="border-t border-line bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[13px] font-semibold text-body">Tổng ngân sách tháng này:</p>
+          <p className="num text-[20px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(total)}</p>
+        </div>
+        {empty && !invalid && <p className="text-[12.5px] text-body">Nhập ngân sách cho ít nhất 1 danh mục.</p>}
+        <div className="mt-3 flex gap-2">
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="min-h-[48px] rounded-well border border-line bg-white px-5 text-[15px] font-bold text-heading hover:border-primary/40 hover:text-primary"
+            >
+              Hủy
+            </button>
+          )}
+          <button
+            disabled={busy || invalid || empty}
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-50 disabled:shadow-none"
+          >
+            {busy ? 'Đang lưu…' : submitLabel}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/** Thêm danh mục tự tạo: tên + icon từ preset (US-02 rule 2). */
+function AddCategory({ labels, onAdd, onCancel }: { labels: string[]; onAdd: (label: string, icon: CustomCategoryIcon) => void; onCancel: () => void }) {
+  const [name, setName] = useState('');
+  const [icon, setIcon] = useState<CustomCategoryIcon>('tag');
+  const [error, setError] = useState<string | null>(null);
+
+  const add = () => {
+    const label = name.trim();
+    if (!label) return setError('Vui lòng nhập tên danh mục');
+    if (label.length > 40) return setError('Tên danh mục tối đa 40 ký tự');
+    if (labels.some((l) => l.toLocaleLowerCase('vi') === label.toLocaleLowerCase('vi'))) return setError('Đã có danh mục này');
+    onAdd(label, icon);
+  };
+
+  return (
+    <div className="sheet-in mt-3 rounded-panel border border-line bg-white p-4 shadow-panel">
+      <label htmlFor="new-cat" className="text-[13px] font-semibold text-body">
+        Tên danh mục
+      </label>
+      <input
+        id="new-cat"
+        autoFocus
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          setError(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault(); // không gửi cả form ngân sách
+            add();
+          }
+        }}
+        placeholder="Ví dụ: Thú cưng"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? 'new-cat-err' : undefined}
+        className={`mt-1 block min-h-[44px] w-full rounded-well border bg-canvas px-3 text-base text-heading outline-none focus:border-primary ${error ? 'border-danger' : 'border-line'}`}
+      />
+      {error && (
+        <p id="new-cat-err" className="mt-1 text-[13px] font-semibold text-danger">
+          {error}
+        </p>
+      )}
+      <fieldset className="mt-3">
+        <legend className="text-[13px] font-semibold text-body">Biểu tượng</legend>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {CUSTOM_CATEGORY_ICONS.map((ic) => (
+            <label
+              key={ic}
+              className={`grid h-11 w-11 cursor-pointer place-items-center rounded-well border has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                icon === ic ? 'border-primary bg-blush text-primary' : 'border-line text-heading hover:border-primary/40'
+              }`}
+            >
+              <input type="radio" name="new-cat-icon" value={ic} checked={icon === ic} onChange={() => setIcon(ic)} className="sr-only" aria-label={ic} />
+              <Icon name={ic} size={20} />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="mt-4 flex gap-2">
+        <button type="button" onClick={onCancel} className="min-h-[44px] rounded-well px-4 text-[15px] font-bold text-body hover:bg-well">
+          Hủy
+        </button>
+        <button type="button" onClick={add} className="min-h-[44px] flex-1 rounded-well bg-primary text-[15px] font-bold text-white hover:bg-accent">
+          Thêm
+        </button>
+      </div>
+    </div>
+  );
+}

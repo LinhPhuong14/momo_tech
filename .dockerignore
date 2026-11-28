@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/coverage
+**/eval/results
+**/*.log
+**/.DS_Store
+.git
+.github
+.vercel
+# Không đưa secret vào image; env truyền qua docker-compose.yml
+**/.env
+**/.env.*
+!**/.env.example
