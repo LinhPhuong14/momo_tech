@@ -24,3 +24,8 @@ export function greetingVN(now = new Date()): string {
   const h = Number(clockVN(now).slice(0, 2));
   return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
 }
+
+/** 'YYYY-MM' → '11/2026' (spec US-02: "Ngân sách tháng [MM/YYYY]"). */
+export function monthSlash(month: string): string {
+  return `${month.slice(5, 7)}/${month.slice(0, 4)}`;
+}

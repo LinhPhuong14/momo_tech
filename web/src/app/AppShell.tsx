@@ -1,13 +1,25 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { formatVND, moodOf, type CategoryKey, type DashboardResponse, type ReallocationSuggestResponse } from '@app/shared';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  CATEGORY_ICONS,
+  CATEGORY_LABELS,
+  DEFAULT_CATEGORY_KEYS,
+  formatVND,
+  moodOf,
+  type CategoryBudgetView,
+  type CategoryKey,
+  type DashboardResponse,
+  type ReallocationSuggestResponse,
+} from '@app/shared';
 import { api, setUnauthorizedHandler } from '../api';
 import { Icon } from '../components/Icon';
 import { AddSheet, ReallocSheet } from '../components/Sheets';
-import { ToastStack, useToasts } from '../components/Toasts';
+import { ToastStack, useToasts, type ToastFn } from '../components/Toasts';
 import { clockVN } from '../demo/time';
+import { BudgetSetup } from '../pages/BudgetSetup';
 import { ChatPage } from '../pages/ChatPage';
 import { ComingSoon } from '../pages/ComingSoon';
 import { Dashboard } from '../pages/Dashboard';
+import { Onboarding } from '../pages/Onboarding';
 import { Link, navigate } from '../router';
 import { clearSession, getSession } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
@@ -23,6 +35,10 @@ export function AppShell({ path }: { path: string }) {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const { toasts, toast, clear } = useToasts();
+  const pending = useRef<Parameters<ToastFn> | null>(null);
+  const flash = useCallback<ToastFn>((...args) => {
+    pending.current = args;
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -47,10 +63,24 @@ export function AppShell({ path }: { path: string }) {
     return () => setUnauthorizedHandler(null);
   }, []);
 
+  // Đăng nhập / đăng xuất ở tab khác đổi token → tải lại, tránh hiện số của tài khoản cũ mà ghi vào tài khoản mới.
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.storageArea === localStorage && (e.key === 'token' || e.key === null)) window.location.reload();
+    };
+    window.addEventListener('storage', on);
+    return () => window.removeEventListener('storage', on);
+  }, []);
+
+  // Đổi màn: xoá toast cũ và sheet đang mở, rồi hiện toast đã hẹn bằng flash() (nếu có).
   useEffect(() => {
     clear();
     setSheet(null);
-  }, [path, clear]);
+    if (pending.current) {
+      toast(...pending.current);
+      pending.current = null;
+    }
+  }, [path, clear, toast]);
 
   const openRealloc = useCallback(
     async (category: CategoryKey) => {
@@ -73,7 +103,7 @@ export function AppShell({ path }: { path: string }) {
     [dash],
   );
 
-  const state: AppState = { user, dash, error, mood, refresh, toast, openAdd: () => setSheet({ kind: 'add' }), openRealloc, logout };
+  const state: AppState = { user, dash, error, mood, refresh, toast, flash, openAdd: () => setSheet({ kind: 'add' }), openRealloc, logout };
 
   return (
     <AppContext.Provider value={state}>
@@ -87,7 +117,7 @@ export function AppShell({ path }: { path: string }) {
 
         {sheet?.kind === 'add' && dash && (
           <AddSheet
-            categories={dash.categories}
+            categories={dash.categories.length > 0 ? dash.categories : DEFAULT_VIEWS}
             onClose={() => setSheet(null)}
             onSubmit={async (amount, category) => {
               const r = await api.addTransaction(amount, category);
@@ -132,10 +162,28 @@ function Page({ path }: { path: string }): ReactNode {
       return <Dashboard />;
     case '/chat':
       return <ChatPage embedded mood={mood?.mood ?? 'calm'} />;
+    case '/budget/setup':
+      return <BudgetSetup />;
+    case '/onboarding':
+      return <Onboarding />;
     default:
       return <ComingSoon title={APP_ROUTES[path]!.title} back={APP_ROUTES[path]!.chrome === 'bare'} />;
   }
 }
+
+/** Chưa đặt ngân sách nào: sheet thêm chi vẫn cho chọn 6 danh mục mặc định. */
+const DEFAULT_VIEWS: CategoryBudgetView[] = DEFAULT_CATEGORY_KEYS.map((key) => ({
+  key,
+  label: CATEGORY_LABELS[key],
+  icon: CATEGORY_ICONS[key],
+  priority: 2,
+  limit: null,
+  spent: 0,
+  remaining: null,
+  pct: null,
+  status: 'none',
+  hasAlert: false,
+}));
 
 const TABS = [
   { href: '/dashboard', icon: 'home', label: 'Tổng quan' },

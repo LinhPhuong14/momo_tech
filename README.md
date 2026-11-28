@@ -75,7 +75,7 @@ npm run db:seed -w api       # idempotent: nạp lại demo1, demo2
 
 | Lệnh | Việc |
 | --- | --- |
-| `npm test` | 70 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, đăng ký / đăng nhập, API end-to-end cảnh A |
+| `npm test` | 84 test: money parser, tái phân bổ, cảnh báo, number guard, intent, gợi ý, tâm trạng Ví, đăng ký / đăng nhập, ngân sách + dữ liệu mẫu, API end-to-end cảnh A |
 | `npm run typecheck` | TypeScript strict cho shared, api, web |
 | `npm run eval:intent` | Độ chính xác intent trên `api/eval/intents.jsonl` |
 | `npm run build` | Build api (tsup) + web (vite) |
@@ -101,7 +101,8 @@ web/src/
   components/            Vi (nhân vật SVG 4 tâm trạng), Icon, Budget (CategoryRow, Wordmark), RecCards
   app/routes.ts          bảng route sau đăng nhập (/dashboard, /suggestions, /chat, /streak, /reallocation, /budget/setup, /onboarding)
   app/AppShell.tsx       khung app: dữ liệu dashboard, toast, sheet thêm chi / tái phân bổ, thanh điều hướng
-  pages/                 AuthPage (/auth), Dashboard, ChatPage (nhúng trong app và demo), ComingSoon (màn chưa làm)
+  pages/                 AuthPage (/auth), Onboarding (wizard 3 bước), Dashboard, BudgetSetup, ChatPage (nhúng trong app và demo), ComingSoon (màn chưa làm)
+  components/BudgetForm.tsx  form ngân sách theo danh mục, dùng chung cho onboarding và /budget/setup
   components/Sheets.tsx  sheet thêm chi + gỡ phần vượt, dùng chung cho app và /demo
   router.tsx             router (T10): path + query, Redirect, chặn redirect ra ngoài; không dùng thư viện
   session.ts             phiên: localStorage cho đăng nhập trong app, sessionStorage cho bản sao /demo
@@ -118,12 +119,15 @@ docs/DECISIONS.md        quyết định sản phẩm và lý do
 | POST | `/api/auth/demo-login` | `{account:"demo1"}` → token |
 | POST | `/api/demo/clone` · `/api/demo/reset` | Nhân bản / khôi phục dữ liệu demo |
 | GET | `/api/dashboard?month=YYYY-MM` | US-01 |
+| GET | `/api/budget?month=YYYY-MM` | US-02: 6 danh mục mặc định + tự tạo; tháng chưa lưu thì điền sẵn theo tháng trước (`copiedFrom`) |
+| POST | `/api/budget` | US-02: `{month, items:[{key,label?,icon?,limit,priority}]}`; 400 nếu không mục nào > 0, tháng đã qua, trùng |
+| POST | `/api/transactions/seed-demo` | Onboarding bước 3B: giao dịch mẫu theo ngân sách; 409 nếu tháng này đã có giao dịch |
 | POST | `/api/transactions` | Trả kèm `alert` khi chạm 90% / vượt |
 | POST | `/api/reallocation/suggest` · `/apply` · `/dismiss` · GET `/history` | US-03 |
 | GET | `/api/suggestions?category=food&budget=200000` | US-04 (màn /suggestions) |
 | POST | `/api/chat` | US-04 + US-06 |
 
-Chưa có, thuộc phần của Thắng: `GET/POST /api/budget`, `GET /api/transactions`, streak.
+Chưa có, thuộc phần của Thắng: `GET /api/transactions`, nhập CSV, streak.
 
 ## Deploy
 

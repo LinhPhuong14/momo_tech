@@ -12,6 +12,8 @@ export interface AppState {
   mood: MoodResult | null;
   refresh: () => Promise<void>;
   toast: ToastFn;
+  /** Toast cho màn kế tiếp: gọi ngay trước navigate() (chuyển màn sẽ xoá toast đang hiện). */
+  flash: ToastFn;
   openAdd: () => void;
   openRealloc: (category: CategoryKey) => Promise<void>;
   logout: () => void;

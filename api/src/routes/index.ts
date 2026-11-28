@@ -2,15 +2,27 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { formatVND, type CreateTransactionResponse, type ReallocationSuggestResponse, type SuggestionsResponse } from '@app/shared';
+import {
+  CATEGORY_ICONS,
+  CATEGORY_LABELS,
+  CUSTOM_CATEGORY_ICONS,
+  DEFAULT_CATEGORY_KEYS,
+  formatVND,
+  isDefaultCategory,
+  type BudgetResponse,
+  type CreateTransactionResponse,
+  type ReallocationSuggestResponse,
+  type SeedDemoResponse,
+  type SuggestionsResponse,
+} from '@app/shared';
 import type { Config } from '../config';
 import { handleChat } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
-import { DEMO_LOGINS, DEMO_PASSWORD } from '../data/seed';
-import { EmailTakenError, type Repo, type UserRow } from '../data/types';
+import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
+import { EmailTakenError, type BudgetRow, type Repo, type UserRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
-import { firstDayOfMonth, currentMonthVN, monthOf, todayVN, addDays } from '../lib/time';
-import { hashPassword, safeEqual, verifyPassword } from '../lib/password';
+import { firstDayOfMonth, currentMonthVN, daysInMonth, monthOf, previousMonth, todayVN, addDays } from '../lib/time';
+import { hashPassword, MAX_PASSWORD_BYTES, safeEqual, verifyPassword } from '../lib/password';
 import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
@@ -90,7 +102,10 @@ export function buildRouter(d: Deps): Router {
       .object({
         name: z.string({ error: 'Vui lòng nhập tên' }).trim().min(1, 'Vui lòng nhập tên').max(80, 'Tên tối đa 80 ký tự'),
         email: Email,
-        password: z.string({ error: 'Mật khẩu tối thiểu 6 ký tự' }).min(6, 'Mật khẩu tối thiểu 6 ký tự').max(128, 'Mật khẩu tối đa 128 ký tự'),
+        password: z
+          .string({ error: 'Mật khẩu tối thiểu 6 ký tự' })
+          .min(6, 'Mật khẩu tối thiểu 6 ký tự')
+          .refine((p) => Buffer.byteLength(p) <= MAX_PASSWORD_BYTES, 'Mật khẩu quá dài, tối đa 72 ký tự không dấu'),
       })
       .parse(req.body);
     // Email demo dành cho tài khoản mẫu, không cho đăng ký đè.
@@ -123,6 +138,67 @@ export function buildRouter(d: Deps): Router {
     if (!user?.passwordHash) throw new HttpError(404, 'no_account', MSG.noAccount);
     if (!(await verifyPassword(b.password, user.passwordHash))) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
     res.json(session(user, await hasBudget(user.id)));
+  });
+
+  // ───── Ngân sách (US-02, FLOW 1.4) ─────
+  /** 6 danh mục mặc định theo thứ tự chuẩn (ô trống nếu chưa có), rồi danh mục tự tạo. */
+  const withDefaults = (rows: BudgetRow[]): BudgetRow[] => [
+    ...DEFAULT_CATEGORY_KEYS.map(
+      (key) => rows.find((r) => r.key === key) ?? { key, label: CATEGORY_LABELS[key], icon: CATEGORY_ICONS[key], limit: null, priority: 2 as const },
+    ),
+    ...rows.filter((r) => !isDefaultCategory(r.key)),
+  ];
+  async function budgetView(userId: string, month: string): Promise<BudgetResponse> {
+    const rows = await d.repo.listBudgets(userId, month);
+    if (rows.length > 0) return { month, items: withDefaults(rows), saved: true, copiedFrom: null };
+    // Sang tháng mới: điền sẵn theo tháng trước để chỉ cần bấm Lưu
+    const prev = previousMonth(month);
+    const prevRows = await d.repo.listBudgets(userId, prev);
+    if (prevRows.some((b) => (b.limit ?? 0) > 0)) return { month, items: withDefaults(prevRows), saved: false, copiedFrom: prev };
+    return { month, items: withDefaults([]), saved: false, copiedFrom: null };
+  }
+
+  r.get('/budget', auth, async (req, res) => {
+    const month = Month.optional().parse(req.query.month) ?? currentMonthVN();
+    res.json(await budgetView(userIdOf(res), month));
+  });
+
+  const BudgetItemZ = z.object({
+    key: CategoryKeyZ.max(64),
+    label: z.string().trim().min(1, 'Vui lòng nhập tên danh mục').max(40, 'Tên danh mục tối đa 40 ký tự').optional(),
+    icon: z.enum(CUSTOM_CATEGORY_ICONS).optional(),
+    limit: z.number('Vui lòng nhập số tiền hợp lệ.').int('Vui lòng nhập số tiền hợp lệ.').positive('Vui lòng nhập số tiền hợp lệ.').max(10_000_000_000, 'Vui lòng nhập số tiền hợp lệ.').nullable(),
+    priority: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  });
+  r.post('/budget', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ month: Month, items: z.array(BudgetItemZ).min(1).max(30) }).parse(req.body);
+    if (b.month < currentMonthVN()) throw new HttpError(400, 'past_month', 'Chỉ sửa được ngân sách từ tháng này trở đi');
+    if (new Set(b.items.map((i) => i.key)).size !== b.items.length) throw new HttpError(400, 'duplicate_category', 'Danh mục bị trùng');
+    if (!b.items.some((i) => (i.limit ?? 0) > 0)) throw new HttpError(400, 'empty_budget', 'Nhập ngân sách cho ít nhất 1 danh mục');
+    const rows: BudgetRow[] = b.items.map((i) => {
+      if (isDefaultCategory(i.key)) return { key: i.key, label: CATEGORY_LABELS[i.key], icon: CATEGORY_ICONS[i.key], limit: i.limit, priority: i.priority };
+      if (!i.label) throw new HttpError(400, 'invalid_input', 'Danh mục tự tạo cần có tên');
+      return { key: i.key as BudgetRow['key'], label: i.label, icon: i.icon ?? 'tag', limit: i.limit, priority: i.priority };
+    });
+    const labels = rows.map((r) => r.label.toLocaleLowerCase('vi'));
+    if (new Set(labels).size !== labels.length) throw new HttpError(400, 'duplicate_category', 'Đã có danh mục cùng tên');
+    await d.repo.upsertBudgets(userId, b.month, rows);
+    res.json(await budgetView(userId, b.month));
+  });
+
+  /** Onboarding bước 3B: thêm giao dịch mẫu theo ngân sách vừa đặt. Chỉ chạy khi tháng này chưa có giao dịch. */
+  r.post('/transactions/seed-demo', auth, async (_req, res) => {
+    const userId = userIdOf(res);
+    const month = currentMonthVN();
+    const today = todayVN();
+    const first = firstDayOfMonth(month);
+    const [budgets, existing] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, first, today)]);
+    if (existing.length > 0) throw new HttpError(409, 'has_transactions', 'Tháng này đã có giao dịch nên không thêm dữ liệu mẫu nữa.');
+    const rows = sampleTransactions(budgets, first, today, daysInMonth(month));
+    for (const t of rows) await d.repo.addTransaction({ ...t, userId });
+    const body: SeedDemoResponse = { added: rows.length };
+    res.status(201).json(body);
   });
 
   // ───── Demo tools (T07) ─────

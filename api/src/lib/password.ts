@@ -1,32 +1,26 @@
-import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 
 /**
- * Băm mật khẩu bằng scrypt có sẵn trong Node (không cần native module như bcrypt).
- * Định dạng lưu: `scrypt$N$r$p$<salt base64>$<hash base64>` để đổi tham số sau này vẫn đọc được hash cũ.
+ * Băm mật khẩu bằng bcrypt (spec 2.3: JWT + bcrypt). Dùng bcryptjs: cùng thuật toán, hash chuẩn `$2b$`,
+ * không cần build native module trên Render/Docker; đổi sang gói `bcrypt` native chỉ cần đổi import.
  */
-const N = 16_384;
-const R = 8;
-const P = 1;
-const KEY_LEN = 32;
+const ROUNDS = 10;
 
-function derive(password: string, salt: Buffer, keyLen: number, opts: ScryptOptions): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    scrypt(password.normalize('NFKC'), salt, keyLen, opts, (err, key) => (err ? reject(err) : resolve(key)));
-  });
-}
+/** bcrypt chỉ dùng 72 byte đầu; route chặn mật khẩu dài hơn để không âm thầm cắt bớt. */
+export const MAX_PASSWORD_BYTES = 72;
 
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16);
-  const key = await derive(password, salt, KEY_LEN, { N, r: R, p: P });
-  return `scrypt$${N}$${R}$${P}$${salt.toString('base64')}$${key.toString('base64')}`;
+export function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, ROUNDS);
 }
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [algo, n, r, p, saltB64, keyB64] = stored.split('$');
-  if (algo !== 'scrypt' || !saltB64 || !keyB64) return false;
-  const expected = Buffer.from(keyB64, 'base64');
-  const key = await derive(password, Buffer.from(saltB64, 'base64'), expected.length, { N: Number(n), r: Number(r), p: Number(p) });
-  return key.length === expected.length && timingSafeEqual(key, expected);
+  if (!/^\$2[aby]\$\d{2}\$/.test(stored)) return false;
+  try {
+    return await bcrypt.compare(password, stored);
+  } catch {
+    return false;
+  }
 }
 
 /** So sánh chuỗi không lộ thời gian (dùng cho mật khẩu demo cố định). */

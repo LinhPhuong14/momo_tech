@@ -30,6 +30,8 @@ export function Dashboard() {
   }
 
   const name = user?.name ?? 'Bạn';
+  // Chưa đặt ngân sách tháng này (người mới bỏ dở onboarding, hoặc sang tháng mới)
+  const noBudget = dash.categories.every((c) => c.limit === null);
   const left = dash.totalLimit - dash.totalSpent;
   const pct = dash.totalLimit > 0 ? Math.min(1, dash.totalSpent / dash.totalLimit) : 0;
   const initials = name
@@ -74,37 +76,52 @@ export function Dashboard() {
       </section>
 
       <section className="relative -mt-10 px-4">
-        <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
-          <p className="text-[13px] font-semibold text-body">{monthLabel(dash.month)} · còn chi được</p>
-          <p className={`num mt-1 text-[26px] font-extrabold tracking-[-0.02em] ${left < 0 ? 'text-danger' : 'text-heading'}`}>{formatVND(left)}</p>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-well" aria-hidden>
-            <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct * 100}%` }} />
+        {noBudget ? (
+          <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
+            <p className="text-[17px] font-bold">Chưa có ngân sách {monthLabel(dash.month).toLowerCase()}</p>
+            <p className="mt-1 text-[14px] leading-snug text-body">Đặt hạn mức cho từng danh mục để Ví báo trước khi bạn sắp chi quá tay.</p>
+            <button
+              onClick={() => navigate('/budget/setup')}
+              className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+            >
+              Thiết lập ngân sách <Icon name="arrow-right" size={18} />
+            </button>
           </div>
-          <p className="num mt-1.5 text-[12px] text-body">
-            Đã chi {formatVND(dash.totalSpent)} / {formatVND(dash.totalLimit)}
-          </p>
-          <div className="mt-4 grid grid-cols-4 gap-1 border-t border-line pt-3">
-            <QuickAction icon="plus" label="Thêm chi tiêu" onClick={openAdd} strong />
-            <QuickAction icon="chat" label="Hỏi trợ lý" onClick={() => navigate('/chat')} />
-            <QuickAction icon="tag" label="Gợi ý chi tiêu" onClick={() => navigate('/suggestions')} />
-            <QuickAction icon="settings" label="Ngân sách" onClick={() => navigate('/budget/setup')} />
+        ) : (
+          <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
+            <p className="text-[13px] font-semibold text-body">{monthLabel(dash.month)} · còn chi được</p>
+            <p className={`num mt-1 text-[26px] font-extrabold tracking-[-0.02em] ${left < 0 ? 'text-danger' : 'text-heading'}`}>{formatVND(left)}</p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-well" aria-hidden>
+              <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct * 100}%` }} />
+            </div>
+            <p className="num mt-1.5 text-[12px] text-body">
+              Đã chi {formatVND(dash.totalSpent)} / {formatVND(dash.totalLimit)}
+            </p>
+            <div className="mt-4 grid grid-cols-4 gap-1 border-t border-line pt-3">
+              <QuickAction icon="plus" label="Thêm chi tiêu" onClick={openAdd} strong />
+              <QuickAction icon="chat" label="Hỏi trợ lý" onClick={() => navigate('/chat')} />
+              <QuickAction icon="tag" label="Gợi ý chi tiêu" onClick={() => navigate('/suggestions')} />
+              <QuickAction icon="settings" label="Ngân sách" onClick={() => navigate('/budget/setup')} />
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
-      <section className="mt-5 px-4" aria-labelledby="cats-h">
-        <h2 id="cats-h" className="px-1 text-[17px] font-bold">
-          Danh mục
-        </h2>
-        {dash.totalSpent === 0 && (
-          <p className="mt-2 rounded-well bg-well px-4 py-3 text-[14px] text-body">Chưa có giao dịch tháng này. Thêm giao dịch đầu tiên!</p>
-        )}
-        <div className="mt-2 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
-          {dash.categories.map((c) => (
-            <CategoryRow key={c.key} c={c} onAction={c.status === 'over' ? () => void openRealloc(c.key) : undefined} actionLabel="Xem gợi ý" />
-          ))}
-        </div>
-      </section>
+      {dash.categories.length > 0 && (
+        <section className="mt-5 px-4" aria-labelledby="cats-h">
+          <h2 id="cats-h" className="px-1 text-[17px] font-bold">
+            Danh mục
+          </h2>
+          {dash.totalSpent === 0 && !noBudget && (
+            <p className="mt-2 rounded-well bg-well px-4 py-3 text-[14px] text-body">Chưa có giao dịch tháng này. Thêm giao dịch đầu tiên!</p>
+          )}
+          <div className="mt-2 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
+            {dash.categories.map((c) => (
+              <CategoryRow key={c.key} c={c} onAction={c.status === 'over' ? () => void openRealloc(c.key) : undefined} actionLabel="Xem gợi ý" />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import type {
+  BudgetResponse,
+  BudgetUpsertRequest,
   CategoryKey,
   ChatResponse,
   CreateTransactionResponse,
@@ -7,6 +9,7 @@ import type {
   LoginResponse,
   ReallocationSuggestResponse,
   RegisterRequest,
+  SeedDemoResponse,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
@@ -92,6 +95,9 @@ export const api = {
   },
   isLoggedIn: () => getSession() !== null,
   dashboard: () => call<DashboardResponse>('/dashboard'),
+  budget: (month?: string) => call<BudgetResponse>(`/budget${month ? `?month=${month}` : ''}`),
+  saveBudget: (req: BudgetUpsertRequest) => call<BudgetResponse>('/budget', post(req)),
+  seedDemo: () => call<SeedDemoResponse>('/transactions/seed-demo', { method: 'POST' }),
   addTransaction: (amount: number, category: CategoryKey) =>
     call<CreateTransactionResponse>('/transactions', post({ amount, category })),
   suggest: (exceeded_category: CategoryKey) =>

@@ -44,12 +44,23 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
 
 ## 2026-11-28 · Đăng ký / đăng nhập email (T06)
 
-- **Phương án:** băm mật khẩu bằng `scrypt` có sẵn trong Node (salt riêng, so sánh `timingSafeEqual`) thay cho bcrypt mà spec ghi.
-  **Lý do:** cùng mục đích, không thêm native module phải build trên Render và Docker; định dạng hash ghi kèm tham số nên đổi thuật toán sau vẫn đọc được hash cũ.
+- **Phương án:** băm mật khẩu bằng bcrypt như spec 2.3 (cost 10), qua gói `bcryptjs`; mật khẩu dài hơn 72 byte bị từ chối (400).
+  **Lý do:** `bcryptjs` cho hash `$2b$` chuẩn mà không cần build native module trên Render và Docker; bcrypt chỉ đọc 72 byte đầu nên chặn sớm thay vì âm thầm cắt mật khẩu.
 - **Phương án:** `demo1@test.com` / `demo2@test.com` với mật khẩu `demo123` (spec 5.4) đăng nhập được qua form, nhưng mỗi lần đăng nhập mở một bản sao riêng như nút một chạm; email demo không đăng ký đè được; DEMO_MODE tắt thì email demo coi như chưa có tài khoản.
   **Lý do:** giám khảo gõ tài khoản trong user guide vẫn không phá cảnh A của nhau (Change Boundaries #7).
 - **Phương án:** email duy nhất bằng unique index một phần `users_email_real` (chỉ tài khoản có `demo_template` null), email lưu chữ thường; API giữ 404 "Chưa có tài khoản với email này" và 401 "Email hoặc mật khẩu không đúng" như FLOW 1.3, có rate limit 20 lần / 15 phút / IP cho 2 route auth.
   **Lý do:** bản sao demo dùng chung email mẫu nên không đặt unique toàn bảng; unique ở DB chặn cả 2 lần đăng ký trùng chạy song song; 404 tách riêng là yêu cầu của spec, rate limit hạn chế dò email và đoán mật khẩu.
 - **Phương án:** đăng ký xong vào `/onboarding`; đăng nhập theo `has_budget` (false → `/onboarding`, true → trang đang định mở). Landing có thêm link "Đăng nhập" ở header và menu mobile, CTA chính vẫn là "Dùng thử demo".
   **Lý do:** đúng FLOW 1.2–1.3, và giám khảo muốn thử app thật vẫn tìm được lối vào mà không đổi thông điệp chính của landing.
+
+## 2026-11-28 · Ngân sách và onboarding (US-02, FLOW 1.4)
+
+- **Phương án:** một form ngân sách dùng chung cho onboarding bước 2 và `/budget/setup`; ô tiền nhận `2000000`, `2.000.000`, `2,000,000`, `2 000 000`, còn `-500000`, `abc`, `0` thì viền đỏ + "Vui lòng nhập số tiền hợp lệ." và khoá nút lưu; để trống = không đặt ngân sách. Nhãn và icon của 6 danh mục mặc định do server quyết định; danh mục tự tạo có tên + icon từ 6 preset (thêm `paw`, `gift`, `heart`, `book`, `coffee` vào Icon.tsx).
+  **Lý do:** đúng AC US-02 (gõ chữ hay số âm phải báo lỗi chứ không lặng lẽ bỏ), không ai đổi được tên "Ăn uống" thành thứ khác qua API.
+- **Phương án:** `GET /api/budget` cho tháng chưa lưu thì điền sẵn theo tháng trước (`copiedFrom`), Tổng quan hiện thẻ "Chưa có ngân sách tháng N" + nút Thiết lập ngân sách khi tháng này chưa có hạn mức nào.
+  **Lý do:** kỳ chấm kéo qua 1/12; ngân sách tháng 11 của người dùng thật không tự áp sang tháng 12, nên sang tháng chỉ cần một lần bấm Lưu thay vì nhập lại từ đầu.
+- **Phương án:** onboarding bước 3 chỉ có "Dùng dữ liệu mẫu" (giao dịch theo đúng ngân sách vừa đặt, ghi chú "Dữ liệu mẫu", mọi thanh còn xanh, chỉ chạy khi tháng này chưa có giao dịch) và "Bỏ qua"; nhập CSV để sau.
+  **Lý do:** người dùng mới thấy ngay app hoạt động trên số của chính họ, dữ liệu mẫu ghi rõ nhãn (DESIGN.md: không trình bày số mẫu mà không ghi chú).
+- **Phương án:** toast sau khi chuyển màn dùng `flash()` của AppShell ("Đã lưu ngân sách tháng MM/YYYY", "Thiết lập xong! Chào mừng bạn đến …"); đổi token ở tab khác thì tab đang mở tải lại.
+  **Lý do:** chuyển màn xoá toast cũ nên toast phải hẹn cho màn kế tiếp; không tải lại thì tab cũ hiện số của tài khoản A nhưng ghi khoản chi vào tài khoản B.
 

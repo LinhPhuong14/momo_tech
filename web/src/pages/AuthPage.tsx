@@ -56,6 +56,7 @@ export function AuthPage() {
     if (mode === 'register' && !values.name.trim()) e.name = 'Vui lòng nhập tên';
     if (!EMAIL_RE.test(values.email.trim())) e.email = 'Email không hợp lệ';
     if (mode === 'register' && values.password.length < 6) e.password = 'Mật khẩu tối thiểu 6 ký tự';
+    else if (mode === 'register' && new TextEncoder().encode(values.password).length > 72) e.password = 'Mật khẩu quá dài, tối đa 72 ký tự không dấu';
     if (mode === 'login' && !values.password) e.password = 'Vui lòng nhập mật khẩu';
     return e;
   }

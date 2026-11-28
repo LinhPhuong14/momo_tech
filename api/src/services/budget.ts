@@ -1,4 +1,4 @@
-import type { BudgetStatus, CategoryBudgetView, DashboardResponse } from '@app/shared';
+import { CATEGORY_ICONS, CATEGORY_LABELS, isDefaultCategory, type BudgetStatus, type CategoryBudgetView, type DashboardResponse } from '@app/shared';
 import type { AlertEventRow, BudgetRow, TransactionRow } from '../data/types';
 
 /** US-01 rule 2: xanh <70%, vàng 70–90%, đỏ ≥90%; vượt khi spent > limit. */
@@ -50,8 +50,8 @@ export function buildCategoryViews(
     if (!views.some((v) => v.key === key)) {
       views.push({
         key: key as CategoryBudgetView['key'],
-        label: key,
-        icon: 'tag',
+        label: isDefaultCategory(key) ? CATEGORY_LABELS[key] : key,
+        icon: isDefaultCategory(key) ? CATEGORY_ICONS[key] : 'tag',
         priority: 2,
         limit: null,
         spent: s,

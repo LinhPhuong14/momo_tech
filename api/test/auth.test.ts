@@ -42,10 +42,15 @@ describe('POST /api/auth/register (FLOW 1.2)', () => {
     });
   });
 
+  it('400 khi mật khẩu dài hơn 72 byte (bcrypt sẽ cắt bớt)', async () => {
+    const r = await register({ ...anh, password: 'ậ'.repeat(25) }).expect(400); // 25 × 3 byte
+    expect(r.body.error.fields.password).toBe('Mật khẩu quá dài, tối đa 72 ký tự không dấu');
+  });
+
   it('không lưu mật khẩu dạng chữ thường', async () => {
     const r = await register(anh).expect(201);
     const u = await built.deps.repo.getUser(r.body.user.id);
-    expect(u?.passwordHash).toMatch(/^scrypt\$/);
+    expect(u?.passwordHash).toMatch(/^\$2[aby]\$10\$/);
     expect(u?.passwordHash).not.toContain('abc123');
   });
 });

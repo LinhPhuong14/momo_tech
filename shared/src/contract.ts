@@ -26,6 +26,24 @@ export const CATEGORY_LABELS: Record<DefaultCategoryKey, string> = {
   other: 'Khác',
 };
 
+/** Icon (tên trong web/src/components/Icon.tsx) của 6 danh mục mặc định. */
+export const CATEGORY_ICONS: Record<DefaultCategoryKey, string> = {
+  food: 'utensils',
+  transport: 'car',
+  shopping: 'shopping-bag',
+  entertainment: 'film',
+  bills: 'receipt',
+  other: 'more-horizontal',
+};
+
+/** Icon cho danh mục tự tạo (US-02 rule 2: chọn từ preset). */
+export const CUSTOM_CATEGORY_ICONS = ['tag', 'paw', 'gift', 'heart', 'book', 'coffee'] as const;
+export type CustomCategoryIcon = (typeof CUSTOM_CATEGORY_ICONS)[number];
+
+export function isDefaultCategory(key: string): key is DefaultCategoryKey {
+  return (DEFAULT_CATEGORY_KEYS as readonly string[]).includes(key);
+}
+
 /** 1 = Thấp (bị cắt trước), 2 = Trung bình, 3 = Cao. */
 export type Priority = 1 | 2 | 3;
 export const PRIORITY_LABELS: Record<Priority, string> = { 1: 'Thấp', 2: 'Trung bình', 3: 'Cao' };
@@ -95,9 +113,33 @@ export interface BudgetUpsertItem {
   limit: number | null;
   priority: Priority;
 }
+/** POST /api/budget. Lỗi 400: không mục nào > 0, tháng đã qua, key trùng, danh mục tự tạo thiếu tên. */
 export interface BudgetUpsertRequest {
   month: string;
   items: BudgetUpsertItem[];
+}
+
+export interface BudgetItemView {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  limit: number | null;
+  priority: Priority;
+}
+/** GET /api/budget?month= và kết quả của POST /api/budget. */
+export interface BudgetResponse {
+  month: string;
+  /** 6 danh mục mặc định theo thứ tự chuẩn, rồi tới danh mục tự tạo. */
+  items: BudgetItemView[];
+  /** false: tháng này chưa lưu, items chỉ là gợi ý điền sẵn. */
+  saved: boolean;
+  /** Tháng được chép sang khi tháng này chưa lưu (ví dụ '2026-11'); null nếu là 6 ô trống. */
+  copiedFrom: string | null;
+}
+
+/** POST /api/transactions/seed-demo (onboarding bước 3B). 409 nếu tháng này đã có giao dịch. */
+export interface SeedDemoResponse {
+  added: number;
 }
 
 // ───────── Giao dịch ─────────
