@@ -9,30 +9,11 @@ import { LlmGateway } from '../src/llm/gateway';
 import { OUT_OF_SCOPE_REPLY } from '../src/llm/prompts';
 import { toAnthropicMessages } from '../src/llm/providers/anthropic';
 import { toOpenAIMessage } from '../src/llm/providers/openai';
-import type { LlmRequest, LlmResult, LlmToolCall } from '../src/llm/types';
+import { scripted } from './support/scriptedLlm';
 import { todayVN } from '../src/lib/time';
 
 const USER = 'u_demo1';
 const OPTS: AgentOptions = { deadlineMs: 2000, maxSteps: 4 };
-
-type Turn = { text?: string; calls?: Omit<LlmToolCall, 'id'>[] } | Error | (() => Promise<never>);
-
-/** Gateway giả theo kịch bản: mỗi lần complete() trả lượt kế tiếp; ghi lại request để kiểm. */
-function scripted(turns: Turn[]) {
-  const g = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'f', LLM_MODEL_SMART: 's', LLM_TIMEOUT_MS: 1000 });
-  const requests: LlmRequest[] = [];
-  Object.defineProperty(g, 'providerName', { get: () => 'fake' });
-  g.complete = async (req: LlmRequest): Promise<LlmResult> => {
-    requests.push(structuredClone({ ...req, mock: undefined }) as unknown as LlmRequest);
-    const t = turns.shift();
-    if (!t) throw new Error('kịch bản hết lượt');
-    if (t instanceof Error) throw t;
-    if (typeof t === 'function') return t();
-    const toolCalls = t.calls?.map((c, i) => ({ ...c, id: `call_${requests.length}_${i}` }));
-    return { text: t.text ?? '', provider: 'fake', model: 's', latencyMs: 1, inputTokens: 1, outputTokens: 1, ...(toolCalls ? { toolCalls } : {}) };
-  };
-  return { llm: g, requests };
-}
 
 let repo: MemoryRepo;
 let env: ToolEnv;
@@ -116,12 +97,27 @@ describe('runAgent', () => {
     const { llm } = scripted([
       { calls: [{ name: 'get_category_status', arguments: { category: 'food' } }] },
       { text: 'Ăn uống còn 999.000đ nhé.' },
+      { text: 'Ăn uống còn 998.000đ nhé.' },
     ]);
     await expect(runAgent(llm, env, 'còn bao nhiêu tiền ăn', [], OPTS)).rejects.toMatchObject({ reason: 'guard_blocked' });
   });
 
+  it('bị chặn lần đầu → model nhận nhắc (không kèm số) và sửa được', async () => {
+    const { llm, requests } = scripted([
+      { calls: [{ name: 'get_category_status', arguments: { category: 'food' } }] },
+      { text: 'Mỗi ngày bạn tiêu được 34.286đ.' },
+      { text: 'Ăn uống còn 240.000đ, mỗi ngày khoảng 120.000đ.' },
+    ]);
+    const r = await runAgent(llm, env, 'còn bao nhiêu tiền ăn', [], OPTS);
+    expect(r.reply).toContain('240.000đ');
+    const nudge = requests[2]!.messages.at(-1) as { role: string; content: string };
+    expect(nudge.role).toBe('user');
+    expect(nudge.content).toContain('Kiểm tra tự động');
+    expect(nudge.content).not.toMatch(/\d/);
+  });
+
   it('tự xưng "AI" → bị chặn', async () => {
-    const { llm } = scripted([{ calls: [{ name: 'get_budget_overview', arguments: {} }] }, { text: 'Là AI, tôi thấy bạn ổn.' }]);
+    const { llm } = scripted([{ calls: [{ name: 'get_budget_overview', arguments: {} }] }, { text: 'Là AI, tôi thấy bạn ổn.' }, { text: 'Là AI, tôi vẫn thấy ổn.' }]);
     await expect(runAgent(llm, env, 'ngân sách sao rồi', [], OPTS)).rejects.toMatchObject({ reason: 'guard_blocked' });
   });
 
@@ -152,7 +148,7 @@ describe('runAgent', () => {
   });
 
   it('trả lời câu tài chính mà không gọi tool → no_tool', async () => {
-    const { llm } = scripted([{ text: 'Bạn chi tiêu khá ổn.' }]);
+    const { llm } = scripted([{ text: 'Bạn chi tiêu khá ổn.' }, { text: 'Vẫn ổn mà.' }]);
     await expect(runAgent(llm, env, 'Tôi có đang tiêu quá tay không?', [], OPTS)).rejects.toMatchObject({ reason: 'no_tool' });
   });
 

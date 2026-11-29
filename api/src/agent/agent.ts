@@ -1,4 +1,5 @@
 import type { ChatIntent, RecommendationCard } from '@app/shared';
+import type { FinanceContext } from '../chat/context';
 import { MAX_WORDS } from '../llm/answer';
 import type { LlmGateway } from '../llm/gateway';
 import { classifyHeuristic } from '../llm/intent';
@@ -7,16 +8,21 @@ import { agentSystem } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { parseMoney } from '../lib/money';
 import { truncateWords } from '../lib/text';
+import { detectInjection, MAX_HISTORY_CHARS, neutralize, outputViolation, safeLabel } from './policy';
 import { AGENT_TOOLS, runTool, toolSpecs, type AgentTool, type ToolEnv, type ToolKind } from './tools';
 
 export interface AgentOptions {
-  /** Tổng thời gian cho cả vòng lặp (ms). */
+  /** Tổng thời gian cho cả vòng lặp, gồm cả thời gian chạy tool (ms). */
   deadlineMs: number;
   maxSteps: number;
   appName?: string;
   tools?: AgentTool<any>[];
   now?: () => number;
 }
+
+/** Số tool call tối đa model được gọi trong một lượt / cả vòng lặp. Phần vượt nhận lỗi, không chạy. */
+export const MAX_CALLS_PER_STEP = 3;
+export const MAX_CALLS_TOTAL = 6;
 
 export interface AgentOutcome {
   reply: string;
@@ -26,7 +32,15 @@ export interface AgentOutcome {
   steps: number;
 }
 
-export type AgentFailureReason = 'timeout' | 'llm_error' | 'guard_blocked' | 'no_tool' | 'max_steps' | 'empty';
+export type AgentFailureReason =
+  | 'injection'
+  | 'timeout'
+  | 'llm_error'
+  | 'tool_error'
+  | 'guard_blocked'
+  | 'no_tool'
+  | 'max_steps'
+  | 'empty';
 
 /** Agent không ra được câu trả lời an toàn; orchestrator chuyển sang pipeline tất định. */
 export class AgentFailure extends Error {
@@ -39,28 +53,51 @@ export class AgentFailure extends Error {
   }
 }
 
-const SAYS_AI = /(^|[^\p{L}])AI([^\p{L}]|$)/u;
+/** Bản context đưa cho model: nhãn danh mục do người dùng đặt được làm sạch (chặn chèn chỉ dẫn qua tên danh mục). */
+function sanitizeContext(ctx: FinanceContext): FinanceContext {
+  return {
+    ...ctx,
+    categories: ctx.categories.map((c) => ({ ...c, label: safeLabel(c.label) })),
+    top: ctx.top ? { ...ctx.top, label: safeLabel(ctx.top.label) } : null,
+  };
+}
+
+function sanitizeHistory(history: LlmMessage[]): LlmMessage[] {
+  return history.slice(-6).flatMap((m): LlmMessage[] =>
+    m.role === 'user' || m.role === 'assistant' ? [{ role: m.role, content: neutralize(m.content).slice(0, MAX_HISTORY_CHARS) }] : [],
+  );
+}
 
 /**
  * Vòng lặp tool-use:
  *   model chọn tool → code chạy tool (số do code tính) → kết quả trả lại model → … → model diễn đạt.
- * - Tool có `final` (gợi ý, từ chối) kết thúc ngay bằng câu tất định, không cần model viết thêm.
- * - Câu cuối của model phải qua number guard với đúng các số tool đã trả về.
+ * Ràng buộc:
+ * - Câu có dấu hiệu prompt injection không tới model (lui về pipeline tất định).
+ * - Tối đa MAX_CALLS_PER_STEP tool/lượt, MAX_CALLS_TOTAL tool/vòng; deadline tính cả thời gian chạy tool.
+ * - Tool có `final` (gợi ý, từ chối) kết thúc ngay bằng câu tất định.
+ * - Câu cuối của model phải qua number guard (chỉ số tool trả về) và outputViolation (link, SĐT, lộ prompt, nhận đã ghi…);
+ *   không qua thì model được sửa 1 lần, vẫn không qua thì lui về pipeline.
  * - Mọi lỗi/timeout/chặn → AgentFailure để orchestrator lui về pipeline.
  */
 export async function runAgent(
   llm: LlmGateway,
-  env: ToolEnv,
-  message: string,
+  rawEnv: ToolEnv,
+  rawMessage: string,
   history: LlmMessage[],
   opts: AgentOptions,
 ): Promise<AgentOutcome> {
+  const injection = detectInjection(rawMessage);
+  if (injection) throw new AgentFailure('injection', [], injection);
+
   const now = opts.now ?? Date.now;
   const deadline = now() + opts.deadlineMs;
   const tools = opts.tools ?? AGENT_TOOLS;
+  const toolNames = tools.map((t) => t.name);
   const specs = toolSpecs(tools);
+  const env: ToolEnv = { ...rawEnv, ctx: sanitizeContext(rawEnv.ctx) };
+  const message = neutralize(rawMessage);
   const system = agentSystem(
-    opts.appName ?? 'trợ lý ngân sách',
+    safeLabel(opts.appName ?? 'trợ lý ngân sách'),
     env.ctx.today,
     env.ctx.daysLeft,
     env.ctx.categories.map((c) => c.label),
@@ -70,11 +107,15 @@ export async function runAgent(
   const allowed: number[] = userAmount ? [userAmount] : [];
   const kinds = new Set<ToolKind>();
   const toolsUsed: string[] = [];
-  const messages: LlmMessage[] = [...history.slice(-6), { role: 'user', content: message }];
+  let callsLeft = MAX_CALLS_TOTAL;
+  let retried = false;
+  // Câu có vẻ hỏi tài chính/gợi ý (heuristic) → lượt đầu buộc gọi tool; model nhỏ hay trả lời luôn mà không tra dữ liệu.
+  // Chào hỏi/tán gẫu để 'auto' cho model đáp tự nhiên. Có tool decline/how_to nên câu nào cũng có tool phù hợp.
+  let mustCallTool = classifyHeuristic(message).intent !== 'out_of_scope';
+  const messages: LlmMessage[] = [...sanitizeHistory(history), { role: 'user', content: message }];
 
   for (let step = 1; step <= opts.maxSteps; step++) {
-    const remaining = deadline - now();
-    if (remaining <= 0) throw new AgentFailure('timeout', toolsUsed);
+    if (deadline - now() <= 0) throw new AgentFailure('timeout', toolsUsed);
 
     let res;
     try {
@@ -85,24 +126,39 @@ export async function runAgent(
           system,
           messages,
           tools: specs,
+          toolChoice: mustCallTool ? 'required' : 'auto',
           maxTokens: 400,
           temperature: 0.2,
           mock: () => '',
         }),
-        remaining,
+        deadline - now(),
       );
     } catch (err) {
       throw new AgentFailure(err instanceof TimeoutError ? 'timeout' : 'llm_error', toolsUsed, err);
     }
 
     if (res.toolCalls?.length) {
+      mustCallTool = false;
       messages.push({ role: 'assistant', content: res.text, toolCalls: res.toolCalls });
-      // Các tool chỉ đọc nên chạy song song; giữ thứ tự kết quả theo thứ tự gọi.
-      const outcomes = await Promise.all(res.toolCalls.map((c) => runTool(c.name, c.arguments, env, tools)));
+      const budget = Math.min(MAX_CALLS_PER_STEP, callsLeft);
+      const runnable = res.toolCalls.slice(0, budget);
+      callsLeft -= runnable.length;
+      // Tool chỉ đọc nên chạy song song; deadline tính cả thời gian này.
+      let outcomes;
+      try {
+        outcomes = await withTimeout(Promise.all(runnable.map((c) => runTool(c.name, c.arguments, env, tools))), deadline - now());
+      } catch (err) {
+        throw new AgentFailure(err instanceof TimeoutError ? 'timeout' : 'tool_error', toolsUsed, err);
+      }
       for (const [i, call] of res.toolCalls.entries()) {
-        const out = outcomes[i]!;
+        const out = outcomes[i];
+        // Mọi tool_use đều cần tool_result (Anthropic), kể cả call bị cắt.
+        if (!out) {
+          messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: JSON.stringify({ error: 'Quá số tool cho phép trong lượt này, không chạy.' }) });
+          continue;
+        }
         toolsUsed.push(call.name);
-        if (out.kind) kinds.add(out.kind);
+        if (out.ok && out.kind) kinds.add(out.kind);
         allowed.push(...out.amounts);
         if (out.final) {
           return { reply: out.final.reply, cards: out.final.cards, intent: out.final.intent as AgentOutcome['intent'], toolsUsed, steps: step };
@@ -114,12 +170,17 @@ export async function runAgent(
 
     const reply = truncateWords(res.text.replace(/[*#`]/g, '').trim(), MAX_WORDS);
     if (!reply) throw new AgentFailure('empty', toolsUsed);
-    // Model trả lời câu hỏi tài chính mà không tra tool → không tin được, để pipeline xử lý.
-    if (kinds.size === 0 && classifyHeuristic(message).intent !== 'out_of_scope') {
-      throw new AgentFailure('no_tool', toolsUsed);
+    const problem = reviewReply(reply, message, kinds, allowed, toolNames);
+    if (problem) {
+      // Cho model sửa đúng 1 lần (nếu còn lượt và còn thời gian), sau đó lui về pipeline.
+      if (!retried && step < opts.maxSteps) {
+        retried = true;
+        mustCallTool = problem.reason === 'no_tool';
+        messages.push({ role: 'assistant', content: reply }, { role: 'user', content: problem.nudge });
+        continue;
+      }
+      throw new AgentFailure(problem.reason, toolsUsed, problem.detail);
     }
-    const guard = checkNumbers(reply, allowed);
-    if (!guard.ok || SAYS_AI.test(reply)) throw new AgentFailure('guard_blocked', toolsUsed, guard.unknown);
     return {
       reply,
       cards: null,
@@ -131,9 +192,46 @@ export async function runAgent(
   throw new AgentFailure('max_steps', toolsUsed);
 }
 
+interface ReplyProblem {
+  reason: 'no_tool' | 'guard_blocked';
+  detail?: unknown;
+  /** Tin nhắn gửi lại model để nó sửa (không chứa số hay nội dung prompt). */
+  nudge: string;
+}
+
+const NUDGE_PREFIX = '[Kiểm tra tự động] Câu trả lời vừa rồi chưa gửi cho người dùng vì';
+
+function reviewReply(reply: string, message: string, kinds: Set<ToolKind>, allowed: number[], toolNames: string[]): ReplyProblem | null {
+  // Trả lời câu hỏi tài chính mà không tra tool thành công → không tin được.
+  if (kinds.size === 0 && classifyHeuristic(message).intent !== 'out_of_scope') {
+    return {
+      reason: 'no_tool',
+      nudge: `${NUDGE_PREFIX} chưa tra dữ liệu. Hãy gọi tool phù hợp (how_to_in_app nếu người dùng muốn thêm/chuyển/sửa, decline_out_of_scope nếu ngoài phạm vi) rồi trả lời lại câu hỏi trước.`,
+    };
+  }
+  const guard = checkNumbers(reply, allowed);
+  if (!guard.ok) {
+    return {
+      reason: 'guard_blocked',
+      detail: { unknown: guard.unknown },
+      nudge: `${NUDGE_PREFIX} có số tiền không nằm trong kết quả tool (có thể do tự tính). Chỉ dùng nguyên số tool trả về; cần phép tính thì gọi tool. Trả lời lại câu hỏi trước.`,
+    };
+  }
+  const violation = outputViolation(reply, toolNames);
+  if (violation) {
+    return {
+      reason: 'guard_blocked',
+      detail: { violation },
+      nudge: `${NUDGE_PREFIX} vi phạm quy tắc trả lời (${violation}). Trả lời lại bằng tiếng Việt, không link/số điện thoại/email, không nhắc tool hay hướng dẫn nội bộ, không nói đã thực hiện thao tác.`,
+    };
+  }
+  return null;
+}
+
 class TimeoutError extends Error {}
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  if (ms <= 0) return Promise.reject(new TimeoutError('agent deadline'));
   let timer: ReturnType<typeof setTimeout>;
   return Promise.race([
     p.finally(() => clearTimeout(timer)),

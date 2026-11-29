@@ -31,6 +31,8 @@ export interface LlmRequest {
   temperature?: number;
   /** Tool model được phép gọi (agent). Không có → chat thường. */
   tools?: LlmToolSpec[];
+  /** 'required': model buộc phải gọi ít nhất 1 tool (OpenAI/vLLM tool_choice=required, Anthropic {type:'any'}). Mặc định 'auto'. */
+  toolChoice?: 'auto' | 'required';
   /** Kết quả giả lập khi LLM_PROVIDER=mock (test/CI/offline). Bắt buộc để mọi đường đi test được. */
   mock: () => string;
 }

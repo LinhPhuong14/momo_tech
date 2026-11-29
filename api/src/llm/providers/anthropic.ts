@@ -32,6 +32,7 @@ export class AnthropicProvider implements LlmProvider {
                 input_schema: t.parameters as Anthropic.Tool.InputSchema,
               }),
             ),
+            tool_choice: req.toolChoice === 'required' ? { type: 'any' as const } : { type: 'auto' as const },
           }
         : {}),
     });
