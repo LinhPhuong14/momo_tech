@@ -5,7 +5,9 @@ import { useApp } from '../app/AppContext';
 import { HOME_ROUTE } from '../app/routes';
 import { APP_NAME } from '../components/Budget';
 import { BudgetForm } from '../components/BudgetForm';
+import { CsvImport } from '../components/CsvImport';
 import { Icon } from '../components/Icon';
+import { queueTour } from '../components/Tour';
 import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
 import { Vi } from '../components/Vi';
@@ -17,7 +19,7 @@ type Step = 1 | 2 | 3;
 
 /**
  * /onboarding — FLOW 1.4, wizard 3 bước: chào → ngân sách từng danh mục (lưu ngay khi qua bước) → giao dịch.
- * Bước 3 có "Dùng dữ liệu mẫu" và "Bỏ qua"; nhập CSV làm sau.
+ * Bước 3: A nhập file CSV (xem trước 5 dòng), B dùng dữ liệu mẫu, C bỏ qua. Xong thì Tổng quan hiện 4 tooltip hướng dẫn.
  */
 export function Onboarding() {
   const { user, refresh, toast, flash } = useApp();
@@ -25,6 +27,7 @@ export function Onboarding() {
   const [budget, setBudget] = useState<BudgetResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'seed' | null>(null);
+  const [csv, setCsv] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -39,6 +42,7 @@ export function Onboarding() {
   }, [load]);
 
   const finish = () => {
+    queueTour(); // Tổng quan lần đầu: tutorial tooltip (FLOW 1.4)
     flash(`Thiết lập xong! Chào mừng bạn đến ${APP_NAME} 🎉`, 'ok');
     navigate(HOME_ROUTE, { replace: true });
   };
@@ -76,7 +80,7 @@ export function Onboarding() {
     <div className="flex h-full flex-col">
       <PageHeader
         title={step === 1 ? 'Bắt đầu' : step === 2 ? 'Ngân sách' : 'Giao dịch'}
-        onBack={step > 1 && busy === null ? () => setStep((s) => (s - 1) as Step) : undefined}
+        onBack={step > 1 && busy === null ? () => (csv ? setCsv(false) : setStep((s) => (s - 1) as Step)) : undefined}
         aside={<Progress step={step} />}
       />
 
@@ -121,11 +125,32 @@ export function Onboarding() {
           <LoadState error={error} onRetry={() => void load()} what="ngân sách" />
         ))}
 
-      {step === 3 && (
+      {step === 3 && csv && budget && (
+        <div className="flex-1 overflow-y-auto px-4 pb-8 pt-4">
+          <CsvImport
+            month={budget.month}
+            categories={budget.items}
+            onCancel={() => setCsv(false)}
+            onImported={async () => {
+              await refresh();
+              finish();
+            }}
+          />
+        </div>
+      )}
+
+      {step === 3 && !csv && (
         <div className="flex-1 overflow-y-auto px-4 pb-8 pt-4">
           <h2 className="text-[20px] font-bold tracking-[-0.02em]">Thêm giao dịch tháng này</h2>
           <p className="mt-1 text-[14px] text-body">Ngân sách đã lưu. Chọn cách bắt đầu sổ chi tiêu:</p>
           <div className="mt-4 space-y-3">
+            <Choice
+              icon="upload"
+              title="Nhập file CSV"
+              text="Đưa sổ chi tiêu sẵn có vào app: xem trước 5 dòng đầu rồi mới nhập. Có template mẫu để tải."
+              disabled={busy !== null || !budget}
+              onClick={() => setCsv(true)}
+            />
             <Choice
               icon="refresh"
               title="Dùng dữ liệu mẫu"

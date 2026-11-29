@@ -85,6 +85,8 @@ export interface Repo {
   adjustLimit(userId: string, month: string, key: CategoryKey, delta: number): Promise<void>;
   listTransactions(userId: string, from: string, to: string): Promise<TransactionRow[]>;
   addTransaction(row: Omit<TransactionRow, 'id'>): Promise<TransactionRow>;
+  /** Thêm nhiều giao dịch trong một lần ghi (nhập CSV): lỗi thì không dòng nào được lưu. */
+  addTransactions(rows: Omit<TransactionRow, 'id'>[]): Promise<number>;
   listAlerts(userId: string, month: string): Promise<AlertEventRow[]>;
   addAlert(row: AlertEventRow): Promise<void>;
   setAlertStatus(userId: string, month: string, category: CategoryKey, status: AlertEventRow['status']): Promise<void>;

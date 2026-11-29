@@ -101,7 +101,7 @@ export function Dashboard() {
             <Icon name="logout" size={20} />
           </button>
         </div>
-        <div className="relative mt-5 flex items-end gap-3">
+        <div data-tour="vi" className="relative mt-5 flex items-end gap-3">
           <Vi mood={mood.mood} size={104} className="-mb-2" labelled={false} />
           <div className="relative mb-3 min-w-0 flex-1 rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3 text-heading shadow-lift">
             <p className="sr-only">Ví đang {MOOD_LABELS[mood.mood]}.</p>
@@ -113,7 +113,7 @@ export function Dashboard() {
       </section>
 
       <section className="relative -mt-10 px-4" aria-label={`Tổng quan tháng ${monthSlash(month)}`}>
-        <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
+        <div data-tour="summary" className="rounded-panel border border-line bg-white p-4 shadow-panel">
           <MonthSwitch month={month} current={current} onChange={go} />
           {view ? (
             <Summary view={view} isPast={isPast} onAdd={openAdd} onBack={() => go(current)} />
@@ -146,8 +146,10 @@ export function Dashboard() {
             </p>
           )}
           <div className="mt-2 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
-            {view.categories.map((c) => (
-              <CategoryRow key={c.key} c={c} {...(isPast ? {} : rowAction(c))} />
+            {view.categories.map((c, i) => (
+              <div key={c.key} data-tour={i === 0 ? 'category' : undefined}>
+                <CategoryRow c={c} {...(isPast ? {} : rowAction(c))} />
+              </div>
             ))}
           </div>
         </section>

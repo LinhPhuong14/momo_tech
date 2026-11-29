@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatVND, type CategoryBudgetView, type CategoryKey, type ReallocationSuggestResponse } from '@app/shared';
+import type { TransactionExtra } from '../api';
+import { todayVN } from '../demo/time';
 import { Icon } from './Icon';
 import { Vi } from './Vi';
 
@@ -33,17 +35,27 @@ export function SheetFrame({ title, onClose, children }: { title: string; onClos
 const PRESETS = [50_000, 100_000, 390_000];
 const digits = (s: string) => Number(s.replace(/\D/g, '').slice(0, 10)) || 0;
 
+const field =
+  'mt-1 min-h-[44px] w-full rounded-well border border-line bg-canvas px-3 text-base text-heading outline-none placeholder:text-body/70 focus:border-primary';
+
 export function AddSheet({
   categories,
+  details = false,
   onClose,
   onSubmit,
 }: {
   categories: CategoryBudgetView[];
+  /** true (app): thêm Tên nơi, Ngày, Ghi chú theo FLOW 2.2. /demo giữ sheet gọn cho kịch bản chấm. */
+  details?: boolean;
   onClose: () => void;
-  onSubmit: (amount: number, category: CategoryKey) => Promise<void>;
+  onSubmit: (amount: number, category: CategoryKey, extra: TransactionExtra) => Promise<void>;
 }) {
+  const today = todayVN();
   const [amount, setAmount] = useState(0);
   const [category, setCategory] = useState<CategoryKey>('food');
+  const [merchant, setMerchant] = useState('');
+  const [date, setDate] = useState(today);
+  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -58,10 +70,14 @@ export function AddSheet({
         onSubmit={async (e) => {
           e.preventDefault();
           if (amount <= 0) return setErr('Nhập số tiền lớn hơn 0đ');
+          if (details && (!date || date > today || date < `${today.slice(0, 7)}-01`)) return setErr('Chọn ngày từ đầu tháng này tới hôm nay');
           setBusy(true);
           setErr(null);
+          const extra: TransactionExtra = details
+            ? { merchant: merchant.trim() || undefined, date: date === today ? undefined : date, description: note.trim() || undefined }
+            : {};
           try {
-            await onSubmit(amount, category);
+            await onSubmit(amount, category, extra);
           } catch (x) {
             setErr((x as Error).message);
             setBusy(false);
@@ -113,6 +129,30 @@ export function AddSheet({
             ))}
           </div>
         </fieldset>
+        {details && (
+          <div className="mt-4 grid grid-cols-2 gap-x-2 gap-y-3">
+            <label className="text-[13px] font-semibold text-body">
+              Tên nơi <span className="font-normal">(tùy chọn)</span>
+              <input value={merchant} onChange={(e) => setMerchant(e.target.value)} maxLength={100} placeholder="Grab Food" autoComplete="off" className={field} />
+            </label>
+            <label className="text-[13px] font-semibold text-body">
+              Ngày
+              <input
+                type="date"
+                value={date}
+                min={`${today.slice(0, 7)}-01`}
+                max={today}
+                required
+                onChange={(e) => setDate(e.target.value)}
+                className={`num ${field}`}
+              />
+            </label>
+            <label className="col-span-2 text-[13px] font-semibold text-body">
+              Ghi chú <span className="font-normal">(tùy chọn)</span>
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Cơm trưa" autoComplete="off" className={field} />
+            </label>
+          </div>
+        )}
         {err && (
           <p role="alert" className="mt-3 text-[14px] font-semibold text-danger">
             {err}

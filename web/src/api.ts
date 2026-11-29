@@ -3,8 +3,10 @@ import type {
   BudgetUpsertRequest,
   CategoryKey,
   ChatResponse,
+  CreateTransactionRequest,
   CreateTransactionResponse,
   DashboardResponse,
+  ImportTransactionsResponse,
   LoginRequest,
   LoginResponse,
   ReallocationSuggestResponse,
@@ -15,6 +17,8 @@ import type {
   SuggestionsResponse,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
+
+export type TransactionExtra = Pick<CreateTransactionRequest, 'merchant' | 'date' | 'description'>;
 
 /** Prod: VITE_API_URL=https://<api>.onrender.com ; dev: rỗng → proxy /api của Vite. */
 const BASE = import.meta.env.VITE_API_URL ?? '';
@@ -107,8 +111,12 @@ export const api = {
   setStreakGoal: (daily_goal: number | null) =>
     call<StreakResponse>('/streak/goal', { method: 'PATCH', body: JSON.stringify({ daily_goal }) }),
   seedDemo: () => call<SeedDemoResponse>('/transactions/seed-demo', { method: 'POST' }),
-  addTransaction: (amount: number, category: CategoryKey) =>
-    call<CreateTransactionResponse>('/transactions', post({ amount, category })),
+  /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú — FLOW 2.2. */
+  addTransaction: (amount: number, category: CategoryKey, extra: TransactionExtra = {}) =>
+    call<CreateTransactionResponse>('/transactions', post({ amount, category, ...extra } satisfies CreateTransactionRequest)),
+  /** FLOW 1.4 bước 3A: gửi nguyên nội dung file, server đọc lại bằng cùng hàm với bản xem trước. */
+  importTransactions: (csv: string) =>
+    call<ImportTransactionsResponse>('/transactions/import', { method: 'POST', body: csv, headers: { 'content-type': 'text/csv' } }, 30_000),
   suggest: (exceeded_category: CategoryKey) =>
     call<ReallocationSuggestResponse>('/reallocation/suggest', post({ exceeded_category })),
   apply: (from_category: CategoryKey, to_category: CategoryKey, transfer_amount: number) =>

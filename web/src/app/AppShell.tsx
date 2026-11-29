@@ -13,6 +13,7 @@ import { api, setUnauthorizedHandler } from '../api';
 import { Icon } from '../components/Icon';
 import { AddSheet } from '../components/Sheets';
 import { ToastStack, useToasts, type ToastFn } from '../components/Toasts';
+import { Tour, tourPending, type TourStep } from '../components/Tour';
 import { BudgetSetup } from '../pages/BudgetSetup';
 import { ChatPage } from '../pages/ChatPage';
 import { Dashboard } from '../pages/Dashboard';
@@ -38,6 +39,11 @@ export function AppShell({ path }: { path: string }) {
   const [streak, setStreak] = useState<StreakResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [tour, setTour] = useState(tourPending);
+  // AppShell sống qua các màn: onboarding đặt cờ rồi chuyển sang Tổng quan → đọc lại cờ mỗi lần đổi màn.
+  useEffect(() => {
+    if (tourPending()) setTour(true);
+  }, [path]);
   const { toasts, toast, clear } = useToasts();
   const pending = useRef<Parameters<ToastFn> | null>(null);
   const flash = useCallback<ToastFn>((...args) => {
@@ -103,6 +109,7 @@ export function AppShell({ path }: { path: string }) {
     [dash, streak],
   );
 
+  const viewingNow = !dash || viewMonthOf(query.get('month'), dash.month) === dash.month;
   const state: AppState = { user, dash, error, mood, streak, updateStreak: setStreak, refresh, toast, flash, openAdd: () => setSheet({ kind: 'add' }), logout };
 
   return (
@@ -116,18 +123,21 @@ export function AppShell({ path }: { path: string }) {
             path={path}
             onAdd={() => setSheet({ kind: 'add' })}
             // FLOW 2.3: đang xem tháng đã qua trên Tổng quan thì không thêm giao dịch
-            addDisabled={path === '/dashboard' && !!dash && viewMonthOf(query.get('month'), dash.month) !== dash.month}
+            addDisabled={path === '/dashboard' && !viewingNow}
           />
         )}
+
+        {tour && path === '/dashboard' && dash && viewingNow && !sheet && <Tour steps={DASHBOARD_TOUR} onClose={() => setTour(false)} />}
 
         <ToastStack toasts={toasts} onDismiss={clear} />
 
         {sheet?.kind === 'add' && dash && (
           <AddSheet
             categories={dash.categories.length > 0 ? dash.categories : DEFAULT_VIEWS}
+            details
             onClose={() => setSheet(null)}
-            onSubmit={async (amount, category) => {
-              const r = await api.addTransaction(amount, category);
+            onSubmit={async (amount, category, extra) => {
+              const r = await api.addTransaction(amount, category, extra);
               await refresh();
               // Vượt → mở thẳng màn tái phân bổ (US-03 rule 2); chạm 90% → toast có nút "Xem gợi ý" (FLOW 3.1)
               if (r.alert?.level === 'over') return navigate(reallocationHref(category));
@@ -163,6 +173,14 @@ function Page({ path }: { path: string }): ReactNode {
       return <Dashboard />; // mọi route trong APP_ROUTES đều có màn; nhánh này không chạy tới
   }
 }
+
+/** 4 tooltip của Tổng quan lần đầu (FLOW 1.4). Hằng số ở module để Tour không chọn lại bước mỗi lần render. */
+const DASHBOARD_TOUR: TourStep[] = [
+  { target: 'vi', title: 'Ví báo tình hình bằng nét mặt', text: 'Thảnh thơi khi mọi mục còn xanh, lo lắng khi một mục chạm 90%, hoảng khi vượt. Câu bên cạnh nói rõ chuyện gì đang xảy ra.' },
+  { target: 'summary', title: 'Còn chi được tháng này', text: 'Tổng ngân sách trừ số đã chi. Bấm ← để xem lại tháng trước.' },
+  { target: 'category', title: 'Từng danh mục', text: 'Thanh màu theo mức chi: xanh, vàng, cam, đỏ. “Khám phá” mở gợi ý vừa số tiền còn lại, “Xem gợi ý” giúp gỡ phần vượt.' },
+  { target: 'add', title: 'Thêm khoản chi', text: 'Ghi mỗi khoản chi ở đây. Chạm 90% hay vượt hạn mức, Ví báo ngay và gợi ý lấy bớt từ mục khác.' },
+];
 
 /** Chưa đặt ngân sách nào: sheet thêm chi vẫn cho chọn 6 danh mục mặc định. */
 const DEFAULT_VIEWS: CategoryBudgetView[] = DEFAULT_CATEGORY_KEYS.map((key) => ({
@@ -204,6 +222,7 @@ function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void;
       {tab(TABS[1])}
       <div className="flex flex-1 justify-center">
         <button
+          data-tour="add"
           onClick={onAdd}
           disabled={addDisabled}
           aria-label={addDisabled ? 'Thêm chi tiêu (chỉ thêm được cho tháng này)' : 'Thêm chi tiêu'}

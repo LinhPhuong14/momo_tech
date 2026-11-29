@@ -86,6 +86,11 @@ export class MemoryRepo implements Repo {
     return { ...t };
   }
 
+  async addTransactions(rows: Omit<TransactionRow, 'id'>[]) {
+    this.txns.push(...rows.map((r) => ({ ...r, id: randomUUID() })));
+    return rows.length;
+  }
+
   async listAlerts(userId: string, month: string) {
     return this.alerts.filter((a) => a.userId === userId && a.month === month).map((a) => ({ ...a }));
   }

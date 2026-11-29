@@ -107,6 +107,15 @@ export class PgRepo implements Repo {
     return { ...row, id: r!.id };
   }
 
+  async addTransactions(rows: Omit<TransactionRow, 'id'>[]): Promise<number> {
+    if (rows.length === 0) return 0;
+    // Một câu INSERT nhiều dòng: Postgres ghi tất cả hoặc không dòng nào.
+    await this.db.insert(s.transactions).values(
+      rows.map((row) => ({ userId: row.userId, amount: row.amount, category: row.category, merchant: row.merchant, transactionDate: row.date, description: row.description, isIncome: row.isIncome })),
+    );
+    return rows.length;
+  }
+
   async listAlerts(userId: string, month: string): Promise<AlertEventRow[]> {
     const rows = await this.db.select().from(s.alertEvents).where(and(eq(s.alertEvents.userId, userId), eq(s.alertEvents.month, month)));
     return rows.map((r) => ({

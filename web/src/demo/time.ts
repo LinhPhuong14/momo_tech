@@ -38,3 +38,8 @@ export function dateTimeVN(iso: string): string {
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
   return `${get('day')}/${get('month')} ${clockVN(d)}`;
 }
+
+/** 'YYYY-MM-DD' của hôm nay theo giờ VN. */
+export function todayVN(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}

@@ -100,3 +100,14 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
 - **Phương án:** chưa làm push notification 20:00; câu nhắc của FLOW 6.4 hiện trên màn `/streak` theo trạng thái hôm nay. `/demo` cũng lấy streak từ API, offline vẫn dùng `DEMO_STREAK`.
   **Lý do:** push cần service worker + lịch gửi phía server, không chạy được trên Render free; câu nhắc trong app vẫn đúng nội dung spec.
 
+## 2026-11-29 · Bù phần còn thiếu so với FLOW 1.4, 2.2, 5.5, 5.8
+
+- **Phương án:** onboarding bước 3A nhập CSV `date,amount,category,merchant,description`: web đọc file, xem trước 5 dòng đầu; `POST /api/transactions/import` nhận nguyên nội dung file (`text/csv`), đọc lại bằng cùng hàm `parseTransactionsCsv` (`shared/src/csv.ts`) và ghi bằng một câu INSERT; có dòng sai thì 400, không lưu dòng nào. Chấp nhận thêm dấu `;`, BOM, ngày `DD/MM/YYYY`, số `45.000`, danh mục không dấu; ngày từ đầu tháng 12 tháng trước tới hôm nay, tối đa 500 dòng / 256 KB. Template tải về sinh theo tháng hiện tại.
+  **Lý do:** spec 3.1 và 5.3 có nhập CSV; một hàm cho cả xem trước và server nên hai bên báo cùng lỗi, all-or-nothing tránh nhập dở dang rồi nhập lại bị trùng. Body `text/csv` thay cho multipart của spec để API không thêm thư viện upload, file chỉ là văn bản nhỏ.
+- **Phương án:** Tổng quan lần đầu sau onboarding hiện 4 tooltip (Ví, thẻ còn chi được, danh mục, nút +) bằng `components/Tour.tsx`: cờ `vi_tour_pending` trong localStorage do onboarding đặt, xem xong hoặc "Bỏ qua" thì xoá; lớp tối là SVG mask khoét lỗ, Esc để đóng.
+  **Lý do:** FLOW 1.4 và spec 3.1 ("Tutorial tooltip ngắn"); chỉ bật sau onboarding để bản sao demo của giám khảo (mỗi lần đăng nhập là user mới) không bị tour chặn cảnh A.
+- **Phương án:** sheet thêm chi trong app có Tên nơi, Ngày (mặc định hôm nay, từ đầu tháng tới hôm nay), Ghi chú; API từ chối ngày ngoài khoảng đó. `/demo` giữ sheet cũ.
+  **Lý do:** FLOW 2.2 và spec 5.3; tháng đã qua chỉ để xem (FLOW 2.3) nên không cho ghi lùi sang tháng trước, còn kịch bản chấm trên `/demo` cần ít bước nhất.
+- **Phương án:** combo trong chat hiện full-width dưới câu trả lời (không vào carousel), có nút "Xem tất cả trên Shopee" mở link của combo; chat hết 20 lượt thì hiện "Phiên chat đã đạt giới hạn 20 tin nhắn." kèm nút "Bắt đầu phiên mới" (session_id mới, giữ lời chào, đếm lại từ 0). Câu `LIMIT_REPLY` của bot giữ nguyên văn spec.
+  **Lý do:** FLOW 5.5, 5.8 và spec US-04 Screen elements; chỉ đụng `ComboCard`, `RecCard` để nguyên cho task L10.
+- **Giữ nguyên, cần Tùng chốt:** lời chào chat không có tên (spec US-06 và Change Boundaries #8 ghi "Xin chào! Tôi có thể…", FLOW 5.1 ghi "Xin chào Minh Anh!"); nút "Khám phá với ngân sách mới" (mục 2026-11-28); ảnh và link thật trong `recommendations.json`.

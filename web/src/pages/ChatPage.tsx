@@ -25,7 +25,7 @@ interface Props {
 
 /** T34 — màn chat (US-06). */
 export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: Props) {
-  const [sessionId] = useState(() => crypto.randomUUID());
+  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [msgs, setMsgs] = useState<Msg[]>([{ role: 'bot', text: GREETING }]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,6 +36,14 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [msgs, busy]);
+
+  /** FLOW 5.8: phiên mới = session_id mới, xoá hội thoại (giữ lời chào), đếm lại từ 0. */
+  function restart() {
+    setSessionId(crypto.randomUUID());
+    setMsgs([{ role: 'bot', text: GREETING }]);
+    setTurns(0);
+    setInput('');
+  }
 
   async function submit(text: string, retry = false) {
     const t = text.trim();
@@ -101,6 +109,17 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
             ))}
           </div>
         )}
+        {full && !busy && (
+          <div className="mx-auto max-w-[300px] rounded-well bg-well p-3 text-center">
+            <p className="text-[14px] font-semibold text-heading">Phiên chat đã đạt giới hạn {CHAT_MAX_TURNS} tin nhắn.</p>
+            <button
+              onClick={restart}
+              className="mt-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-well bg-primary px-4 text-[15px] font-bold text-white hover:bg-accent"
+            >
+              <Icon name="refresh" size={16} /> Bắt đầu phiên mới
+            </button>
+          </div>
+        )}
         <div ref={endRef} />
       </main>
 
@@ -128,7 +147,7 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
           onChange={(e) => setInput(e.target.value)}
           disabled={full}
           aria-label="Câu hỏi cho trợ lý"
-          placeholder={full ? 'Đã hết lượt, tải lại trang để tiếp tục' : 'Hỏi về ngân sách của bạn...'}
+          placeholder={full ? 'Đã hết lượt, bấm “Bắt đầu phiên mới”' : 'Hỏi về ngân sách của bạn...'}
           className="min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 py-2 text-base text-heading outline-none placeholder:text-body focus:border-primary"
         />
         <button

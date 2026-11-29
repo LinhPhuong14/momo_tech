@@ -58,6 +58,12 @@ export function previousMonth(month: string): string {
   return d.toISOString().slice(0, 7);
 }
 
+/** '2026-11' + (-12) → '2025-11'. */
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+}
+
 export function firstDayOfMonth(month: string): string {
   return `${month}-01`;
 }

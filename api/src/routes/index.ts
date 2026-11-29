@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import {
@@ -7,11 +7,15 @@ import {
   CATEGORY_LABELS,
   CUSTOM_CATEGORY_ICONS,
   DEFAULT_CATEGORY_KEYS,
+  CSV_FORMAT_ERROR,
+  CSV_MAX_BYTES,
   formatVND,
+  parseTransactionsCsv,
   STREAK_MILESTONES,
   isDefaultCategory,
   type BudgetResponse,
   type CreateTransactionResponse,
+  type ImportTransactionsResponse,
   type ReallocationSuggestResponse,
   type SeedDemoResponse,
   type StreakBadgeCode,
@@ -25,7 +29,7 @@ import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
 import { EmailTakenError, type BudgetRow, type Repo, type UserRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
-import { firstDayOfMonth, currentMonthVN, daysInMonth, monthOf, previousMonth, todayVN, addDays } from '../lib/time';
+import { addMonths, firstDayOfMonth, currentMonthVN, daysInMonth, monthOf, previousMonth, todayVN, addDays } from '../lib/time';
 import { hashPassword, MAX_PASSWORD_BYTES, safeEqual, verifyPassword } from '../lib/password';
 import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
@@ -50,6 +54,9 @@ const Email = z
   .toLowerCase()
   .max(254, 'Email không hợp lệ')
   .pipe(z.email('Email không hợp lệ'));
+
+/** Nhập CSV được giao dịch từ đầu tháng này lùi 12 tháng (bằng khoảng xem lại của Tổng quan) tới hôm nay. */
+const IMPORT_MONTHS_BACK = 12;
 
 // Câu chữ theo FLOW 1.2–1.3 (bảng Error cases), web hiện nguyên văn.
 const MSG = {
@@ -206,6 +213,24 @@ export function buildRouter(d: Deps): Router {
     res.status(201).json(body);
   });
 
+  /** Onboarding bước 3A (FLOW 1.4): body là nội dung file CSV. Có dòng sai → 400, không lưu dòng nào. */
+  r.post('/transactions/import', auth, express.text({ type: ['text/csv', 'text/plain'], limit: CSV_MAX_BYTES }), async (req, res) => {
+    if (typeof req.body !== 'string') throw new HttpError(415, 'invalid_csv', `${CSV_FORMAT_ERROR} Gửi nội dung file với content-type text/csv.`);
+    const userId = userIdOf(res);
+    const month = currentMonthVN();
+    const budgets = await d.repo.listBudgets(userId, month);
+    const categories = withDefaults(budgets).map((b) => ({ key: b.key, label: b.label }));
+    const range = { from: firstDayOfMonth(addMonths(month, -IMPORT_MONTHS_BACK)), to: todayVN() };
+    const { rows, errors } = parseTransactionsCsv(req.body, categories, range);
+    if (errors.length > 0) {
+      const more = errors.length > 1 ? ` (và ${errors.length - 1} lỗi khác)` : '';
+      throw new HttpError(400, 'invalid_csv', `${CSV_FORMAT_ERROR} ${errors[0]!.message}${more}`);
+    }
+    await d.repo.addTransactions(rows.map((t) => ({ userId, amount: t.amount, category: t.category, merchant: t.merchant, date: t.date, description: t.description, isIncome: false })));
+    const body: ImportTransactionsResponse = { added: rows.length, months: [...new Set(rows.map((t) => monthOf(t.date)))].sort() };
+    res.status(201).json(body);
+  });
+
   // ───── Streak (US-05, FLOW 6) ─────
   async function streakInput(userId: string): Promise<StreakInput> {
     const today = todayVN();
@@ -300,19 +325,24 @@ export function buildRouter(d: Deps): Router {
       .object({
         amount: Money,
         category: CategoryKeyZ,
-        merchant: z.string().max(100).optional(),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-        description: z.string().max(300).optional(),
+        merchant: z.string().trim().max(100, 'Tên nơi tối đa 100 ký tự').optional(),
+        date: z.iso.date('Ngày không hợp lệ').optional(),
+        description: z.string().trim().max(300, 'Ghi chú tối đa 300 ký tự').optional(),
       })
       .parse(req.body);
-    const date = body.date ?? todayVN();
+    const today = todayVN();
+    const date = body.date ?? today;
+    // Tháng đã qua chỉ để xem (FLOW 2.3), ngày tương lai chưa chi → chỉ nhận từ đầu tháng này tới hôm nay.
+    if (date > today || date < firstDayOfMonth(monthOf(today))) {
+      throw new HttpError(400, 'invalid_date', 'Chỉ thêm được khoản chi từ đầu tháng này tới hôm nay');
+    }
     const tx = await d.repo.addTransaction({
       userId,
       amount: body.amount,
       category: body.category as never,
-      merchant: body.merchant ?? null,
+      merchant: body.merchant || null,
       date,
-      description: body.description ?? null,
+      description: body.description || null,
       isIncome: false,
     });
     const month = monthOf(date);

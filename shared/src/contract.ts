@@ -142,6 +142,16 @@ export interface SeedDemoResponse {
   added: number;
 }
 
+/**
+ * POST /api/transactions/import (onboarding bước 3A), body là nội dung file, `content-type: text/csv`.
+ * Cột và quy tắc đọc ở `shared/src/csv.ts`. 400 `invalid_csv` nếu có dòng sai: không dòng nào được lưu.
+ */
+export interface ImportTransactionsResponse {
+  added: number;
+  /** Các tháng có giao dịch vừa nhập, tăng dần ('YYYY-MM'). */
+  months: string[];
+}
+
 // ───────── Giao dịch ─────────
 export interface CreateTransactionRequest {
   amount: number; // > 0
