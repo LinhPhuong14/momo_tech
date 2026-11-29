@@ -70,12 +70,17 @@ describe('moodOf — nét mặt nhân vật theo sức khỏe ngân sách', () =
     expect(moodOf({ categories: over, streakDays: 6 }).mood).toBe('stressed');
   });
 
-  it('chưa đặt ngân sách nào → thảnh thơi, không chia cho 0', () => {
+  it('chưa đặt ngân sách nào → thảnh thơi, mời đặt ngân sách, không chia cho 0', () => {
     const r = moodOf({
       categories: [{ key: 'food', label: 'Ăn uống', limit: null, spent: 100_000, remaining: null, status: 'none' }],
       totalLimit: 0,
       totalSpent: 100_000,
     });
+    expect(r).toEqual({ mood: 'calm', focus: null, line: 'Chưa có ngân sách tháng này. Đặt hạn mức để mình canh giúp nhé!' });
+  });
+
+  it('có hạn mức nhưng thiếu tổng → câu xanh chung', () => {
+    const r = moodOf({ categories: [{ key: 'food', label: 'Ăn uống', limit: 500_000, spent: 100_000, remaining: 400_000, status: 'green' }] });
     expect(r).toEqual({ mood: 'calm', focus: null, line: 'Mọi thứ vẫn xanh. Thong thả nhé!' });
   });
 });

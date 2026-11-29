@@ -264,7 +264,7 @@ function Connecting({ slow, error, onRetry, onBack }: { slow: boolean; error: st
             <button onClick={onBack} className="min-h-[44px] rounded-well border border-line bg-white px-4 text-[15px] font-bold">
               Quay lại
             </button>
-            <button onClick={onRetry} className="min-h-[44px] rounded-well bg-primary px-4 text-[15px] font-bold text-white">
+            <button onClick={onRetry} className="press min-h-[44px] rounded-well bg-primary px-4 text-[15px] font-bold text-white">
               Thử lại
             </button>
           </div>
@@ -302,8 +302,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
   return (
     <div className="h-full overflow-y-auto pb-6">
       {/* đầu màn: Ví nói thay cho bảng số */}
-      <section className="relative overflow-hidden bg-primary px-4 pb-16 pt-[max(1rem,env(safe-area-inset-top))] text-white">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-accent blur-3xl" />
+      <section className="band relative overflow-hidden px-4 pb-16 pt-[max(1rem,env(safe-area-inset-top))] text-white">
         <div className="relative flex items-center gap-3">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-white/20 text-[15px] font-bold" aria-hidden>
             {name
@@ -332,27 +331,27 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
 
       {/* tóm tắt tháng + thao tác nhanh */}
       <section className="relative -mt-10 px-4">
-        <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
+        <div className="rounded-panel border border-line bg-white p-4 shadow-lift">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-[13px] font-semibold text-body">{monthLabel(dash.month)} · còn chi được</p>
             {streak !== null && streak > 0 && (
-              <p className="flex items-center gap-1 text-[13px] font-bold text-primary">
+              <p className="flex items-center gap-1 rounded-full bg-goldsoft px-2 py-0.5 text-[13px] font-bold text-goldink">
                 <Icon name="flame" size={15} /> {streak} ngày
               </p>
             )}
           </div>
           <p className={`num mt-1 text-[26px] font-extrabold tracking-[-0.02em] ${left < 0 ? 'text-danger' : 'text-heading'}`}>{formatVND(left)}</p>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-well" aria-hidden>
-            <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct * 100}%` }} />
+            <div className="bar-in h-full rounded-full bg-gradient-to-r from-accent to-primary transition-[width] duration-700 ease-out" style={{ width: `${pct * 100}%` }} />
           </div>
           <p className="num mt-1.5 text-[12px] text-body">
             Đã chi {formatVND(dash.totalSpent)} / {formatVND(dash.totalLimit)}
           </p>
           <div className="mt-4 grid grid-cols-4 gap-1 border-t border-line pt-3">
             <QuickAction icon="plus" label="Thêm chi tiêu" onClick={onAdd} strong />
-            <QuickAction icon="chat" label="Hỏi trợ lý" onClick={onChat} />
-            <QuickAction icon="refresh" label="Khôi phục dữ liệu" onClick={onReset} />
-            <QuickAction icon="users" label="Đổi tài khoản" onClick={onSwitch} />
+            <QuickAction icon="chat" label="Hỏi trợ lý" tone="mint" onClick={onChat} />
+            <QuickAction icon="refresh" label="Khôi phục dữ liệu" tone="gold" onClick={onReset} />
+            <QuickAction icon="users" label="Đổi tài khoản" tone="neutral" onClick={onSwitch} />
           </div>
         </div>
       </section>
@@ -362,10 +361,11 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
           Danh mục
         </h2>
         <div className="mt-2 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
-          {dash.categories.map((c: CategoryBudgetView) => (
+          {dash.categories.map((c: CategoryBudgetView, i: number) => (
             <CategoryRow
               key={c.key}
               c={c}
+              index={i}
               onAction={c.status === 'over' ? () => onSuggest(c.key) : undefined}
               actionLabel="Xem gợi ý"
             />
@@ -394,7 +394,7 @@ function BottomNav({ tab, onTab, onAdd }: { tab: Tab; onTab: (t: Tab) => void; o
         <button
           onClick={onAdd}
           aria-label="Thêm chi tiêu"
-          className="-mt-6 grid h-14 w-14 place-items-center rounded-full bg-primary text-white shadow-cta ring-4 ring-white transition-colors hover:bg-accent"
+          className="press -mt-6 grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-white shadow-cta ring-4 ring-white hover:brightness-110"
         >
           <Icon name="plus" size={26} />
         </button>

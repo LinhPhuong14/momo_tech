@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
 import { buildSeed } from './seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionRow, type UserRow } from './types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
 
 /** Repo trong RAM: dev, test, và fallback khi chưa có Postgres. Mất dữ liệu khi restart. */
 export class MemoryRepo implements Repo {
@@ -89,6 +89,25 @@ export class MemoryRepo implements Repo {
   async addTransactions(rows: Omit<TransactionRow, 'id'>[]) {
     this.txns.push(...rows.map((r) => ({ ...r, id: randomUUID() })));
     return rows.length;
+  }
+
+  async getTransaction(userId: string, id: string) {
+    const t = this.txns.find((x) => x.id === id && x.userId === userId);
+    return t ? { ...t } : null;
+  }
+
+  async updateTransaction(userId: string, id: string, patch: TransactionPatch) {
+    const t = this.txns.find((x) => x.id === id && x.userId === userId);
+    if (!t) return null;
+    Object.assign(t, patch);
+    return { ...t };
+  }
+
+  async deleteTransaction(userId: string, id: string) {
+    const i = this.txns.findIndex((x) => x.id === id && x.userId === userId);
+    if (i < 0) return false;
+    this.txns.splice(i, 1);
+    return true;
   }
 
   async listAlerts(userId: string, month: string) {

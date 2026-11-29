@@ -8,15 +8,24 @@ colors:
   warning: "#FFA500"
   caution: "#F2661B"
   danger: "#E53935"
-  canvas: "#FBF6F9"
+  canvas: "#F7F4F6"
   heading: "#24091A"
   body: "#5A4752"
-  line: "#EEDDE7"
-  well: "#F8EEF4"
+  line: "#ECE3E8"
+  well: "#F3EEF1"
   blush: "#FCE4F1"
   surface: "#FFFFFF"
   warnink: "#8F5600"
   cautionink: "#A63D00"
+  successink: "#08703A"
+  dangerink: "#B3261E"
+  gold: "#FFC14D"
+  goldsoft: "#FFF3D6"
+  goldink: "#7A4E00"
+  mint: "#7FDDBF"
+  mintsoft: "#E2F6EF"
+  mintink: "#0B5E48"
+  plum: "#6B0040"
 typography:
   display:
     fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Arial, sans-serif"
@@ -155,7 +164,7 @@ A single magenta family carries the brand; status colors are kept clear of it so
 - **Alert Red** (danger): over-budget bars, "Vượt …" notes, the over-budget alert strip and negative remaining amounts.
 
 ### Neutral
-- **Blush Canvas** (canvas): page background on landing and demo; the chat input fill.
+- **Mist Canvas** (canvas): page background on landing, demo and app; the chat input fill. A near-neutral with a faint plum lean (changed 29/11 from a visibly pink canvas) so magenta reads as the accent instead of the whole room.
 - **Plum Ink** (heading): headings, amounts, primary text, the phone bezel, the warning toast, and the sheet scrim at 40%.
 - **Mauve Body** (body): body copy, secondary labels, inactive nav items (7:1 on canvas).
 - **Blush Line** (line): panel borders, dividers, progress tracks at 70%, the sheet grabber, scrollbars.
@@ -163,14 +172,35 @@ A single magenta family carries the brand; status colors are kept clear of it so
 - **Pale Blush** (blush): soft accent fill for secondary quick actions, chips on hover, numbered badges, text selection.
 - **White** (surface): cards, panels, bubbles, nav bars, sheets.
 
+### Ví Accents
+- **Clasp Gold** (gold, goldsoft, goldink): streak and reward moments — the flame in the header chip and on the streak hero, earned badges, the streak profile chip, the "Gợi ý chi tiêu" quick action.
+- **Card Mint** (mint, mintsoft, mintink): the assistant — the "Hỏi trợ lý" quick action and its Settings row.
+- Both come from Ví's own asset palette. They give the screen a second and third voice beside magenta and never carry budget status (status stays green / amber / orange / red with its own ink tokens).
+
+### Balance
+Roughly 60 / 30 / 10: neutral canvas and white panels; magenta for the header band, the one primary action per surface and active navigation; gold and mint as small supporting tiles. Status tints on tiles and the streak heatmap are soft (12–16% fill with a dark ink), so a page of green and red days reads calm rather than loud.
+
 ### Named Rules
-**The Two Pinks Rule.** Magenta is the resting fill; Bright Orchid appears only as a response (hover, focus, caret) or as atmosphere (glow, gradient top stop). A resting button is never accent.
+**The Two Pinks Rule.** Magenta is the resting fill; Bright Orchid appears only as a response (hover, focus, caret) or as atmosphere (glow, gradient top stop). A resting button is never flat accent; the primary action surfaces (raised add button, the strong quick action, the total-budget bar) may use the orchid → magenta gradient, top-left to bottom-right.
 
 **The Caution Is Not Brand Rule.** The 90% state uses Caution Orange, never a brand pink, and every status color is paired with a text note ("Còn …", "Vượt …", "Chi cố định") so status never relies on color alone.
 
 **The Fixed Cost Rule.** A fixed-cost category (Bills) at 90% renders neutral (Mauve Body at 50% on the bar, Petal Well tile), matching Ví's calm face; only exceeding the limit turns it red.
 
-## Typography
+### Header Band
+`.band` in `src/index.css`: an orchid glow top-right, a faint clasp-gold glow bottom-left, over a magenta → plum diagonal. Used on the Dashboard header (app and `/demo`), the Streak hero and the Settings account card. It replaces the flat magenta with a blurred accent blob.
+
+## Motion
+
+Motion explains state; it never asks the user to wait. All of it is CSS in `src/index.css` plus one hook (`useCountUp`), no library (Change Boundaries #10), and every effect collapses under `prefers-reduced-motion`.
+
+- **Focal moment — money moves.** "Còn chi được" counts from its last shown value to the new one (700ms, expo ease-out), and progress bars grow from 0 on first paint (`bar-in`, 900ms) then slide with a 700ms width transition. After adding an expense the number visibly drops by that amount while Ví changes face: cause and result in one glance. The count remembers its last value per month within the session, so returning to Tổng quan does not recount from 0. Screen readers get the final figure only.
+- **Continuity.** Each route enters with `page-in` (260ms, 8px rise + fade). Sheets keep `sheet-in`.
+- **Lists.** `rise-in` staggers list items by `--i` (36ms steps, capped at 8); bars stagger by 50ms; streak cells pop with `cell-in` (14ms steps).
+- **Feedback.** `.press` scales the pressed element to 0.96 in 140ms (never its neighbours); the active tab grows a blush pill (`tab-pill`); a badge earned today gets a single `shine` sweep and a gold ring.
+- **Ví loops** are unchanged (see Ví below).
+
+
 
 **Display Font:** Manrope (with system-ui, -apple-system, Segoe UI, Arial, sans-serif)
 **Body Font:** Manrope (same stack)
@@ -263,6 +293,7 @@ A single 120-unit SVG: magenta-to-deep-magenta body gradient (#E0218A → primar
 - **Do** pair every status color with a text note and use Caution Orange (not pink) for the 90% state.
 - **Do** keep tap targets at 44px and input text at 16px or larger.
 - **Do** use two-layer plum-plus-magenta shadows from the four named levels.
+- **Do** use emoji only inside copy; icons (flame, trophy, lock) come from `Icon.tsx`.
 - **Do** honor `prefers-reduced-motion`: all mascot loops and transitions collapse to near-zero duration.
 
 ### Don't:
@@ -287,12 +318,12 @@ This section protects decisions that are easy to undo by accident. Anything list
 6. **Demo must never go blank.** `src/demo/client.ts` keeps both paths: online (`/api/demo/clone`, falling back to `demo-login`) and offline (snapshot in the browser). Do not delete the offline path or the "Kết nối lại" banner. When API rules for `statusOf` or reallocation change, update the offline copy in `client.ts` too; when the seed changes, recapture `src/demo/snapshot.ts`.
 7. **Each visitor gets a private copy.** The demo clones the seed per session so judges sharing demo1 do not break scene A for each other. Do not go back to a shared `demoLogin('demo1')` on load.
 8. **Spec wording is fixed.** Strings from the acceptance criteria stay verbatim, even where they clash with Ví's casual voice: the chat greeting "Xin chào! Tôi có thể tra cứu ngân sách…", the quick replies, "N/20 tin nhắn", the reallocation toast "Đã tái phân bổ … từ … sang … lúc HH:MM", "Hầu hết ngân sách tháng này đã được phân bổ hết", "Bỏ qua tất cả", and the price disclaimer.
-9. **Routes.** Public: `/` landing, `/auth` login, `/demo` phone app (`?account=demo1|demo2` deep link). Every route in `src/app/routes.ts` (`/dashboard`, `/suggestions`, `/chat`, `/streak`, `/reallocation`, `/budget/setup`, `/onboarding`) needs a session and redirects to `/auth?redirect=<path>` without one. `src/router.tsx` is the real router (T10) and stays dependency-free; add a screen by adding a row to `APP_ROUTES`, not a second router.
+9. **Routes.** Public: `/` landing, `/auth` login, `/demo` phone app (`?account=demo1|demo2` deep link). Every route in `src/app/routes.ts` (`/dashboard`, `/suggestions`, `/chat`, `/streak`, `/reallocation`, `/budget/setup`, `/onboarding`, `/transactions`, `/settings`) needs a session and redirects to `/auth?redirect=<path>` without one. `src/router.tsx` is the real router (T10) and stays dependency-free; add a screen by adding a row to `APP_ROUTES`, not a second router.
 10. **No new UI dependencies.** Icons come from `src/components/Icon.tsx` (hand-drawn, 24 grid, 1.8 stroke); add a path there instead of installing an icon pack. Manrope is self-hosted in `public/fonts` with the Vietnamese subset; do not switch back to the Google Fonts CDN.
 11. **Truthful landing.** No testimonials, user counts, partner logos, pricing or press. Every sample number keeps its "minh họa" / "Dữ liệu mẫu" label.
 
 ### Known gaps (bring these up to the system, not the other way round)
-- `RecCard` in `src/components/RecCards.tsx` still uses scaffold tokens (`bg-page`, `text-ink`, `text-muted`, `shadow-sm`, 10px text). When it is reworked (task L10), move it onto this system: Panel shadow, Blush Line border, 12px well radius, text ≥ 11.5px. `ComboCard` in the same file is already on the system (full width, "Xem tất cả trên …"). Do not add `page`, `ink` or `muted` to new code.
+- `RecCard` is on the system since 29/11 (Panel shadow, Blush Line border, 12px radius, text ≥ 11.5px, external-link icon). The suggestions grid (`RecGrid`) should match it if it still differs. Do not add `page`, `ink` or `muted` to new code.
 - Streak comes from `GET /api/streak` in both the app and `/demo` and feeds `streakDays` into `moodOf()`. `DEMO_STREAK` in `src/demo/snapshot.ts` stays only for the offline path (Change Boundaries #6).
 - The app name "Ví Nhỏ" is temporary and lives in `APP_NAME` (`src/components/Budget.tsx`), the page titles in `src/main.tsx` and `index.html`. Rename in those places only.
 

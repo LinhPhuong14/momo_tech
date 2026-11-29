@@ -91,5 +91,7 @@ export function moodOf(input: MoodInput): MoodResult {
     const left = Math.max(0, input.totalLimit - input.totalSpent);
     return { mood: 'calm', focus: null, line: `Mọi thứ vẫn xanh, tháng này còn ${formatVND(left)}.` };
   }
+  // Chưa đặt hạn mức nào: không có gì để "xanh", Ví mời đặt ngân sách thay vì trấn an sai.
+  if (cats.length === 0) return { mood: 'calm', focus: null, line: 'Chưa có ngân sách tháng này. Đặt hạn mức để mình canh giúp nhé!' };
   return { mood: 'calm', focus: null, line: 'Mọi thứ vẫn xanh. Thong thả nhé!' };
 }

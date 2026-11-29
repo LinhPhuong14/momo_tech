@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { CategoryKey, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionRow, type UserRow } from '../data/types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
 import * as s from './schema';
 
@@ -87,16 +87,7 @@ export class PgRepo implements Repo {
       .select()
       .from(s.transactions)
       .where(and(eq(s.transactions.userId, userId), gte(s.transactions.transactionDate, from), lte(s.transactions.transactionDate, to)));
-    return rows.map((r) => ({
-      id: r.id,
-      userId: r.userId,
-      amount: r.amount,
-      category: r.category as CategoryKey,
-      merchant: r.merchant,
-      date: r.transactionDate,
-      description: r.description,
-      isIncome: r.isIncome,
-    }));
+    return rows.map(toTx);
   }
 
   async addTransaction(row: Omit<TransactionRow, 'id'>): Promise<TransactionRow> {
@@ -114,6 +105,28 @@ export class PgRepo implements Repo {
       rows.map((row) => ({ userId: row.userId, amount: row.amount, category: row.category, merchant: row.merchant, transactionDate: row.date, description: row.description, isIncome: row.isIncome })),
     );
     return rows.length;
+  }
+
+  async getTransaction(userId: string, id: string): Promise<TransactionRow | null> {
+    const [r] = await this.db.select().from(s.transactions).where(and(eq(s.transactions.userId, userId), eq(s.transactions.id, id)));
+    return r ? toTx(r) : null;
+  }
+
+  async updateTransaction(userId: string, id: string, patch: TransactionPatch): Promise<TransactionRow | null> {
+    const { date, ...rest } = patch;
+    const set = { ...rest, ...(date !== undefined ? { transactionDate: date } : {}) };
+    if (Object.keys(set).length === 0) return this.getTransaction(userId, id);
+    const [r] = await this.db
+      .update(s.transactions)
+      .set(set)
+      .where(and(eq(s.transactions.userId, userId), eq(s.transactions.id, id)))
+      .returning();
+    return r ? toTx(r) : null;
+  }
+
+  async deleteTransaction(userId: string, id: string): Promise<boolean> {
+    const res = await this.db.delete(s.transactions).where(and(eq(s.transactions.userId, userId), eq(s.transactions.id, id)));
+    return (res.rowCount ?? 0) > 0;
   }
 
   async listAlerts(userId: string, month: string): Promise<AlertEventRow[]> {
@@ -204,4 +217,17 @@ export class PgRepo implements Repo {
   async cloneDemo(template: 'demo1' | 'demo2') {
     return this.loadSeed(template, `u_${template}_${randomUUID().slice(0, 8)}`);
   }
+}
+
+function toTx(r: typeof s.transactions.$inferSelect): TransactionRow {
+  return {
+    id: r.id,
+    userId: r.userId,
+    amount: r.amount,
+    category: r.category as CategoryKey,
+    merchant: r.merchant,
+    date: r.transactionDate,
+    description: r.description,
+    isIncome: r.isIncome,
+  };
 }

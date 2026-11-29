@@ -16,21 +16,22 @@ body {
   font-feature-settings: 'tnum' 0;
 }
 ::selection {
-  background: #fce4f1;
+  background: #fcd3ea;
   color: #a50064;
 }
 input,
 textarea {
   caret-color: #d4007a;
 }
-:focus-visible {
+/* :where() = độ ưu tiên 0: ô nhập có viền đổi màu riêng (outline-none + focus:border-primary) không bị vẽ thêm khung thứ hai */
+:where(:focus-visible) {
   outline: 2px solid #d4007a;
   outline-offset: 2px;
   border-radius: 6px;
 }
 * {
   scrollbar-width: thin;
-  scrollbar-color: #eedde7 transparent;
+  scrollbar-color: #e2d4dc transparent;
 }
 .num {
   font-variant-numeric: tabular-nums;
@@ -164,6 +165,90 @@ textarea {
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+/* ───── App: dải màu và chuyển động (DESIGN.md · Motion) ───── */
+
+/* Dải header (Tổng quan, Streak): magenta có chiều sâu thay cho nền phẳng — quầng orchid trên phải, ánh vàng khoá Ví dưới trái */
+.band {
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgba(240, 58, 160, 0.55) 0%, rgba(240, 58, 160, 0) 60%),
+    radial-gradient(70% 60% at 0% 100%, rgba(255, 193, 77, 0.2) 0%, rgba(255, 193, 77, 0) 65%),
+    linear-gradient(165deg, #b5006d 0%, #a50064 48%, #6b0040 100%);
+}
+
+/* Đổi màn: nội dung trồi nhẹ lên, đủ để thấy đã sang màn mới mà không bắt chờ */
+.page-in {
+  animation: page-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Danh sách xuất hiện như một danh sách: lệch nhịp theo --i, tối đa ~300ms */
+.rise-in {
+  animation: rise-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 36ms);
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Thanh tiến độ nạp từ 0 khi mở màn (đổi số sau đó dùng transition width có sẵn) */
+.bar-in {
+  transform-origin: left center;
+  animation: bar-in 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(120ms + min(var(--i, 0), 8) * 50ms);
+}
+@keyframes bar-in {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Ô lịch streak bật lên theo thứ tự ngày */
+.cell-in {
+  animation: cell-in 360ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+  animation-delay: calc(var(--i, 0) * 14ms);
+}
+@keyframes cell-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Phản hồi chạm: nút lún xuống khi nhấn (chỉ phần tử được nhấn, không xô hàng xóm) */
+.press {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Tab đang chọn: nền viên thuốc nở ra sau icon */
+.tab-pill {
+  animation: tab-pill 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes tab-pill {
+  from { transform: scaleX(0.4); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* Huy hiệu vừa đạt: ánh sáng lướt qua một lần */
+.shine {
+  position: relative;
+  overflow: hidden;
+}
+.shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.75) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: shine 1.4s 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes shine {
+  to { transform: translateX(120%); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -16,7 +16,7 @@ export type ToastFn = (text: string, tone?: ToastTone, action?: ToastAction) => 
 
 /**
  * Hàng toast tối đa 2 cái. `duration` cố định (demo dùng 4,2 s);
- * bỏ trống thì theo FLOW: 3 s cho info/ok, 5 s cho cảnh báo.
+ * bỏ trống thì theo FLOW: 3 s cho info/ok, 5 s cho cảnh báo hoặc toast có nút.
  */
 export function useToasts(duration?: number) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -25,7 +25,7 @@ export function useToasts(duration?: number) {
     (text, tone = 'info', action) => {
       const id = ++nextId.current;
       setToasts((t) => [...t.slice(-1), { id, text, tone, action }]);
-      const ms = duration ?? (tone === 'warn' ? 5000 : 3000);
+      const ms = duration ?? (tone === 'warn' || action ? 5000 : 3000); // có nút (Hoàn tác, Xem gợi ý) thì giữ lâu hơn để kịp bấm
       setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
     },
     [duration],

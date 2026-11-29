@@ -19,8 +19,10 @@ import { ChatPage } from '../pages/ChatPage';
 import { Dashboard } from '../pages/Dashboard';
 import { Onboarding } from '../pages/Onboarding';
 import { Reallocation } from '../pages/Reallocation';
+import { Settings } from '../pages/Settings';
 import { Streak } from '../pages/Streak';
 import { Suggestions } from '../pages/Suggestions';
+import { Transactions } from '../pages/Transactions';
 import { Link, navigate, useLocation } from '../router';
 import { clearSession, getSession } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
@@ -115,7 +117,7 @@ export function AppShell({ path }: { path: string }) {
   return (
     <AppContext.Provider value={state}>
       <div className="relative mx-auto flex h-[100dvh] w-full max-w-[480px] flex-col overflow-hidden bg-canvas md:border-x md:border-line">
-        <div className="relative min-h-0 flex-1">
+        <div key={path} className="page-in relative min-h-0 flex-1">
           <Page path={path} />
         </div>
         {route.chrome === 'tabs' && (
@@ -169,6 +171,10 @@ function Page({ path }: { path: string }): ReactNode {
       return <Suggestions />;
     case '/streak':
       return <Streak />;
+    case '/transactions':
+      return <Transactions />;
+    case '/settings':
+      return <Settings />;
     default:
       return <Dashboard />; // mọi route trong APP_ROUTES đều có màn; nhánh này không chạy tới
   }
@@ -203,16 +209,19 @@ const TABS = [
   { href: '/streak', icon: 'flame', label: 'Streak' },
 ] as const;
 
-/** 4 tab + nút thêm chi nổi ở giữa (DESIGN.md · App bottom nav). Cài đặt nằm ở góc trên Tổng quan (US-02). */
+/** 4 tab + nút thêm chi nổi ở giữa (DESIGN.md · App bottom nav). Cài đặt (/settings) mở từ nút bánh răng trên Tổng quan. */
 function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void; addDisabled: boolean }) {
   const tab = (t: (typeof TABS)[number]) => (
     <Link
       key={t.href}
       href={t.href}
       aria-current={path === t.href ? 'page' : undefined}
-      className={`flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-[11.5px] font-semibold ${path === t.href ? 'text-primary' : 'text-body hover:text-heading'}`}
+      className={`press flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-[11.5px] font-semibold ${path === t.href ? 'text-primary' : 'text-body hover:text-heading'}`}
     >
-      <Icon name={t.icon} size={22} />
+      <span className="relative grid h-7 w-12 place-items-center">
+        {path === t.href && <span aria-hidden className="tab-pill absolute inset-0 rounded-full bg-blush" />}
+        <Icon name={t.icon} size={22} className="relative" />
+      </span>
       {t.label}
     </Link>
   );
@@ -227,7 +236,7 @@ function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void;
           disabled={addDisabled}
           aria-label={addDisabled ? 'Thêm chi tiêu (chỉ thêm được cho tháng này)' : 'Thêm chi tiêu'}
           title={addDisabled ? 'Chỉ thêm được cho tháng này' : undefined}
-          className="-mt-6 mb-1 grid h-14 w-14 place-items-center rounded-full bg-primary text-white shadow-cta ring-4 ring-white transition-colors hover:bg-accent disabled:bg-body/40 disabled:shadow-none"
+          className="press -mt-6 mb-1 grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-white shadow-cta ring-4 ring-white hover:brightness-110 disabled:from-body/40 disabled:to-body/40 disabled:shadow-none"
         >
           <Icon name="plus" size={26} />
         </button>

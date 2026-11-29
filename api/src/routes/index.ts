@@ -21,12 +21,14 @@ import {
   type StreakHistoryResponse,
   type StreakResponse,
   type SuggestionsResponse,
+  type TransactionsResponse,
+  type TransactionView,
 } from '@app/shared';
 import type { Config } from '../config';
 import { handleChat } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
-import { EmailTakenError, type BudgetRow, type Repo, type UserRow } from '../data/types';
+import { EmailTakenError, type BudgetRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
 import { addMonths, firstDayOfMonth, currentMonthVN, daysInMonth, monthOf, previousMonth, todayVN, addDays } from '../lib/time';
 import { hashPassword, MAX_PASSWORD_BYTES, safeEqual, verifyPassword } from '../lib/password';
@@ -63,6 +65,20 @@ const MSG = {
   wrongPassword: 'Email hoặc mật khẩu không đúng',
   noAccount: 'Chưa có tài khoản với email này',
 };
+
+const TxBody = z.object({
+  amount: Money,
+  category: CategoryKeyZ,
+  merchant: z.string().trim().max(100, 'Tên nơi tối đa 100 ký tự').optional(),
+  date: z.iso.date('Ngày không hợp lệ').optional(),
+  description: z.string().trim().max(300, 'Ghi chú tối đa 300 ký tự').optional(),
+});
+
+/** Tháng đã qua chỉ để xem (FLOW 2.3), ngày tương lai chưa chi → chỉ ghi / sửa được từ đầu tháng này tới hôm nay. */
+function assertEditableDate(date: string, message: string) {
+  const today = todayVN();
+  if (date > today || date < firstDayOfMonth(monthOf(today))) throw new HttpError(400, 'invalid_date', message);
+}
 
 export function buildRouter(d: Deps): Router {
   const r = Router();
@@ -333,21 +349,9 @@ export function buildRouter(d: Deps): Router {
   // ───── Giao dịch + cảnh báo (US-03 trigger) ─────
   r.post('/transactions', auth, async (req, res) => {
     const userId = userIdOf(res);
-    const body = z
-      .object({
-        amount: Money,
-        category: CategoryKeyZ,
-        merchant: z.string().trim().max(100, 'Tên nơi tối đa 100 ký tự').optional(),
-        date: z.iso.date('Ngày không hợp lệ').optional(),
-        description: z.string().trim().max(300, 'Ghi chú tối đa 300 ký tự').optional(),
-      })
-      .parse(req.body);
-    const today = todayVN();
-    const date = body.date ?? today;
-    // Tháng đã qua chỉ để xem (FLOW 2.3), ngày tương lai chưa chi → chỉ nhận từ đầu tháng này tới hôm nay.
-    if (date > today || date < firstDayOfMonth(monthOf(today))) {
-      throw new HttpError(400, 'invalid_date', 'Chỉ thêm được khoản chi từ đầu tháng này tới hôm nay');
-    }
+    const body = TxBody.parse(req.body);
+    const date = body.date ?? todayVN();
+    assertEditableDate(date, 'Chỉ thêm được khoản chi từ đầu tháng này tới hôm nay');
     const tx = await d.repo.addTransaction({
       userId,
       amount: body.amount,
@@ -357,16 +361,82 @@ export function buildRouter(d: Deps): Router {
       description: body.description || null,
       isIncome: false,
     });
-    const month = monthOf(date);
+    res.status(201).json(await withAlert(userId, tx));
+  });
+
+  /** Tính lại danh mục của khoản vừa ghi; chạm 90% hoặc vượt lần đầu ở mức đó → lưu cảnh báo và trả kèm (US-03 rule 1–2). */
+  async function withAlert(userId: string, tx: TransactionRow): Promise<CreateTransactionResponse> {
+    const month = monthOf(tx.date);
     const { views, alerts } = await monthViews(userId, month);
-    const view = views.find((v) => v.key === body.category);
+    const view = views.find((v) => v.key === tx.category);
     const hit = view ? evaluateAlert(view, month, alerts) : null;
     if (hit) await d.repo.addAlert({ ...hit.event, userId, createdAt: new Date().toISOString() });
-    const out: CreateTransactionResponse = {
-      transaction: { id: tx.id, amount: tx.amount, category: tx.category, date: tx.date },
-      alert: hit?.alert ?? null,
-    };
-    res.status(201).json(out);
+    return { transaction: { id: tx.id, amount: tx.amount, category: tx.category, date: tx.date }, alert: hit?.alert ?? null };
+  }
+
+  /** Khoản chi của chính user, thuộc tháng này (tháng đã qua chỉ để xem). */
+  async function editableTx(userId: string, rawId: unknown): Promise<TransactionRow> {
+    const id = z.uuid().safeParse(rawId);
+    const tx = id.success ? await d.repo.getTransaction(userId, id.data) : null;
+    if (!tx || tx.isIncome) throw new HttpError(404, 'not_found', 'Không tìm thấy khoản chi này');
+    assertEditableDate(tx.date, 'Khoản chi của tháng đã qua chỉ để xem, không sửa hay xoá được');
+    return tx;
+  }
+
+  // ───── Lịch sử giao dịch ─────
+  r.get('/transactions', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const current = currentMonthVN();
+    const month = Month.optional().parse(req.query.month) ?? current;
+    if (month > current || month < addMonths(current, -IMPORT_MONTHS_BACK)) {
+      throw new HttpError(400, 'invalid_month', 'Chỉ xem được 12 tháng gần nhất');
+    }
+    const last = month === current ? todayVN() : addDays(firstDayOfMonth(nextMonth(month)), -1);
+    const [budgets, txns] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, firstDayOfMonth(month), last)]);
+    const meta = new Map(budgets.map((b) => [b.key, b]));
+    const items: TransactionView[] = txns
+      .filter((t) => !t.isIncome)
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((t) => {
+        const b = meta.get(t.category);
+        const key = t.category;
+        const def = isDefaultCategory(key) ? key : null;
+        return {
+          id: t.id,
+          amount: t.amount,
+          category: t.category,
+          label: b?.label ?? (def ? CATEGORY_LABELS[def] : 'Danh mục đã xoá'),
+          icon: b?.icon ?? (def ? CATEGORY_ICONS[def] : 'tag'),
+          merchant: t.merchant,
+          date: t.date,
+          description: t.description,
+        };
+      });
+    const out: TransactionsResponse = { month, editable: month === current, total: items.reduce((s, t) => s + t.amount, 0), items };
+    res.json(out);
+  });
+
+  r.patch('/transactions/:id', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const tx = await editableTx(userId, req.params.id);
+    const body = TxBody.partial().parse(req.body);
+    if (body.date !== undefined) assertEditableDate(body.date, 'Chỉ chọn được ngày từ đầu tháng này tới hôm nay');
+    const patch: TransactionPatch = {};
+    if (body.amount !== undefined) patch.amount = body.amount;
+    if (body.category !== undefined) patch.category = body.category as never;
+    if (body.date !== undefined) patch.date = body.date;
+    if (body.merchant !== undefined) patch.merchant = body.merchant || null;
+    if (body.description !== undefined) patch.description = body.description || null;
+    const updated = await d.repo.updateTransaction(userId, tx.id, patch);
+    if (!updated) throw new HttpError(404, 'not_found', 'Không tìm thấy khoản chi này');
+    res.json(await withAlert(userId, updated));
+  });
+
+  r.delete('/transactions/:id', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const tx = await editableTx(userId, req.params.id);
+    if (!(await d.repo.deleteTransaction(userId, tx.id))) throw new HttpError(404, 'not_found', 'Không tìm thấy khoản chi này');
+    res.status(204).end();
   });
 
   // ───── Tái phân bổ (US-03) ─────

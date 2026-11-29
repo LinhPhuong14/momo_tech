@@ -15,6 +15,8 @@ import type {
   StreakHistoryResponse,
   StreakResponse,
   SuggestionsResponse,
+  TransactionsResponse,
+  UpdateTransactionRequest,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
@@ -114,6 +116,12 @@ export const api = {
   /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú — FLOW 2.2. */
   addTransaction: (amount: number, category: CategoryKey, extra: TransactionExtra = {}) =>
     call<CreateTransactionResponse>('/transactions', post({ amount, category, ...extra } satisfies CreateTransactionRequest)),
+  /** Lịch sử giao dịch của một tháng (mới nhất trước). */
+  transactions: (month?: string) => call<TransactionsResponse>(`/transactions${month ? `?month=${month}` : ''}`),
+  /** Chỉ khoản của tháng này; merchant/description = '' để xoá. Trả kèm cảnh báo như khi thêm. */
+  updateTransaction: (id: string, body: UpdateTransactionRequest) =>
+    call<CreateTransactionResponse>(`/transactions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteTransaction: (id: string) => call<void>(`/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** FLOW 1.4 bước 3A: gửi nguyên nội dung file, server đọc lại bằng cùng hàm với bản xem trước. */
   importTransactions: (csv: string) =>
     call<ImportTransactionsResponse>('/transactions/import', { method: 'POST', body: csv, headers: { 'content-type': 'text/csv' } }, 30_000),

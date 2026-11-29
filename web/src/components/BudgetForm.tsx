@@ -217,7 +217,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
           )}
           <button
             disabled={busy || invalid || empty}
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-50 disabled:shadow-none"
+            className="press inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-50 disabled:shadow-none"
           >
             {busy ? 'Đang lưu…' : submitLabel}
           </button>
@@ -290,7 +290,7 @@ function AddCategory({ labels, onAdd, onCancel }: { labels: string[]; onAdd: (la
         <button type="button" onClick={onCancel} className="min-h-[44px] rounded-well px-4 text-[15px] font-bold text-body hover:bg-well">
           Hủy
         </button>
-        <button type="button" onClick={add} className="min-h-[44px] flex-1 rounded-well bg-primary text-[15px] font-bold text-white hover:bg-accent">
+        <button type="button" onClick={add} className="press min-h-[44px] flex-1 rounded-well bg-primary text-[15px] font-bold text-white hover:bg-accent">
           Thêm
         </button>
       </div>

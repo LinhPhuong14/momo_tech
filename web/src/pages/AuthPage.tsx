@@ -175,7 +175,7 @@ export function AuthPage() {
         />
         <button
           disabled={busy !== null}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-60"
+          className="press inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-60"
         >
           {busy === 'form' ? (isRegister ? 'Đang tạo tài khoản…' : 'Đang đăng nhập…') : isRegister ? 'Đăng ký' : 'Đăng nhập'}
           {busy !== 'form' && <Icon name="arrow-right" size={18} />}

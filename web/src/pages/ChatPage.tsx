@@ -114,7 +114,7 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
             <p className="text-[14px] font-semibold text-heading">Phiên chat đã đạt giới hạn {CHAT_MAX_TURNS} tin nhắn.</p>
             <button
               onClick={restart}
-              className="mt-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-well bg-primary px-4 text-[15px] font-bold text-white hover:bg-accent"
+              className="press mt-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-well bg-primary px-4 text-[15px] font-bold text-white hover:bg-accent"
             >
               <Icon name="refresh" size={16} /> Bắt đầu phiên mới
             </button>

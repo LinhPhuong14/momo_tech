@@ -23,11 +23,14 @@ export function CsvImport({
   categories,
   onImported,
   onCancel,
+  cancelLabel = 'Chọn cách khác',
 }: {
   month: string;
   categories: BudgetItemView[];
   onImported: (r: ImportTransactionsResponse) => void;
   onCancel: () => void;
+  /** Onboarding: quay lại chọn cách khác; Cài đặt: "Huỷ". */
+  cancelLabel?: string;
 }) {
   const today = todayVN();
   const [file, setFile] = useState<{ name: string; text: string; parsed: CsvParseResult } | null>(null);
@@ -143,7 +146,7 @@ export function CsvImport({
           <button
             onClick={() => void submit()}
             disabled={busy}
-            className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent disabled:opacity-60"
+            className="press mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent disabled:opacity-60"
           >
             {busy ? 'Đang nhập…' : `Nhập ${rows.length} giao dịch`}
           </button>
@@ -155,7 +158,7 @@ export function CsvImport({
         disabled={busy}
         className="mt-3 min-h-[44px] w-full rounded-well border border-line bg-white text-[15px] font-bold text-heading hover:border-primary/40 hover:text-primary disabled:opacity-60"
       >
-        Chọn cách khác
+        {cancelLabel}
       </button>
     </div>
   );

@@ -97,7 +97,7 @@ export function Onboarding() {
           <div className="border-t border-line bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
             <button
               onClick={() => setStep(2)}
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+              className="press inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
             >
               Bắt đầu <Icon name="arrow-right" size={18} />
             </button>

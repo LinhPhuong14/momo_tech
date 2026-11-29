@@ -122,3 +122,20 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
 - **Phương án:** combo trong chat hiện full-width dưới câu trả lời (không vào carousel), có nút "Xem tất cả trên Shopee" mở link của combo; chat hết 20 lượt thì hiện "Phiên chat đã đạt giới hạn 20 tin nhắn." kèm nút "Bắt đầu phiên mới" (session_id mới, giữ lời chào, đếm lại từ 0). Câu `LIMIT_REPLY` của bot giữ nguyên văn spec.
   **Lý do:** FLOW 5.5, 5.8 và spec US-04 Screen elements; chỉ đụng `ComboCard`, `RecCard` để nguyên cho task L10.
 - **Giữ nguyên, cần Tùng chốt:** lời chào chat không có tên (spec US-06 và Change Boundaries #8 ghi "Xin chào! Tôi có thể…", FLOW 5.1 ghi "Xin chào Minh Anh!"); nút "Khám phá với ngân sách mới" (mục 2026-11-28); ảnh và link thật trong `recommendations.json`.
+
+## 2026-11-29 · Lịch sử giao dịch và Cài đặt
+
+- **Phương án:** màn `/transactions` liệt kê khoản chi theo tháng, nhóm theo ngày, lọc theo danh mục; mở từ "Xem giao dịch" trên Tổng quan và từ Cài đặt. Khoản của tháng này chạm vào để sửa (dùng lại sheet thêm chi) hoặc xoá, xoá có nút Hoàn tác trong toast; tháng đã qua chỉ để xem. API thêm `GET /api/transactions?month=`, `PATCH` và `DELETE /api/transactions/:id`, cùng quy tắc ngày với lúc thêm; sửa làm danh mục chạm 90% hoặc vượt thì báo như khi thêm.
+  **Lý do:** ghi nhầm số tiền hay danh mục là chuyện thường ngày, không sửa được thì ngân sách, nét mặt của Ví và streak đều sai theo; giữ quy tắc "tháng đã qua chỉ để xem" của FLOW 2.3 để số đã chốt không đổi.
+- **Phương án:** màn `/settings` thay cho hai nút ngân sách và đăng xuất ở góc trên Tổng quan: ngân sách tháng này, lịch sử giao dịch, nhập CSV (dùng lại bước 3A của onboarding), mục tiêu ngày, xem lại hướng dẫn, ghi chú về dữ liệu và đăng xuất. Thanh điều hướng vẫn 4 tab và nút + ở giữa.
+  **Lý do:** FLOW 2.1 có mục Cài đặt; đặt sau nút bánh răng thay vì tab thứ 5 để nút thêm chi vẫn nằm giữa thanh, và người đã qua onboarding vẫn nhập CSV được.
+
+## 2026-11-29 · Cân màu và chuyển động cho app
+
+- **Phương án:** nền app đổi từ hồng nhạt sang trung tính ngả mận rất nhẹ (`canvas`, `line`, `well`), magenta chỉ còn ở dải header, một hành động chính mỗi màn và tab đang chọn; thêm hai màu phụ lấy từ chính Ví: vàng khoá (streak, huy hiệu, Gợi ý) và bạc hà (trợ lý). Dải header dùng gradient magenta → mận có quầng orchid và ánh vàng thay cho nền phẳng. Lịch streak và ô trạng thái dùng nền nhạt 12–16% kèm chữ đậm thay cho ô đặc xanh/đỏ.
+  **Lý do:** cả màn cùng một tông hồng làm magenta mất sức nhấn và lịch 30 ô xanh đỏ đặc quá gắt; màu phụ lấy từ Ví nên vẫn đúng palette MoMo, không thêm màu lạnh, và không đụng màu trạng thái ngân sách.
+- **Phương án:** chuyển động bằng CSS + hook `useCountUp`, không thư viện: số "Còn chi được" chạy tới giá trị mới và thanh tiến độ nạp dần, màn mới trồi nhẹ 260ms, danh sách lệch nhịp có giới hạn, nút lún khi nhấn, tab đang chọn có nền viên thuốc, huy hiệu vừa đạt lướt sáng một lần. Giảm chuyển động thì tất cả nhảy thẳng tới trạng thái cuối.
+  **Lý do:** khoảnh khắc đáng kể nhất là lúc thêm một khoản chi: thấy số tiền còn lại tụt đúng bằng khoản vừa chi cùng lúc Ví đổi nét mặt giúp hiểu nguyên nhân và kết quả mà không cần đọc bảng; các hiệu ứng còn lại ngắn để không bắt người dùng chờ.
+- **Phương án:** rà lại toàn app: chưa đặt ngân sách thì Ví nói "Chưa có ngân sách tháng này. Đặt hạn mức để mình canh giúp nhé!" thay cho "Mọi thứ vẫn xanh"; màn Streak không hiện "còn N ngày tới mốc" khi chưa có mục tiêu ngày; ô nhập chỉ có một kiểu focus (viền magenta) thay vì viền cộng khung; card gợi ý trong chat chuyển sang token của hệ thống, chữ tối thiểu 11.5px.
+  **Lý do:** người dùng mới không nên được trấn an về một ngân sách chưa tồn tại, và các chi tiết lệch hệ thống làm app trông chưa xong.
+

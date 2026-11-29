@@ -74,7 +74,10 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
     ro.observe(el);
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
+    // Màn và thẻ có hiệu ứng trồi lên (page-in, rise-in): đo lại khi hiệu ứng xong để lỗ khoét khớp vị trí cuối
+    document.addEventListener('animationend', measure, true);
     return () => {
+      document.removeEventListener('animationend', measure, true);
       ro.disconnect();
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
@@ -150,7 +153,7 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
             <button
               ref={nextRef}
               onClick={() => (last ? close() : setI((n) => n + 1))}
-              className="min-h-[40px] rounded-well bg-primary px-4 text-[14px] font-bold text-white hover:bg-accent"
+              className="press min-h-[40px] rounded-well bg-primary px-4 text-[14px] font-bold text-white hover:bg-accent"
             >
               {last ? 'Bắt đầu dùng' : 'Tiếp'}
             </button>

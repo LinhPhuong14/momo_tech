@@ -127,7 +127,7 @@ function Over({
           <p className="mt-1 text-[14px] text-body">Không còn danh mục nào dư để chuyển sang. Bạn có thể nâng tổng ngân sách tháng này.</p>
           <button
             onClick={() => navigate('/budget/setup')}
-            className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+            className="press mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
           >
             Điều chỉnh tổng ngân sách tháng này
           </button>
@@ -211,7 +211,7 @@ function Applied({ result, dash, mood }: { result: { s: Suggestion; at: string }
         {left > 0 ? (
           <button
             onClick={() => navigate(suggestionsHref(s.toCategory, left))}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+            className="press inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
           >
             Khám phá với ngân sách mới <Icon name="arrow-right" size={18} />
           </button>
@@ -261,7 +261,7 @@ function NotOver({ cat, mood }: { cat: CategoryBudgetView; mood: Mood }) {
         {cat.limit === null ? (
           <button
             onClick={() => navigate('/budget/setup')}
-            className="min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+            className="press min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
           >
             Thiết lập ngân sách
           </button>
@@ -269,7 +269,7 @@ function NotOver({ cat, mood }: { cat: CategoryBudgetView; mood: Mood }) {
           left > 0 && (
             <button
               onClick={() => navigate(suggestionsHref(cat.key, left))}
-              className="num inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+              className="press num inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
             >
               Xem gợi ý chi tiêu với {formatVND(left)} <Icon name="arrow-right" size={18} />
             </button>
@@ -294,7 +294,7 @@ function NotFound() {
       <p className="mt-1 text-[14px] text-body">Link có thể đã cũ. Mở lại từ Tổng quan nhé.</p>
       <button
         onClick={() => navigate(HOME_ROUTE)}
-        className="mt-6 min-h-[44px] rounded-well bg-primary px-5 text-[15px] font-bold text-white hover:bg-accent"
+        className="press mt-6 min-h-[44px] rounded-well bg-primary px-5 text-[15px] font-bold text-white hover:bg-accent"
       >
         Về Tổng quan
       </button>

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { formatVND, type CategoryBudgetView, type CategoryKey, type ReallocationSuggestResponse } from '@app/shared';
+import { formatVND, type CategoryBudgetView, type CategoryKey, type ReallocationSuggestResponse, type TransactionView } from '@app/shared';
 import type { TransactionExtra } from '../api';
 import { todayVN } from '../demo/time';
 import { Icon } from './Icon';
 import { Vi } from './Vi';
 
-/** Bottom sheet dùng chung cho /demo và app: thêm khoản chi (FLOW 2.2), gỡ phần vượt (FLOW 3.2–3.4). */
+/** Bottom sheet dùng chung cho /demo và app: thêm / sửa khoản chi (FLOW 2.2), gỡ phần vượt (FLOW 3.2–3.4). */
 
 // ───────── Sheet thêm chi tiêu ─────────
 
@@ -41,41 +41,54 @@ const field =
 export function AddSheet({
   categories,
   details = false,
+  initial,
   onClose,
   onSubmit,
+  onDelete,
 }: {
-  categories: CategoryBudgetView[];
+  categories: Pick<CategoryBudgetView, 'key' | 'label' | 'icon'>[];
   /** true (app): thêm Tên nơi, Ngày, Ghi chú theo FLOW 2.2. /demo giữ sheet gọn cho kịch bản chấm. */
   details?: boolean;
+  /** Có thì sheet ở chế độ sửa: điền sẵn, luôn có các ô chi tiết, gửi cả ô trống (để xoá tên nơi / ghi chú). */
+  initial?: TransactionView;
   onClose: () => void;
   onSubmit: (amount: number, category: CategoryKey, extra: TransactionExtra) => Promise<void>;
+  /** Chỉ ở chế độ sửa: nút xoá, chạm hai lần mới xoá. */
+  onDelete?: () => Promise<void>;
 }) {
   const today = todayVN();
-  const [amount, setAmount] = useState(0);
-  const [category, setCategory] = useState<CategoryKey>('food');
-  const [merchant, setMerchant] = useState('');
-  const [date, setDate] = useState(today);
-  const [note, setNote] = useState('');
+  const editing = !!initial;
+  const withDetails = details || editing;
+  const [amount, setAmount] = useState(initial?.amount ?? 0);
+  const [category, setCategory] = useState<CategoryKey>(initial?.category ?? 'food');
+  const [merchant, setMerchant] = useState(initial?.merchant ?? '');
+  const [date, setDate] = useState(initial?.date ?? today);
+  const [note, setNote] = useState(initial?.description ?? '');
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (!editing) inputRef.current?.focus({ preventScroll: true });
+  }, [editing]);
+  // Danh mục của khoản cũ đã bị xoá khỏi ngân sách: vẫn hiện để không đổi danh mục ngoài ý muốn.
+  const options = initial && !categories.some((c) => c.key === initial.category) ? [...categories, { key: initial.category, label: initial.label, icon: initial.icon }] : categories;
 
   return (
-    <SheetFrame title="Thêm khoản chi" onClose={onClose}>
+    <SheetFrame title={editing ? 'Sửa khoản chi' : 'Thêm khoản chi'} onClose={onClose}>
       <form
         className="mt-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (amount <= 0) return setErr('Nhập số tiền lớn hơn 0đ');
-          if (details && (!date || date > today || date < `${today.slice(0, 7)}-01`)) return setErr('Chọn ngày từ đầu tháng này tới hôm nay');
+          if (withDetails && (!date || date > today || date < `${today.slice(0, 7)}-01`)) return setErr('Chọn ngày từ đầu tháng này tới hôm nay');
           setBusy(true);
           setErr(null);
-          const extra: TransactionExtra = details
-            ? { merchant: merchant.trim() || undefined, date: date === today ? undefined : date, description: note.trim() || undefined }
-            : {};
+          const extra: TransactionExtra = editing
+            ? { merchant: merchant.trim(), date, description: note.trim() }
+            : details
+              ? { merchant: merchant.trim() || undefined, date: date === today ? undefined : date, description: note.trim() || undefined }
+              : {};
           try {
             await onSubmit(amount, category, extra);
           } catch (x) {
@@ -115,7 +128,7 @@ export function AddSheet({
         <fieldset className="mt-5">
           <legend className="text-[13px] font-semibold text-body">Danh mục</legend>
           <div className="mt-2 grid grid-cols-3 gap-2">
-            {categories.map((c) => (
+            {options.map((c) => (
               <label
                 key={c.key}
                 className={`flex cursor-pointer flex-col items-center gap-1 rounded-well border px-1 py-2.5 text-center text-[12.5px] font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
@@ -129,7 +142,7 @@ export function AddSheet({
             ))}
           </div>
         </fieldset>
-        {details && (
+        {withDetails && (
           <div className="mt-4 grid grid-cols-2 gap-x-2 gap-y-3">
             <label className="text-[13px] font-semibold text-body">
               Tên nơi <span className="font-normal">(tùy chọn)</span>
@@ -160,10 +173,32 @@ export function AddSheet({
         )}
         <button
           disabled={busy}
-          className="mt-5 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-60"
+          className="press mt-5 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-60"
         >
-          {busy ? 'Đang lưu…' : 'Thêm khoản chi'}
+          {busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Thêm khoản chi'}
         </button>
+        {onDelete && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              if (!confirmDelete) return setConfirmDelete(true);
+              setBusy(true);
+              setErr(null);
+              try {
+                await onDelete();
+              } catch (x) {
+                setErr((x as Error).message);
+                setBusy(false);
+                setConfirmDelete(false);
+              }
+            }}
+            onBlur={() => setConfirmDelete(false)}
+            className={`mt-2 min-h-[44px] w-full rounded-well text-[15px] font-bold transition-colors disabled:opacity-60 ${confirmDelete ? 'bg-danger text-white' : 'text-danger hover:bg-danger/10'}`}
+          >
+            {confirmDelete ? 'Chạm lần nữa để xoá' : 'Xoá khoản chi'}
+          </button>
+        )}
       </form>
     </SheetFrame>
   );

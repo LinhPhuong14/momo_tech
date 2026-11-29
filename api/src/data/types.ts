@@ -37,6 +37,8 @@ export interface TransactionRow {
   isIncome: boolean;
 }
 
+export type TransactionPatch = Partial<Pick<TransactionRow, 'amount' | 'category' | 'merchant' | 'date' | 'description'>>;
+
 export interface AlertEventRow {
   userId: string;
   month: string;
@@ -87,6 +89,11 @@ export interface Repo {
   addTransaction(row: Omit<TransactionRow, 'id'>): Promise<TransactionRow>;
   /** Thêm nhiều giao dịch trong một lần ghi (nhập CSV): lỗi thì không dòng nào được lưu. */
   addTransactions(rows: Omit<TransactionRow, 'id'>[]): Promise<number>;
+  getTransaction(userId: string, id: string): Promise<TransactionRow | null>;
+  /** Sửa khoản chi của chính user; null nếu không có. */
+  updateTransaction(userId: string, id: string, patch: TransactionPatch): Promise<TransactionRow | null>;
+  /** true nếu đã xoá; false nếu không có (hoặc của user khác). */
+  deleteTransaction(userId: string, id: string): Promise<boolean>;
   listAlerts(userId: string, month: string): Promise<AlertEventRow[]>;
   addAlert(row: AlertEventRow): Promise<void>;
   setAlertStatus(userId: string, month: string, category: CategoryKey, status: AlertEventRow['status']): Promise<void>;

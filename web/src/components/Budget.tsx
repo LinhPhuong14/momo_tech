@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { formatVND, isFixedCost, type BudgetStatus, type CategoryBudgetView } from '@app/shared';
 import { Icon } from './Icon';
 
@@ -11,15 +12,15 @@ const BAR: Record<BudgetStatus, string> = {
   none: 'bg-body/50',
 };
 const TILE: Record<BudgetStatus, string> = {
-  green: 'bg-success/10 text-success',
+  green: 'bg-success/[0.12] text-successink',
   warning: 'bg-warning/15 text-warnink',
   danger: 'bg-caution/10 text-cautionink',
-  over: 'bg-danger/10 text-danger',
+  over: 'bg-danger/10 text-dangerink',
   none: 'bg-well text-body',
 };
 
 /** Một dòng danh mục: icon, tên, đã chi / hạn mức, thanh tiến độ, nhãn chữ (không chỉ dựa vào màu). */
-export function CategoryRow({ c, onAction, actionLabel }: { c: CategoryBudgetView; onAction?: () => void; actionLabel?: string }) {
+export function CategoryRow({ c, onAction, actionLabel, index = 0 }: { c: CategoryBudgetView; onAction?: () => void; actionLabel?: string; index?: number }) {
   const pct = c.pct === null ? 0 : Math.min(1, c.pct);
   // Chi cố định (Hóa đơn) chạm 90% là bình thường: hiển thị trung tính, khớp với nét mặt của Ví.
   const fixedOk = isFixedCost(c.key) && c.status === 'danger';
@@ -46,12 +47,15 @@ export function CategoryRow({ c, onAction, actionLabel }: { c: CategoryBudgetVie
           </p>
         </div>
         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line/70" aria-hidden>
-          <div className={`h-full rounded-full transition-[width] duration-500 ${fixedOk ? 'bg-body/50' : BAR[status]}`} style={{ width: `${pct * 100}%` }} />
+          <div
+            className={`bar-in h-full rounded-full transition-[width] duration-700 ease-out ${fixedOk ? 'bg-body/50' : BAR[status]}`}
+            style={{ width: `${pct * 100}%`, '--i': index } as CSSProperties}
+          />
         </div>
         <div className="mt-1 flex items-center justify-between gap-2">
           <p className={`num text-[12px] ${c.status === 'over' ? 'font-semibold text-danger' : 'text-body'}`}>{note}</p>
           {onAction && (
-            <button onClick={onAction} className="rounded-full bg-blush px-2.5 py-0.5 text-[12px] font-semibold text-primary hover:bg-primary hover:text-white">
+            <button onClick={onAction} className="press rounded-full bg-blush px-2.5 py-0.5 text-[12px] font-semibold text-primary hover:bg-primary hover:text-white">
               {actionLabel}
             </button>
           )}
@@ -62,10 +66,20 @@ export function CategoryRow({ c, onAction, actionLabel }: { c: CategoryBudgetVie
 }
 
 /** Ô thao tác nhanh trong thẻ tóm tắt (icon 44px + nhãn). */
-export function QuickAction({ icon, label, onClick, strong = false }: { icon: string; label: string; onClick: () => void; strong?: boolean }) {
+/** Màu ô thao tác nhanh: magenta cho việc chính, vàng / bạc hà của Ví cho việc phụ, trung tính cho cài đặt. */
+export type ActionTone = 'primary' | 'blush' | 'gold' | 'mint' | 'neutral';
+const ACTION_TONE: Record<ActionTone, string> = {
+  primary: 'bg-gradient-to-br from-accent to-primary text-white shadow-cta',
+  blush: 'bg-blush text-primary',
+  gold: 'bg-goldsoft text-goldink',
+  mint: 'bg-mintsoft text-mintink',
+  neutral: 'bg-well text-heading',
+};
+
+export function QuickAction({ icon, label, onClick, strong = false, tone }: { icon: string; label: string; onClick: () => void; strong?: boolean; tone?: ActionTone }) {
   return (
-    <button onClick={onClick} className="group flex flex-col items-center gap-1.5 rounded-well px-1 py-1.5 text-center hover:bg-well">
-      <span className={`grid h-11 w-11 place-items-center rounded-[14px] ${strong ? 'bg-primary text-white' : 'bg-blush text-primary'}`}>
+    <button onClick={onClick} className="press group flex flex-col items-center gap-1.5 rounded-well px-1 py-1.5 text-center hover:bg-well">
+      <span className={`grid h-11 w-11 place-items-center rounded-[14px] transition-transform duration-200 ease-out group-hover:-translate-y-0.5 ${ACTION_TONE[tone ?? (strong ? 'primary' : 'blush')]}`}>
         <Icon name={icon} size={20} />
       </span>
       <span className="text-[11.5px] font-semibold leading-tight text-heading">{label}</span>

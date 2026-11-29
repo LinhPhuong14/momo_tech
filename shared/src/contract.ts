@@ -178,6 +178,32 @@ export interface CreateTransactionResponse {
   alert: BudgetAlert | null;
 }
 
+/** Một khoản chi trong lịch sử giao dịch. label/icon lấy theo ngân sách của tháng đó. */
+export interface TransactionView {
+  id: string;
+  amount: number;
+  category: CategoryKey;
+  label: string;
+  icon: string;
+  merchant: string | null;
+  date: string;
+  description: string | null;
+}
+
+/** GET /api/transactions?month=YYYY-MM — mới nhất trước. editable = false với tháng đã qua (FLOW 2.3). */
+export interface TransactionsResponse {
+  month: string;
+  editable: boolean;
+  total: number;
+  items: TransactionView[];
+}
+
+/**
+ * PATCH /api/transactions/:id — gửi trường cần đổi; merchant/description = '' để xoá. Trả về như POST (kèm cảnh báo nếu
+ * danh mục mới chạm 90% hoặc vượt). Chỉ sửa / xoá (DELETE, 204) được khoản của tháng này, ngày mới cũng phải trong tháng này.
+ */
+export type UpdateTransactionRequest = Partial<CreateTransactionRequest>;
+
 // ───────── Tái phân bổ (US-03) ─────────
 export interface ReallocationSuggestion {
   fromCategory: CategoryKey;

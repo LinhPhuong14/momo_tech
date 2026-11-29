@@ -116,7 +116,7 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
           <div className="mt-4 w-full space-y-2">
             <button
               onClick={() => navigate(reallocationHref(category))}
-              className="min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+              className="press min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
             >
               Xem gợi ý tái phân bổ
             </button>
@@ -176,7 +176,7 @@ function NoBudget({ label }: { label: string }) {
       <p className="mt-1 text-[14px] text-body">Đặt hạn mức để Ví gợi ý chỗ chi vừa túi tiền.</p>
       <button
         onClick={() => navigate('/budget/setup')}
-        className="mt-4 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+        className="press mt-4 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
       >
         Thiết lập ngân sách
       </button>

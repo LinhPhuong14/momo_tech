@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { formatVND, isFixedCost, MOOD_LABELS, type CategoryBudgetView, type DashboardResponse } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { dashboardHref, MONTHS_BACK, shiftMonth, viewMonthOf } from '../app/month';
 import { CategoryRow, QuickAction } from '../components/Budget';
 import { Icon } from '../components/Icon';
+import { useCountUp } from '../components/useCountUp';
 import { Vi } from '../components/Vi';
 import { greetingVN, monthLabel, monthSlash } from '../demo/time';
 import { Link, navigate, useLocation } from '../router';
@@ -17,7 +18,7 @@ import { SUGGEST_KEYS } from './Suggestions';
  * Ví luôn nói về tháng này; tháng đang xem chỉ đổi phần số liệu.
  */
 export function Dashboard() {
-  const { user, dash, error, mood, streak, refresh, openAdd, logout } = useApp();
+  const { user, dash, error, mood, streak, refresh, openAdd } = useApp();
   const { query } = useLocation();
   const current = dash?.month ?? '';
   const month = current ? viewMonthOf(query.get('month'), current) : '';
@@ -48,7 +49,7 @@ export function Dashboard() {
           <>
             <p className="mt-4 text-[17px] font-bold">Chưa tải được ngân sách</p>
             <p className="mt-1 text-[14px] text-body">{error}</p>
-            <button onClick={() => void refresh()} className="mt-6 min-h-[44px] rounded-well bg-primary px-5 text-[15px] font-bold text-white hover:bg-accent">
+            <button onClick={() => void refresh()} className="press mt-6 min-h-[44px] rounded-well bg-primary px-5 text-[15px] font-bold text-white hover:bg-accent">
               Thử lại
             </button>
           </>
@@ -71,8 +72,7 @@ export function Dashboard() {
 
   return (
     <div className="h-full overflow-y-auto pb-6">
-      <section className="relative overflow-hidden bg-primary px-4 pb-16 pt-[max(1rem,env(safe-area-inset-top))] text-white">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-accent blur-3xl" />
+      <section className="band relative overflow-hidden px-4 pb-16 pt-[max(1rem,env(safe-area-inset-top))] text-white">
         <div className="relative flex items-center gap-2">
           <span className="grid h-10 w-10 place-items-center rounded-full bg-white/20 text-[15px] font-bold" aria-hidden>
             {initials}
@@ -85,21 +85,14 @@ export function Dashboard() {
             <Link
               href="/streak"
               aria-label={`Streak ${streak.streak_count} ngày`}
-              className="num inline-flex h-10 items-center gap-1 rounded-full bg-white/15 pl-2.5 pr-3 text-[15px] font-bold hover:bg-white/25"
+              className="press num inline-flex h-10 items-center gap-1 rounded-full bg-white/15 pl-2.5 pr-3 text-[15px] font-bold ring-1 ring-white/20 hover:bg-white/25"
             >
-              <Icon name="flame" size={18} /> {streak.streak_count}
+              <Icon name="flame" size={18} className="text-gold" /> {streak.streak_count}
             </Link>
           )}
-          <button
-            onClick={() => navigate('/budget/setup')}
-            aria-label="Thiết lập ngân sách"
-            className="grid h-10 w-10 place-items-center rounded-full bg-white/15 hover:bg-white/25"
-          >
+          <Link href="/settings" aria-label="Cài đặt" className="press grid h-10 w-10 place-items-center rounded-full bg-white/15 ring-1 ring-white/20 hover:bg-white/25">
             <Icon name="settings" size={20} />
-          </button>
-          <button onClick={logout} aria-label="Đăng xuất" className="grid h-10 w-10 place-items-center rounded-full bg-white/15 hover:bg-white/25">
-            <Icon name="logout" size={20} />
-          </button>
+          </Link>
         </div>
         <div data-tour="vi" className="relative mt-5 flex items-end gap-3">
           <Vi mood={mood.mood} size={104} className="-mb-2" labelled={false} />
@@ -113,7 +106,7 @@ export function Dashboard() {
       </section>
 
       <section className="relative -mt-10 px-4" aria-label={`Tổng quan tháng ${monthSlash(month)}`}>
-        <div data-tour="summary" className="rounded-panel border border-line bg-white p-4 shadow-panel">
+        <div data-tour="summary" className="rise-in rounded-panel border border-line bg-white p-4 shadow-lift">
           <MonthSwitch month={month} current={current} onChange={go} />
           {view ? (
             <Summary view={view} isPast={isPast} onAdd={openAdd} onBack={() => go(current)} />
@@ -123,7 +116,7 @@ export function Dashboard() {
                 <>
                   <p className="text-[15px] font-bold">Chưa tải được tháng {monthSlash(month)}</p>
                   <p className="mt-1 text-[13px] text-body">{pastError}</p>
-                  <button onClick={() => setRetry((n) => n + 1)} className="mt-3 min-h-[40px] rounded-well bg-primary px-4 text-[14px] font-bold text-white hover:bg-accent">
+                  <button onClick={() => setRetry((n) => n + 1)} className="press mt-3 min-h-[40px] rounded-well bg-primary px-4 text-[14px] font-bold text-white hover:bg-accent">
                     Thử lại
                   </button>
                 </>
@@ -137,9 +130,19 @@ export function Dashboard() {
 
       {view && view.categories.length > 0 && (
         <section className="mt-5 px-4" aria-labelledby="cats-h">
-          <h2 id="cats-h" className="px-1 text-[17px] font-bold">
-            Danh mục
-          </h2>
+          <div className="flex items-center justify-between px-1">
+            <h2 id="cats-h" className="text-[17px] font-bold">
+              Danh mục
+            </h2>
+            {view.totalSpent > 0 && (
+              <Link
+                href={isPast ? `/transactions?month=${month}` : '/transactions'}
+                className="-mr-2 inline-flex min-h-[40px] items-center gap-0.5 rounded-full px-2 text-[14px] font-semibold text-primary hover:bg-blush"
+              >
+                Xem giao dịch <Icon name="chevron-right" size={16} />
+              </Link>
+            )}
+          </div>
           {view.totalSpent === 0 && (
             <p className="mt-2 rounded-well bg-well px-4 py-3 text-[14px] text-body">
               {isPast ? `Tháng ${monthSlash(month)} không có giao dịch.` : 'Chưa có giao dịch tháng này. Thêm giao dịch đầu tiên!'}
@@ -147,8 +150,8 @@ export function Dashboard() {
           )}
           <div className="mt-2 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
             {view.categories.map((c, i) => (
-              <div key={c.key} data-tour={i === 0 ? 'category' : undefined}>
-                <CategoryRow c={c} {...(isPast ? {} : rowAction(c))} />
+              <div key={`${view.month}-${c.key}`} data-tour={i === 0 ? 'category' : undefined} className="rise-in" style={{ '--i': i + 1 } as CSSProperties}>
+                <CategoryRow c={c} index={i} {...(isPast ? {} : rowAction(c))} />
               </div>
             ))}
           </div>
@@ -172,7 +175,7 @@ function rowAction(c: CategoryBudgetView): { onAction?: () => void; actionLabel?
 }
 
 /** ← Tháng 11/2026 → (spec US-01). Lùi tối đa 12 tháng, không tiến quá tháng này. */
-function MonthSwitch({ month, current, onChange }: { month: string; current: string; onChange: (m: string) => void }) {
+export function MonthSwitch({ month, current, onChange }: { month: string; current: string; onChange: (m: string) => void }) {
   const canPrev = month > shiftMonth(current, -MONTHS_BACK);
   const canNext = month < current;
   const btn = 'grid h-10 w-10 place-items-center rounded-full text-heading hover:bg-well disabled:pointer-events-none disabled:opacity-30';
@@ -195,6 +198,7 @@ function MonthSwitch({ month, current, onChange }: { month: string; current: str
 function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isPast: boolean; onAdd: () => void; onBack: () => void }) {
   const noBudget = view.categories.every((c) => c.limit === null);
   const left = view.totalLimit - view.totalSpent;
+  const shownLeft = useCountUp(left, `left-${view.month}`);
   const pct = view.totalLimit > 0 ? Math.min(1, view.totalSpent / view.totalLimit) : 0;
 
   if (noBudget) {
@@ -210,7 +214,7 @@ function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isP
         <p className="mt-1 text-[14px] leading-snug text-body">Đặt hạn mức cho từng danh mục để Ví báo trước khi bạn sắp chi quá tay.</p>
         <button
           onClick={() => navigate('/budget/setup')}
-          className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
+          className="press mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
         >
           Thiết lập ngân sách <Icon name="arrow-right" size={18} />
         </button>
@@ -221,11 +225,16 @@ function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isP
   return (
     <>
       <p className="mt-1 text-[13px] font-semibold text-body">{isPast ? (left >= 0 ? 'Còn dư cuối tháng' : 'Vượt ngân sách') : 'Còn chi được'}</p>
-      <p className={`num mt-0.5 text-[26px] font-extrabold tracking-[-0.02em] ${left < 0 ? 'text-danger' : 'text-heading'}`}>
-        {formatVND(isPast ? Math.abs(left) : left)}
+      <p className={`num mt-0.5 text-[30px] font-extrabold tracking-[-0.03em] ${left < 0 ? 'text-danger' : 'text-heading'}`}>
+        <span className="sr-only">{formatVND(isPast ? Math.abs(left) : left)}</span>
+        <span aria-hidden>{formatVND(isPast ? Math.abs(shownLeft) : shownLeft)}</span>
       </p>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-well" aria-hidden>
-        <div className={`h-full rounded-full transition-[width] duration-500 ${isPast ? 'bg-body/50' : 'bg-primary'}`} style={{ width: `${pct * 100}%` }} />
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-well" aria-hidden>
+        <div
+          key={view.month}
+          className={`bar-in h-full rounded-full transition-[width] duration-700 ease-out ${isPast ? 'bg-body/50' : 'bg-gradient-to-r from-accent to-primary'}`}
+          style={{ width: `${pct * 100}%` }}
+        />
       </div>
       <p className="num mt-1.5 text-[12px] text-body">
         Đã chi {formatVND(view.totalSpent)} / {formatVND(view.totalLimit)}
@@ -235,9 +244,9 @@ function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isP
       ) : (
         <div className="mt-4 grid grid-cols-4 gap-1 border-t border-line pt-3">
           <QuickAction icon="plus" label="Thêm chi tiêu" onClick={onAdd} strong />
-          <QuickAction icon="chat" label="Hỏi trợ lý" onClick={() => navigate('/chat')} />
-          <QuickAction icon="tag" label="Gợi ý chi tiêu" onClick={() => navigate('/suggestions')} />
-          <QuickAction icon="settings" label="Ngân sách" onClick={() => navigate('/budget/setup')} />
+          <QuickAction icon="chat" label="Hỏi trợ lý" tone="mint" onClick={() => navigate('/chat')} />
+          <QuickAction icon="tag" label="Gợi ý chi tiêu" tone="gold" onClick={() => navigate('/suggestions')} />
+          <QuickAction icon="settings" label="Ngân sách" tone="blush" onClick={() => navigate('/budget/setup')} />
         </div>
       )}
     </>

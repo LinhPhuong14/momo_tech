@@ -16,6 +16,8 @@ export const APP_ROUTES: Record<string, AppRoute> = {
   '/reallocation': { title: 'Tái phân bổ', chrome: 'bare' },
   '/budget/setup': { title: 'Thiết lập ngân sách', chrome: 'bare' },
   '/onboarding': { title: 'Bắt đầu', chrome: 'bare' },
+  '/transactions': { title: 'Lịch sử giao dịch', chrome: 'bare' },
+  '/settings': { title: 'Cài đặt', chrome: 'bare' },
 };
 
 export const HOME_ROUTE = '/dashboard';

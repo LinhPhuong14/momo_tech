@@ -2,7 +2,7 @@ import { formatVND, type RecommendationCard } from '@app/shared';
 import { Icon } from './Icon';
 
 /**
- * T35 — card gợi ý 120×170, carousel hiện ~2,5 card. Click → tab mới, giữ nguyên tab app.
+ * T35 — card gợi ý ~124×176 (chữ ≥ 11.5px theo DESIGN.md), carousel hiện ~2,5 card. Click → tab mới, giữ nguyên tab app.
  * Combo (FLOW 5.5) không vào carousel mà nằm full-width dưới câu trả lời.
  */
 export function RecCarousel({ cards }: { cards: RecommendationCard[] }) {
@@ -30,15 +30,16 @@ export function RecCard({ card }: { card: RecommendationCard }) {
       href={card.deeplink}
       target="_blank"
       rel="noopener noreferrer"
-      className="relative flex h-[170px] w-[120px] shrink-0 snap-start flex-col overflow-hidden rounded-xl bg-white shadow-sm"
+      aria-label={`${card.name}, ${card.price_display}, xem trên ${card.platform} (mở tab mới)`}
+      className="press group relative flex h-[176px] w-[124px] shrink-0 snap-start flex-col overflow-hidden rounded-well border border-line bg-white shadow-panel hover:border-primary/40"
     >
-      <div className="h-[55%] w-full bg-page" style={{ backgroundImage: `url(${card.thumbnail_url})`, backgroundSize: 'cover' }} />
-      <span className="absolute right-1 top-1 rounded bg-white/90 px-1 text-[10px] font-semibold text-ink">{card.platform}</span>
-      <div className="flex flex-1 flex-col justify-between p-2">
-        <p className="line-clamp-2 text-xs font-semibold leading-tight">{card.name}</p>
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-primary">{card.price_display}</span>
-          <span className="text-[10px] text-muted">Xem</span>
+      <div className="h-[52%] w-full bg-well bg-cover bg-center" style={{ backgroundImage: `url(${card.thumbnail_url})` }} />
+      <span className="absolute right-1.5 top-1.5 rounded-full bg-white/95 px-1.5 py-px text-[11.5px] font-semibold text-heading shadow-panel">{card.platform}</span>
+      <div className="flex flex-1 flex-col justify-between px-2.5 pb-2 pt-1.5">
+        <p className="line-clamp-2 text-[12.5px] font-bold leading-snug text-heading">{card.name}</p>
+        <div className="flex items-end justify-between gap-1">
+          <span className="num min-w-0 text-[12.5px] font-bold leading-tight text-primary">{card.price_display}</span>
+          <Icon name="external" size={14} className="mb-px text-body transition-colors group-hover:text-primary" />
         </div>
       </div>
     </a>
@@ -77,7 +78,7 @@ export function ComboCard({ card }: { card: RecommendationCard }) {
         href={card.deeplink}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-well bg-primary text-[15px] font-bold text-white transition-colors hover:bg-accent"
+        className="press mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-well bg-primary text-[15px] font-bold text-white transition-colors hover:bg-accent"
       >
         Xem tất cả trên {card.platform} <Icon name="external" size={16} />
         <span className="sr-only">(mở tab mới)</span>

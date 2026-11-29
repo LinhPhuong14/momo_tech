@@ -9,7 +9,7 @@ export function LoadState({ error, onRetry, what = 'dữ liệu' }: { error: str
         <>
           <p className="mt-4 text-[17px] font-bold">Chưa tải được {what}</p>
           <p className="mt-1 text-[14px] text-body">{error}</p>
-          <button onClick={onRetry} className="mt-6 min-h-[44px] rounded-well bg-primary px-5 text-[15px] font-bold text-white hover:bg-accent">
+          <button onClick={onRetry} className="press mt-6 min-h-[44px] rounded-well bg-primary px-5 text-[15px] font-bold text-white hover:bg-accent">
             Thử lại
           </button>
         </>
