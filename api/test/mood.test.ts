@@ -11,7 +11,7 @@ const c = (key: string, label: string, limit: number, spent: number): MoodCatego
   status: statusOf(spent, limit),
 });
 
-describe('moodOf — nét mặt nhân vật theo sức khỏe ngân sách', () => {
+describe('moodOf: nét mặt nhân vật theo sức khỏe ngân sách', () => {
   it('seed demo1 (Ăn uống 88%, Hóa đơn 95,8%) → thảnh thơi: Hóa đơn là chi cố định', () => {
     const r = moodOf({
       categories: [c('bills', 'Hóa đơn & Tiện ích', 1_200_000, 1_150_000), c('food', 'Ăn uống', 2_000_000, 1_760_000)],

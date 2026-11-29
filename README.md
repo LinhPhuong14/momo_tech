@@ -1,4 +1,4 @@
-# Ví Nhỏ — Trợ lý Ngân sách Chủ động (MoMo Tech Contest 2026)
+# Ví Nhỏ: Trợ lý Ngân sách Chủ động (MoMo Tech Contest 2026)
 
 > "Ví Nhỏ" là tên tạm, đổi ở `APP_NAME` (`web/src/components/Budget.tsx`), `web/src/main.tsx` và `web/index.html`.
 
@@ -96,8 +96,8 @@ api/src/
   routes/index.ts        tất cả endpoint
 api/eval/intents.jsonl   bộ câu đo intent (Tùng bổ sung)
 web/src/
-  pages/Landing.tsx      / — trang giới thiệu
-  demo/                  /demo — app điện thoại (DemoApp), client API + dự phòng offline, snapshot seed
+  pages/Landing.tsx      /: trang giới thiệu
+  demo/                  /demo: app điện thoại (DemoApp), client API + dự phòng offline, snapshot seed
   components/            Vi (nhân vật SVG 4 tâm trạng), Icon, Budget (CategoryRow, Wordmark), RecCards, CsvImport (onboarding 3A), Tour (tooltip Tổng quan lần đầu)
   app/routes.ts          bảng route sau đăng nhập (/dashboard, /suggestions, /chat, /streak, /reallocation, /budget/setup, /onboarding)
   app/AppShell.tsx       khung app: dữ liệu dashboard, toast, sheet thêm chi / tái phân bổ, thanh điều hướng

@@ -26,7 +26,7 @@ function dayLabel(date: string, today: string): string {
 }
 
 /**
- * /transactions — lịch sử khoản chi theo tháng, nhóm theo ngày, lọc theo danh mục.
+ * /transactions: lịch sử khoản chi theo tháng, nhóm theo ngày, lọc theo danh mục.
  * Tháng này: chạm một khoản để sửa hoặc xoá (xoá có Hoàn tác). Tháng đã qua chỉ để xem (FLOW 2.3).
  */
 export function Transactions() {

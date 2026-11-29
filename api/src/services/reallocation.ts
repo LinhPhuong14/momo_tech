@@ -2,7 +2,7 @@ import { formatVND, PRIORITY_LABELS, type BudgetAlert, type CategoryBudgetView, 
 import type { AlertEventRow } from '../data/types';
 
 /**
- * US-03 — hàm thuần, không đụng DB.
+ * US-03: hàm thuần, không đụng DB.
  * Khác spec 5.1 (đã báo trong review, vấn đề #5): loại danh mục ưu tiên Cao (3),
  * chỉ dùng chúng khi không còn nguồn nào khác.
  */

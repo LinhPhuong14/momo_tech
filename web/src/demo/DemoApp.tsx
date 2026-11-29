@@ -21,7 +21,7 @@ import { clockVN, greetingVN, monthLabel } from './time';
 type Tab = 'home' | 'chat';
 type Sheet = { kind: 'add' } | { kind: 'realloc'; data: ReallocationSuggestResponse } | null;
 
-/** /demo — giao diện điện thoại kiểu app ngân hàng. Desktop: đặt trong khung máy; mobile: toàn màn hình. */
+/** /demo: giao diện điện thoại kiểu app ngân hàng. Desktop: đặt trong khung máy; mobile: toàn màn hình. */
 export function DemoApp() {
   return (
     <div className="min-h-full bg-canvas md:grid md:min-h-screen md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-10 md:px-8 md:py-8">

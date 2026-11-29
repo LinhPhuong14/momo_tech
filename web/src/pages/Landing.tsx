@@ -28,7 +28,7 @@ const SCENES: Scene[] = [
     tab: 'An toàn',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 1_180_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 310_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 120_000)],
     streak: null,
-    aside: { title: 'Mọi danh mục dưới 90%', body: 'Trạng thái an toàn. Ví chỉ báo số dư còn lại của tháng, không cần mở báo cáo.' },
+    aside: { title: 'Mọi danh mục dưới 90%', body: 'Trạng thái an toàn. Màn chính chỉ hiển thị số dư còn lại của tháng, không cần mở báo cáo.' },
   },
   {
     id: 'worried',
@@ -49,7 +49,7 @@ const SCENES: Scene[] = [
     tab: 'Giữ streak',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 640_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 180_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 0)],
     streak: 6,
-    aside: { title: '6 ngày liên tiếp đạt mục tiêu', body: 'Không danh mục nào chạm 90%, chuỗi ngày chi trong mục tiêu được duy trì. Ví ghi nhận thành tích.' },
+    aside: { title: '6 ngày liên tiếp đạt mục tiêu', body: 'Không danh mục nào chạm 90%, chuỗi ngày chi trong mục tiêu được duy trì và tính vào mốc thưởng.' },
   },
 ];
 
@@ -114,7 +114,7 @@ function DemoLink({ className = '', children = 'Dùng thử demo' }: { className
   );
 }
 
-/** Tiêu đề mục: chữ đậm, một cụm magenta đặc (không gradient — gradient chỉ dùng một lần ở H1). */
+/** Tiêu đề mục: chữ đậm, một cụm magenta đặc (không gradient; gradient chỉ dùng một lần ở H1). */
 function H2({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return <h2 className={`text-balance text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em] ${className}`}>{children}</h2>;
 }
@@ -218,12 +218,12 @@ function Hero() {
         <div aria-hidden className="hero-grid pointer-events-none absolute inset-0 opacity-70" />
         <div className="relative mx-auto grid max-w-content items-center gap-10 px-5 pb-12 pt-10 xl:grid-cols-[1.05fr_1fr] xl:gap-6 md:px-8 md:pb-20 md:pt-16">
           <div className="text-center xl:text-left">
-            <h1 className="text-balance mx-auto max-w-[18ch] text-[clamp(2.5rem,5.2vw,4.5rem)] font-bold leading-[1.03] tracking-[-0.04em] xl:text-[3.6rem] xl:mx-0">
-              Một nét mặt thay cho <span className="grad-text">cả bảng báo cáo chi tiêu</span>
+            <h1 className="text-balance mx-auto max-w-[19ch] text-[clamp(2.25rem,5.2vw,4.5rem)] font-bold leading-[1.03] tracking-[-0.04em] xl:text-[3.4rem] xl:mx-0">
+              <span className="whitespace-nowrap">Kiểm soát ngân sách</span> <span className="grad-text">trước khi chi vượt</span>
             </h1>
             <p className="mx-auto mt-5 max-w-[48ch] text-[16px] leading-[1.6] text-body sm:text-[17px] md:text-[18px] xl:mx-0">
-              {APP_NAME} là trợ lý ngân sách theo danh mục cho người trẻ đi làm: trạng thái cập nhật ngay khi ghi giao dịch, cảnh báo ở
-              ngưỡng 90%, tái phân bổ hạn mức trong một chạm. Trợ lý Ví truyền đạt tất cả bằng một nét mặt và một câu.
+              {APP_NAME} là trợ lý ngân sách theo danh mục cho người trẻ đi làm: cảnh báo ở ngưỡng 90%, tái phân bổ hạn mức trong
+              một chạm và agent tiếng Việt trả lời bằng số liệu có căn cứ.
             </p>
             <div className="mt-7 flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center sm:justify-center xl:justify-start">
               <PrimaryCta />
@@ -305,15 +305,15 @@ function HeroArt() {
   );
 }
 
-/** Ví đổi nét mặt theo 4 tình huống (bấm thử). Mục riêng ngay sau hero. */
+/** 4 trạng thái ngân sách (bấm thử). Mục riêng ngay sau hero. */
 function MoodSection() {
   return (
     <section id="xem-vi" className="mx-auto max-w-content scroll-mt-20 px-5 pt-16 md:px-8 md:pt-24">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <H2 className="max-w-[18ch]">
-          4 trạng thái, <Em>1 nét mặt</Em>
+          Trạng thái ngân sách, <Em>cập nhật theo từng giao dịch</Em>
         </H2>
-        <p className="max-w-[40ch] text-[16px] leading-[1.6] text-body">Mood engine ánh xạ dữ liệu ngân sách theo thứ tự ưu tiên: vượt hạn mức, chạm 90%, giữ streak, an toàn. Chọn từng tab để xem.</p>
+        <p className="max-w-[40ch] text-[16px] leading-[1.6] text-body">Hệ thống phân loại theo thứ tự ưu tiên: vượt hạn mức, chạm 90%, giữ streak, an toàn. Chọn từng tab để xem.</p>
       </div>
       <MoodPreview />
     </section>
@@ -485,7 +485,7 @@ function Features() {
         Ít dashboard, <Em>nhiều quyết định</Em>
       </H2>
       <p className="mt-4 max-w-[56ch] text-[17px] leading-[1.6] text-body">
-        Số liệu do engine tất định tính từ giao dịch. Ví chuyển thành một câu kết luận và hành động tiếp theo.
+        Số liệu do engine tất định tính từ giao dịch, hiển thị thành một câu kết luận kèm hành động tiếp theo.
       </p>
 
       <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-12 md:gap-5">
@@ -520,14 +520,14 @@ function Features() {
           </div>
         </Card>
 
-        <Card span="md:col-span-4" tone="plum" title="Mood engine" body="Một hàm thuần ánh xạ trạng thái ngân sách thành nét mặt và câu nói. Không qua LLM, kết quả luôn nhất quán.">
+        <Card span="md:col-span-4" tone="plum" title="Chỉ báo trạng thái" body="Một hàm thuần chuyển dữ liệu ngân sách thành 4 trạng thái và một câu tóm tắt. Không qua LLM, kết quả luôn nhất quán.">
           <ul className="grid grid-cols-2 gap-2">
             {(
               [
-                ['calm', 'Thảnh thơi', 'dưới 90%'],
-                ['worried', 'Lo lắng', 'chạm 90%'],
-                ['stressed', 'Hoảng', 'vượt 100%'],
-                ['celebrate', 'Ăn mừng', 'giữ streak'],
+                ['calm', 'An toàn', 'dưới 90%'],
+                ['worried', 'Cảnh báo', 'chạm 90%'],
+                ['stressed', 'Vượt hạn mức', 'trên 100%'],
+                ['celebrate', 'Giữ streak', 'đạt mục tiêu ngày'],
               ] as const
             ).map(([mood, name, rule]) => (
               <li key={mood} className="flex flex-col items-center rounded-well bg-white/[0.07] px-2 pb-3 pt-2 text-center ring-1 ring-white/10">
@@ -614,7 +614,7 @@ function Features() {
 function Steps() {
   const steps: [string, string, string, string][] = [
     ['settings', 'Thiết lập ngân sách', 'Đặt hạn mức và mức ưu tiên cho từng danh mục, hoặc nhập lịch sử chi tiêu từ CSV.', 'Hệ thống biết khoản nào được cắt trước.'],
-    ['plus', 'Ghi giao dịch', 'Trạng thái danh mục cập nhật ngay khi lưu. Chạm 90% hoặc vượt hạn mức, cảnh báo hiện tức thì.', 'Nét mặt của Ví phản ánh tình trạng hôm nay.'],
+    ['plus', 'Ghi giao dịch', 'Trạng thái danh mục cập nhật ngay khi lưu. Chạm 90% hoặc vượt hạn mức, cảnh báo hiện tức thì.', 'Màn chính phản ánh tình trạng ngân sách hôm nay.'],
     ['transfer', 'Tái phân bổ khi vượt', 'Chọn một phương án chuyển hạn mức từ danh mục còn dư.', 'Ngân sách cân bằng lại trong một chạm.'],
   ];
   return (
@@ -862,7 +862,7 @@ function Assistant() {
 // ───────── Hỏi đáp ─────────
 
 const FAQ = [
-  ['Ví lấy dữ liệu từ đâu?', 'Từ giao dịch và hạn mức bạn nhập. Engine tính trạng thái từng danh mục (an toàn, chạm 90%, vượt hạn mức); Ví chỉ hiển thị kết quả đó.'],
+  ['Số liệu lấy từ đâu?', 'Từ giao dịch và hạn mức bạn nhập. Engine tính trạng thái từng danh mục (an toàn, chạm 90%, vượt hạn mức); giao diện chỉ hiển thị kết quả đó.'],
   ['Nếu trợ lý trả lời sai số?', 'Number guard đối chiếu mọi số tiền với hệ thống. Lệch số thì câu trả lời bị chặn và thay bằng template đúng số. LLM lỗi hoặc quá thời gian chờ thì chuyển sang câu trả lời tất định.'],
   ['Dữ liệu có được chia sẻ cho bên thứ ba?', 'Nhà cung cấp LLM nhận câu hỏi và số liệu chi tiêu cần để trả lời, không nhận tên, email hay merchant. Bạn có thể xoá tài khoản cùng toàn bộ dữ liệu trong Cài đặt.'],
   [`${APP_NAME} có giữ hay chuyển tiền thật không?`, `Không. ${APP_NAME} là công cụ theo dõi và lập ngân sách. "Chuyển" là chuyển hạn mức giữa các danh mục, không phải chuyển tiền.`],

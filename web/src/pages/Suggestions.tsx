@@ -17,7 +17,7 @@ export const SUGGEST_KEYS: readonly CategoryKey[] = ['food', 'shopping', 'entert
 const parseBudget = (raw: string | null): number | null => (raw && /^\d{1,10}$/.test(raw) ? Number(raw) : null);
 
 /**
- * /suggestions?category=X&budget=Y — US-04 / FLOW 4.1–4.4. Vào từ tab Gợi ý, nút "Khám phá" trên Tổng quan,
+ * /suggestions?category=X&budget=Y: US-04 / FLOW 4.1–4.4. Vào từ tab Gợi ý, nút "Khám phá" trên Tổng quan,
  * hoặc màn tái phân bổ. Thiếu tham số: chọn Ăn uống (hoặc danh mục còn dư nhiều nhất), ngân sách = phần còn lại tháng này.
  */
 export function Suggestions() {

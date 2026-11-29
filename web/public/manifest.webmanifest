@@ -1,7 +1,7 @@
 {
-  "name": "Ví Nhỏ — Trợ lý ngân sách",
+  "name": "Ví Nhỏ: Trợ lý ngân sách",
   "short_name": "Ví Nhỏ",
-  "description": "Quản lý chi tiêu theo danh mục. Trợ lý Ví báo tình trạng ngân sách bằng nét mặt.",
+  "description": "Ngân sách theo danh mục, cảnh báo ở ngưỡng 90%, tái phân bổ hạn mức một chạm.",
   "lang": "vi",
   "start_url": "/dashboard",
   "scope": "/",

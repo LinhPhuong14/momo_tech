@@ -4,7 +4,7 @@ import { buildCategoryViews } from '../services/budget';
 import { daysLeftInMonth, firstDayOfMonth, monthOf, todayVN } from '../lib/time';
 
 /**
- * Ảnh chụp tài chính của user — số liệu do CODE tính, LLM chỉ diễn đạt.
+ * Ảnh chụp tài chính của user: số liệu do CODE tính, LLM chỉ diễn đạt.
  * Mọi con số LLM được phép nói ra đều phải nằm trong allowedAmounts().
  */
 export interface FinanceContext {

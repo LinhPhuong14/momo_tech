@@ -2,7 +2,7 @@ import { formatVND, type RecommendationCard } from '@app/shared';
 import { Icon } from './Icon';
 
 /**
- * T35 — card gợi ý ~124×176 (chữ ≥ 11.5px theo DESIGN.md), carousel hiện ~2,5 card. Click → tab mới, giữ nguyên tab app.
+ * T35: card gợi ý ~124×176 (chữ ≥ 11.5px theo DESIGN.md), carousel hiện ~2,5 card. Click → tab mới, giữ nguyên tab app.
  * Combo (FLOW 5.5) không vào carousel mà nằm full-width dưới câu trả lời.
  */
 export function RecCarousel({ cards }: { cards: RecommendationCard[] }) {

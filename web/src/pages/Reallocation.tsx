@@ -15,7 +15,7 @@ import { navigate, useLocation } from '../router';
 
 
 /**
- * /reallocation?category=X — US-03 / FLOW 3.2–3.4. Vào từ: thêm chi làm vượt, badge "Xem gợi ý", toast chạm 90%, deep link.
+ * /reallocation?category=X: US-03 / FLOW 3.2–3.4. Vào từ: thêm chi làm vượt, badge "Xem gợi ý", toast chạm 90%, deep link.
  * Vượt: 2–3 gợi ý → "Áp dụng gợi ý này" / "Bỏ qua tất cả". Chưa vượt: báo còn bao nhiêu, mời xem gợi ý chi tiêu.
  */
 export function Reallocation() {

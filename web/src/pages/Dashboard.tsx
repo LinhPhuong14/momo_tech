@@ -13,7 +13,7 @@ import { reallocationHref, suggestionsHref } from '../app/links';
 import { SUGGEST_KEYS } from './Suggestions';
 
 /**
- * /dashboard — US-01. Đầu màn là Ví và một câu (Change Boundaries #2), số liệu nằm bên dưới.
+ * /dashboard: US-01. Đầu màn là Ví và một câu (Change Boundaries #2), số liệu nằm bên dưới.
  * ?month=YYYY-MM xem lại tháng trước (FLOW 2.3): chỉ đọc, không badge "Xem gợi ý", không thêm giao dịch.
  * Ví luôn nói về tháng này; tháng đang xem chỉ đổi phần số liệu.
  */

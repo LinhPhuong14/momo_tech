@@ -13,7 +13,7 @@ import { Link, navigate } from '../router';
 import { getSession } from '../session';
 
 /**
- * /settings — mục thứ 5 của thanh điều hướng trong FLOW 2.1, mở từ nút bánh răng trên Tổng quan.
+ * /settings: mục thứ 5 của thanh điều hướng trong FLOW 2.1, mở từ nút bánh răng trên Tổng quan.
  * Gom các việc không làm hằng ngày: ngân sách, lịch sử, nhập CSV, mục tiêu ngày, xem lại hướng dẫn, đăng xuất.
  */
 export function Settings() {

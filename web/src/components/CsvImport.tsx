@@ -137,7 +137,7 @@ export function CsvImport({
                 <tr key={r.line}>
                   <td className="py-1.5 pr-2">{`${r.date.slice(8, 10)}/${r.date.slice(5, 7)}`}</td>
                   <td className="py-1.5 pr-2 font-semibold text-heading">{labelOf(r.category)}</td>
-                  <td className="max-w-[7rem] truncate py-1.5 pr-2 text-body">{r.merchant ?? '—'}</td>
+                  <td className="max-w-[7rem] truncate py-1.5 pr-2 text-body">{r.merchant ?? 'Không có'}</td>
                   <td className="py-1.5 text-right font-semibold text-heading">{formatVND(r.amount)}</td>
                 </tr>
               ))}

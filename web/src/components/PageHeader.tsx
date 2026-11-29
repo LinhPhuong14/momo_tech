@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 
 /**
  * Đầu màn: nút quay lại, tiêu đề, phần phụ bên phải.
- * `large`: màn gốc của một tab (Streak, Gợi ý) — tiêu đề lớn nằm trên nền canvas, không kẻ viền, như tiêu đề trang.
+ * `large`: màn gốc của một tab (Streak, Gợi ý): tiêu đề lớn nằm trên nền canvas, không kẻ viền, như tiêu đề trang.
  */
 export function PageHeader({ title, back, onBack, aside, large = false }: { title: string; back?: string; onBack?: () => void; aside?: ReactNode; large?: boolean }) {
   const cls = 'press grid h-10 w-10 place-items-center rounded-full text-heading hover:bg-well';

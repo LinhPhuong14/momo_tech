@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { MOOD_LABELS, type Mood } from '@app/shared';
 
 /**
- * Ví — nhân vật trợ lý. Một chiếc ví bóp có khóa bấm hai bi, thân hồng tím.
+ * Ví: nhân vật trợ lý. Một chiếc ví bóp có khóa bấm hai bi, thân hồng tím.
  * Một SVG, 4 nét mặt; mood lấy từ `moodOf()` (status API trả về sẵn).
  * Màu của nhân vật là màu asset, gom ở đây, phái sinh từ palette MoMo.
  */

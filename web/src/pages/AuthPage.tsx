@@ -19,7 +19,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SERVER_DOWN = 'Có lỗi xảy ra. Thử lại nhé!';
 
 /**
- * /auth — FLOW 1.1–1.3. Tab Đăng nhập / Đăng ký (?tab=register mở thẳng tab đăng ký),
+ * /auth: FLOW 1.1–1.3. Tab Đăng nhập / Đăng ký (?tab=register mở thẳng tab đăng ký),
  * bên dưới là tài khoản demo một chạm. Câu chữ lỗi theo bảng Error cases của FLOW.
  */
 export function AuthPage() {

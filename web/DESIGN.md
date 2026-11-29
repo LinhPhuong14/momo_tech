@@ -173,8 +173,8 @@ A single magenta family carries the brand; status colors are kept clear of it so
 - **White** (surface): cards, panels, bubbles, nav bars, sheets.
 
 ### Ví Accents
-- **Clasp Gold** (gold, goldsoft, goldink): streak and reward moments — the flame in the header chip and on the streak hero, earned badges, the streak profile chip, the "Gợi ý chi tiêu" quick action.
-- **Card Mint** (mint, mintsoft, mintink): the assistant — the "Hỏi trợ lý" quick action and its Settings row.
+- **Clasp Gold** (gold, goldsoft, goldink): streak and reward moments: the flame in the header chip and on the streak hero, earned badges, the streak profile chip, the "Gợi ý chi tiêu" quick action.
+- **Card Mint** (mint, mintsoft, mintink): the assistant: the "Hỏi trợ lý" quick action and its Settings row.
 - Both come from Ví's own asset palette. They give the screen a second and third voice beside magenta and never carry budget status (status stays green / amber / orange / red with its own ink tokens).
 
 ### Balance
@@ -194,7 +194,7 @@ Roughly 60 / 30 / 10: neutral canvas and white panels; magenta for the header ba
 
 Motion explains state; it never asks the user to wait. All of it is CSS in `src/index.css` plus one hook (`useCountUp`), no library (Change Boundaries #10), and every effect collapses under `prefers-reduced-motion`.
 
-- **Focal moment — money moves.** "Còn chi được" counts from its last shown value to the new one (700ms, expo ease-out), and progress bars grow from 0 on first paint (`bar-in`, 900ms) then slide with a 700ms width transition. After adding an expense the number visibly drops by that amount while Ví changes face: cause and result in one glance. The count remembers its last value per month within the session, so returning to Tổng quan does not recount from 0. Screen readers get the final figure only.
+- **Focal moment: money moves.** "Còn chi được" counts from its last shown value to the new one (700ms, expo ease-out), and progress bars grow from 0 on first paint (`bar-in`, 900ms) then slide with a 700ms width transition. After adding an expense the number visibly drops by that amount while Ví changes face: cause and result in one glance. The count remembers its last value per month within the session, so returning to Tổng quan does not recount from 0. Screen readers get the final figure only.
 - **Continuity.** Each route enters with `page-in` (260ms, 8px rise + fade). Sheets keep `sheet-in`.
 - **Lists.** `rise-in` staggers list items by `--i` (36ms steps, capped at 8); bars stagger by 50ms; streak cells pop with `cell-in` (14ms steps).
 - **Feedback.** `.press` scales the pressed element to 0.96 in 140ms (never its neighbours); the active tab grows a blush pill (`tab-pill`); a badge earned today gets a single `shine` sweep and a gold ring.

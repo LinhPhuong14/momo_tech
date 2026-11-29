@@ -15,7 +15,7 @@ const STATUS_LABEL: Record<StreakDay['status'], string> = { met: 'Đạt', misse
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 = CN
 const dm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
-/** /streak — US-05 / FLOW 6.1–6.2: số ngày liên tiếp, mục tiêu hôm nay (sửa được), heatmap 30 ngày, thang mốc cá nhân hóa. */
+/** /streak: US-05 / FLOW 6.1–6.2: số ngày liên tiếp, mục tiêu hôm nay (sửa được), heatmap 30 ngày, thang mốc cá nhân hóa. */
 export function Streak() {
   const { streak, error, refresh, mood } = useApp();
   const [history, setHistory] = useState<StreakDay[] | null>(null);
@@ -129,7 +129,7 @@ function Today({ streak }: { streak: StreakResponse }) {
       : streak.today_status === 'no_data'
         ? `Chưa chi khoản nào hôm nay. Giữ dưới ${formatVND(goal)} để lên ${streak.streak_count + 1} ngày.`
         : pct >= 0.9
-          ? `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)} — còn ${formatVND(left)}. Cẩn thận nhé!`
+          ? `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)}, còn ${formatVND(left)}. Cẩn thận nhé!`
           : `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)}. Streak đang tiếp tục!`;
 
   return (
@@ -196,7 +196,7 @@ function Today({ streak }: { streak: StreakResponse }) {
           </div>
           <p className="num mt-1 text-[14px] text-body">
             Đã chi: <span className="font-bold text-heading">{formatVND(spent)}</span>
-            {left >= 0 ? ` — Còn ${formatVND(left)}` : ` — Vượt ${formatVND(-left)}`}
+            {left >= 0 ? ` · Còn ${formatVND(left)}` : ` · Vượt ${formatVND(-left)}`}
           </p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-line/70" aria-hidden>
             <div className={`bar-in h-full rounded-full transition-[width] duration-700 ease-out ${bar}`} style={{ width: `${pct * 100}%` }} />

@@ -228,7 +228,7 @@ textarea {
 
 /* ───── App: dải màu và chuyển động (DESIGN.md · Motion) ───── */
 
-/* Dải header (Tổng quan, Streak): magenta có chiều sâu thay cho nền phẳng — quầng orchid trên phải, ánh vàng khoá Ví dưới trái */
+/* Dải header (Tổng quan, Streak): magenta có chiều sâu thay cho nền phẳng: quầng orchid trên phải, ánh vàng khoá Ví dưới trái */
 .band {
   background:
     radial-gradient(90% 70% at 100% 0%, rgba(240, 58, 160, 0.55) 0%, rgba(240, 58, 160, 0) 60%),

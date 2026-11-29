@@ -115,7 +115,7 @@ export const api = {
   setStreakGoal: (daily_goal: number | null) =>
     call<StreakResponse>('/streak/goal', { method: 'PATCH', body: JSON.stringify({ daily_goal }) }),
   seedDemo: () => call<SeedDemoResponse>('/transactions/seed-demo', { method: 'POST' }),
-  /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú — FLOW 2.2. */
+  /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú (FLOW 2.2). */
   addTransaction: (amount: number, category: CategoryKey, extra: TransactionExtra = {}) =>
     call<CreateTransactionResponse>('/transactions', post({ amount, category, ...extra } satisfies CreateTransactionRequest)),
   me: () => call<MeResponse>('/me'),

@@ -9,7 +9,7 @@ interface Session {
 
 const TTL_MS = 6 * 60 * 60 * 1000;
 
-/** Phiên chat trong RAM (đủ cho demo; restart là mất — chấp nhận được). */
+/** Phiên chat trong RAM (đủ cho demo; restart là mất, chấp nhận được). */
 export class SessionStore {
   private map = new Map<string, Session>();
 

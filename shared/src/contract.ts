@@ -1,5 +1,5 @@
 /**
- * API CONTRACT — nguồn sự thật giữa web (Thắng) và api (Linh).
+ * API CONTRACT: nguồn sự thật giữa web (Thắng) và api (Linh).
  * Đổi file này = mở PR + báo cả nhóm trước khi merge.
  * Tiền: số nguyên VND. Ngày: 'YYYY-MM-DD'. Tháng: 'YYYY-MM'. Giờ: Asia/Ho_Chi_Minh.
  */
@@ -65,7 +65,7 @@ export interface LoginResponse {
   has_budget?: boolean;
 }
 
-/** GET /api/me — tài khoản đang đăng nhập. demo = bản sao tài khoản mẫu (không đổi được mật khẩu, không xoá). */
+/** GET /api/me: tài khoản đang đăng nhập. demo = bản sao tài khoản mẫu (không đổi được mật khẩu, không xoá). */
 export interface MeResponse {
   id: string;
   name: string;
@@ -206,7 +206,7 @@ export interface TransactionView {
   description: string | null;
 }
 
-/** GET /api/transactions?month=YYYY-MM — mới nhất trước. editable = false với tháng đã qua (FLOW 2.3). */
+/** GET /api/transactions?month=YYYY-MM: mới nhất trước. editable = false với tháng đã qua (FLOW 2.3). */
 export interface TransactionsResponse {
   month: string;
   editable: boolean;
@@ -215,7 +215,7 @@ export interface TransactionsResponse {
 }
 
 /**
- * PATCH /api/transactions/:id — gửi trường cần đổi; merchant/description = '' để xoá. Trả về như POST (kèm cảnh báo nếu
+ * PATCH /api/transactions/:id: gửi trường cần đổi; merchant/description = '' để xoá. Trả về như POST (kèm cảnh báo nếu
  * danh mục mới chạm 90% hoặc vượt). Chỉ sửa / xoá (DELETE, 204) được khoản của tháng này, ngày mới cũng phải trong tháng này.
  */
 export type UpdateTransactionRequest = Partial<CreateTransactionRequest>;

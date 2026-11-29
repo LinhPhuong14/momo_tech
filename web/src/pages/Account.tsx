@@ -14,7 +14,7 @@ const label = 'block text-[13px] font-semibold text-body';
 const primaryBtn =
   'press inline-flex min-h-[48px] w-full items-center justify-center rounded-well bg-primary text-[15px] font-bold text-white shadow-cta hover:bg-accent disabled:bg-well disabled:text-body/70 disabled:shadow-none';
 
-/** /settings/account — hồ sơ, đổi mật khẩu, xoá tài khoản. Tài khoản demo chỉ đổi tên và khôi phục dữ liệu mẫu. */
+/** /settings/account: hồ sơ, đổi mật khẩu, xoá tài khoản. Tài khoản demo chỉ đổi tên và khôi phục dữ liệu mẫu. */
 export function Account() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);

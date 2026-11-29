@@ -1,4 +1,4 @@
-/** Palette MoMo theo spec 2.4 — dùng tên token, KHÔNG hard-code hex trong component. */
+/** Palette MoMo theo spec 2.4: dùng tên token, KHÔNG hard-code hex trong component. */
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],

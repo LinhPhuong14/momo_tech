@@ -18,7 +18,7 @@ import { CopiedNote } from './BudgetSetup';
 type Step = 1 | 2 | 3;
 
 /**
- * /onboarding — FLOW 1.4, wizard 3 bước: chào → ngân sách từng danh mục (lưu ngay khi qua bước) → giao dịch.
+ * /onboarding: FLOW 1.4, wizard 3 bước: chào → ngân sách từng danh mục (lưu ngay khi qua bước) → giao dịch.
  * Bước 3: A nhập file CSV (xem trước 5 dòng), B dùng dữ liệu mẫu, C bỏ qua. Xong thì Tổng quan hiện 4 tooltip hướng dẫn.
  */
 export function Onboarding() {
@@ -89,7 +89,7 @@ export function Onboarding() {
           <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 text-center">
             <Vi mood="calm" size={132} />
             <p className="mt-5 text-[15px] font-semibold text-primary">Chào {user?.name ?? 'bạn'}, mình là Ví</p>
-            <h2 className="text-balance mt-2 text-[26px] font-bold leading-tight tracking-[-0.03em]">Bắt đầu kiểm soát chi tiêu — thiết lập ngân sách tháng này</h2>
+            <h2 className="text-balance mt-2 text-[26px] font-bold leading-tight tracking-[-0.03em]">Bắt đầu kiểm soát chi tiêu: thiết lập ngân sách tháng này</h2>
             <p className="mt-3 max-w-[34ch] text-[15px] leading-[1.6] text-body">
               Đặt hạn mức cho từng danh mục. Khi một mục sắp hết, Ví báo trước và gợi ý lấy bớt từ mục khác.
             </p>

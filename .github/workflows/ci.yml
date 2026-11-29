@@ -16,7 +16,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      # Eval intent bằng heuristic (mock) — chặn regression, không tốn tiền LLM
+      # Eval intent bằng heuristic (mock): chặn regression, không tốn tiền LLM
       - run: npm run eval:intent
         env:
           LLM_PROVIDER: mock

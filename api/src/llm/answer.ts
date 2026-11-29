@@ -13,7 +13,7 @@ export const MAX_WORDS = 80;
 
 /**
  * Câu trả lời mẫu TẤT ĐỊNH (không LLM): dùng cho mock, khi LLM lỗi, hoặc khi number guard chặn.
- * Phải luôn đúng số — đây là lưới an toàn của demo.
+ * Phải luôn đúng số: đây là lưới an toàn của demo.
  */
 export function templateAnswer(ctx: FinanceContext, intent: Pick<IntentResult, 'categoryHint' | 'topic'>): string {
   if (ctx.totalSpent === 0 && ctx.categories.every((c) => c.spent === 0)) {

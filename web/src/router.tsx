@@ -12,7 +12,7 @@ function subscribe(on: () => void) {
 const snapshot = () => window.location.pathname + window.location.search;
 
 export interface Location {
-  /** '/dashboard' — đã bỏ dấu '/' thừa ở cuối. */
+  /** '/dashboard', đã bỏ dấu '/' thừa ở cuối. */
   path: string;
   /** Query string, ví dụ '?category=food'. Rỗng nếu không có. */
   search: string;

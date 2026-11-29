@@ -1,6 +1,6 @@
 import type { PlatformKey } from '@app/shared';
 
-/** Spec 5.6 — link nền tảng chung, dùng khi danh mục không có dữ liệu tuyển (Giải trí, Di chuyển…). */
+/** Spec 5.6: link nền tảng chung, dùng khi danh mục không có dữ liệu tuyển (Giải trí, Di chuyển…). */
 export function platformLinks(category: string, budget: number): { platform: string; icon: PlatformKey; url: string; label: string }[] {
   switch (category) {
     case 'food':

@@ -1,4 +1,4 @@
-/** "Hôm nay ĂN gì?" → "hom nay an gi?" — dùng cho so khớp từ khóa (người dùng hay gõ không dấu). */
+/** "Hôm nay ĂN gì?" → "hom nay an gi?", dùng cho so khớp từ khóa (người dùng hay gõ không dấu). */
 export function normalizeVN(input: string): string {
   return input
     .normalize('NFD')

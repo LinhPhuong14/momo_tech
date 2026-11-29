@@ -22,14 +22,14 @@ function App() {
 
   useEffect(() => {
     document.title = route
-      ? `${route.title} — ${APP_NAME}`
+      ? `${route.title} | ${APP_NAME}`
       : path === '/auth'
-        ? `Đăng nhập — ${APP_NAME}`
+        ? `Đăng nhập | ${APP_NAME}`
         : path.startsWith('/demo')
-          ? 'Demo — Ví Nhỏ'
+          ? 'Demo | Ví Nhỏ'
           : path === '/' || path === ''
-            ? 'Ví Nhỏ — Trợ lý ngân sách bằng một nét mặt'
-            : `Không tìm thấy trang — ${APP_NAME}`;
+            ? 'Ví Nhỏ | Trợ lý ngân sách theo danh mục'
+            : `Không tìm thấy trang | ${APP_NAME}`;
   }, [path, route]);
 
   if (path === '/auth') return <AuthPage />;

@@ -9,7 +9,7 @@ import { PageHeader } from '../components/PageHeader';
 import { monthSlash, monthVN } from '../demo/time';
 import { navigate } from '../router';
 
-/** /budget/setup — US-02: sửa ngân sách tháng này. Lưu xong về Tổng quan kèm toast "Đã lưu ngân sách tháng MM/YYYY". */
+/** /budget/setup: US-02: sửa ngân sách tháng này. Lưu xong về Tổng quan kèm toast "Đã lưu ngân sách tháng MM/YYYY". */
 export function BudgetSetup() {
   const { refresh, toast, flash } = useApp();
   const [data, setData] = useState<BudgetResponse | null>(null);

@@ -3,16 +3,16 @@ import { addDays, monthOf, previousMonth } from '../lib/time';
 import type { BudgetRow, TransactionRow, UserRow } from './types';
 
 /**
- * STORYBOARD SỐ LIỆU DEMO (T05 — Tùng là chủ, Linh cập nhật seed theo).
+ * STORYBOARD SỐ LIỆU DEMO (T05: Tùng là chủ, Linh cập nhật seed theo).
  * Ngày luôn tính tương đối theo "hôm nay" nên demo chạy được vào bất kỳ ngày nào.
  *
- * demo1 — Cảnh A (vượt ngân sách + tái phân bổ):
+ * demo1: Cảnh A (vượt ngân sách + tái phân bổ):
  *   Ăn uống 1.760.000 / 2.000.000 (88%, vàng). BGK thêm 390.000 → 2.150.000 (vượt 150.000).
  *   Nguồn hợp lệ (bỏ ưu tiên Cao): Giải trí P1 dư 400.000 → Mua sắm P1 dư 250.000 → Khác P2 dư 180.000.
  *   Khớp AC US-03 scenario 2 (Giải trí trước Mua sắm, Di chuyển P3 không xuất hiện).
  *   Hồ sơ streak: hay vượt (recovering, thang 2 · 4 · 7…). Hôm qua luôn có bữa lẩu 260.000 vượt mục tiêu (kể cả mức đã
  *   nới) nên streak ≤ 1 và Ví không ăn mừng trước cảnh A.
- * demo2 — Cảnh streak: 6 ngày đạt mục tiêu liên tiếp (hôm qua → 6 ngày trước), ngày thứ 7 trước vượt.
+ * demo2: Cảnh streak: 6 ngày đạt mục tiêu liên tiếp (hôm qua → 6 ngày trước), ngày thứ 7 trước vượt.
  *   Mục tiêu ngày = (tổng ngân sách − Hóa đơn) / số ngày trong tháng ≈ 170.000.
  *   Trước đó là lịch sử chi đều mỗi ngày, cứ 5 ngày vượt 1 (≈ 20%) → hồ sơ "đang tập" (building, thang 3 · 7 · 14 · 30):
  *   6 ngày đã qua mốc 3 nên Ví ăn mừng, chi thêm trong mục tiêu hôm nay là chạm mốc 7.

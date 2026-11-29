@@ -23,7 +23,7 @@ interface Props {
   embedded?: boolean;
 }
 
-/** T34 — màn chat (US-06). */
+/** T34: màn chat (US-06). */
 export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: Props) {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [msgs, setMsgs] = useState<Msg[]>([{ role: 'bot', text: GREETING }]);
