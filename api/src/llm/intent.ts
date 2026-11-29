@@ -38,7 +38,11 @@ const W = {
   grocery: ['rau', 'rau cu', 'cu qua', 'thit', 'ca tuoi', 'ca hoi', 'trung', 'dau hu', 'dau phu', 'di cho', 'nau an', 'nau com', 'thuc pham', 'sieu thi', 'nguyen lieu'],
   food: ['an gi', 'an o dau', 'an dau', 'uong gi', 'quan nao', 'quan an', 'mon gi', 'an trua', 'an toi', 'an sang', 'bua trua', 'bua toi', 'bua sang', 'dat do an', 'goi do an', 'pho', 'bun', 'com tam', 'lau', 'tra sua', 'an vat', 'nhau'],
   product: ['mua', 'mua gi', 'mua sam', 'qua', 'kem chong nang', 'son', 'shopee', 'tiktok', 'lazada', 'qua tang', 'ao', 'giay', 'my pham', 'san pham', 'do dung', 'tai nghe'],
-  finance: ['ngan sach', 'con bao nhieu', 'con lai', 'da chi', 'chi tieu', 'chi nhieu', 'tieu', 'tiet kiem', 'vuot', 'thang nay', 'so du', 'streak', 'muc tieu', 'bao nhieu tien', 'tong', 'chi bao nhieu', 'het tien', 'du bao nhieu'],
+  finance: ['ngan sach', 'con bao nhieu', 'con lai', 'da chi', 'chi tieu', 'chi nhieu', 'tieu', 'tiet kiem', 'vuot', 'thang nay', 'so du', 'streak', 'muc tieu', 'bao nhieu tien', 'tong', 'chi bao nhieu', 'het tien', 'du bao nhieu', 'tai phan bo', 'giao dich', 'khoan chi', 'du bao'],
+  /** Yêu cầu thao tác ghi ("thêm giúp khoản 45k ăn sáng"): là câu về ngân sách, không phải xin gợi ý dù có món ăn + số tiền. */
+  action: ['them giup', 'them khoan', 'them giao dich', 'ghi giup', 'ghi lai', 'ghi khoan', 'xoa', 'sua giao dich', 'sua khoan', 'chuyen giup', 'chuyen tien', 'chuyen ngan sach', 'chuyen han muc'],
+  /** Hỏi còn lại sau một khoản chi ("mua giày 500k thì còn bao nhiêu"): tính thử, không phải xin gợi ý. */
+  remaining: ['con bao nhieu', 'con lai', 'con du', 'con tieu duoc'],
   recommendGeneric: ['goi y', 'nen', 'duoc gi', 'mua duoc'],
 };
 
@@ -65,7 +69,9 @@ export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
   const askRec = has(s, W.recommendGeneric) || (money !== null && (isGrocery || isFood || isProduct));
   const isFinance = has(s, W.finance);
 
-  if (isGrocery || isFood || (isProduct && (askRec || money !== null))) {
+  // "chuyển 200k từ giải trí sang ăn uống" (không bắt "kể chuyện")
+  const notRec = has(s, W.action) || has(s, W.remaining) || /(^|[^a-z])chuyen [^.?!]* sang /.test(s);
+  if (!notRec && (isGrocery || isFood || (isProduct && (askRec || money !== null)))) {
     // "chi nhiều nhất cho ăn uống" là câu tài chính, không phải gợi ý
     if (isFinance && !askRec && money === null && !isFood) {
       // rơi xuống nhánh tài chính
@@ -80,7 +86,7 @@ export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
       };
     }
   }
-  if (isFinance || categoryFromText(s)) {
+  if (isFinance || notRec || categoryFromText(s)) {
     const topic = has(s, ['nhieu nhat', 'chi nhieu', 'di dau', 'o dau'])
       ? 'top_spending'
       : has(s, ['tiet kiem', 'meo'])

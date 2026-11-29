@@ -16,6 +16,12 @@ export interface ChatDeps {
   sessions: SessionStore;
   /** Bật chế độ agent có tool (CHAT_AGENT=true). Không có → chỉ dùng pipeline. */
   agent?: { deadlineMs: number; maxSteps: number };
+  /** Ghi 1 dòng `chat_turn` mỗi lượt (pino của request). Không ghi nội dung tin nhắn. */
+  log?: ChatLog;
+}
+
+export interface ChatLog {
+  info(obj: object, msg?: string): void;
 }
 
 /** Gateway mock: pipeline chạy bằng heuristic + câu mẫu, không gọi mạng. Dùng làm đường lui của agent. */
@@ -46,6 +52,8 @@ export async function handleChat(
   const useAgent = deps.agent !== undefined && deps.llm.providerName !== 'mock' && !isQuickReply(message);
 
   let out: ChatResult;
+  let fallbackDetail: unknown;
+  const started = Date.now();
   if (useAgent) {
     const t0 = Date.now();
     try {
@@ -60,12 +68,32 @@ export async function handleChat(
       if (!(err instanceof AgentFailure)) throw err;
       const p = await runPipeline(OFFLINE_LLM, ctx, message, session.history);
       out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, ms: Date.now() - t0 } };
+      fallbackDetail = logDetail(err.detail);
     }
   } else {
     out = await runPipeline(deps.llm, ctx, message, session.history);
   }
 
   deps.sessions.record(session, message, out.reply);
+  const d = out.debug as { mode?: string; toolsUsed?: string[]; steps?: number; fallbackReason?: string; usedLlm?: boolean };
+  deps.log?.info(
+    {
+      chat: {
+        mode: d.mode ?? 'pipeline',
+        intent: out.intent,
+        tools: d.toolsUsed ?? [],
+        steps: d.steps ?? null,
+        fallbackReason: d.fallbackReason ?? null,
+        fallbackDetail: fallbackDetail ?? null,
+        usedLlm: d.usedLlm ?? null,
+        cards: out.recommendation_cards?.length ?? 0,
+        turn: session.turns,
+        provider: deps.llm.providerName,
+        ms: Date.now() - started,
+      },
+    },
+    'chat_turn',
+  );
   return {
     reply: out.reply,
     turn_count: session.turns,
@@ -74,6 +102,14 @@ export async function handleChat(
     recommendation_cards: out.recommendation_cards,
     debug: out.debug,
   };
+}
+
+/** Chi tiết lỗi agent đủ để chẩn đoán, không kèm nội dung tin nhắn hay lỗi thô của provider. */
+function logDetail(detail: unknown): unknown {
+  if (typeof detail === 'string') return detail; // loại injection
+  if (detail && typeof detail === 'object' && ('violation' in detail || 'unknown' in detail)) return detail;
+  if (detail instanceof Error) return detail.name;
+  return null;
 }
 
 async function runPipeline(llm: LlmGateway, ctx: FinanceContext, message: string, history: LlmMessage[]): Promise<ChatResult> {

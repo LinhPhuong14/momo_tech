@@ -35,6 +35,11 @@ const EnvSchema = z.object({
   AGENT_DEADLINE_MS: z.coerce.number().int().min(500).default(4000),
   /** Số lượt gọi model tối đa trong một tin nhắn. */
   AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(8).default(4),
+  /** true = /api/chat?debug=1 trả kèm mode/tool/lý do lui. Chỉ bật khi dev/eval: lộ tên tool và lý do chặn giúp người dò luật. */
+  CHAT_DEBUG: z
+    .string()
+    .default('false')
+    .transform((v) => v === 'true'),
   JWT_SECRET: z.string().min(16).default('dev-secret-dev-secret-dev-secret'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   DEMO_MODE: z

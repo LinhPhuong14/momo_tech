@@ -7,7 +7,7 @@ import { checkNumbers } from '../llm/numberGuard';
 import { agentSystem } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { parseMoney } from '../lib/money';
-import { truncateWords } from '../lib/text';
+import { normalizeVN, truncateWords } from '../lib/text';
 import { detectInjection, MAX_HISTORY_CHARS, neutralize, outputViolation, safeLabel } from './policy';
 import { AGENT_TOOLS, runTool, toolSpecs, type AgentTool, type ToolEnv, type ToolKind } from './tools';
 
@@ -109,9 +109,10 @@ export async function runAgent(
   const toolsUsed: string[] = [];
   let callsLeft = MAX_CALLS_TOTAL;
   let retried = false;
-  // Câu có vẻ hỏi tài chính/gợi ý (heuristic) → lượt đầu buộc gọi tool; model nhỏ hay trả lời luôn mà không tra dữ liệu.
-  // Chào hỏi/tán gẫu để 'auto' cho model đáp tự nhiên. Có tool decline/how_to nên câu nào cũng có tool phù hợp.
-  let mustCallTool = classifyHeuristic(message).intent !== 'out_of_scope';
+  // Câu cần dữ liệu → lượt đầu buộc gọi tool; model nhỏ hay trả lời luôn mà không tra dữ liệu.
+  // Chào hỏi/cảm ơn để 'auto' cho model đáp tự nhiên. Có tool decline/how_to nên câu nào cũng có tool phù hợp.
+  const needsData = needsLookup(message, history);
+  let mustCallTool = needsData;
   const messages: LlmMessage[] = [...sanitizeHistory(history), { role: 'user', content: message }];
 
   for (let step = 1; step <= opts.maxSteps; step++) {
@@ -170,7 +171,7 @@ export async function runAgent(
 
     const reply = truncateWords(res.text.replace(/[*#`]/g, '').trim(), MAX_WORDS);
     if (!reply) throw new AgentFailure('empty', toolsUsed);
-    const problem = reviewReply(reply, message, kinds, allowed, toolNames);
+    const problem = reviewReply(reply, needsData, kinds, allowed, toolNames);
     if (problem) {
       // Cho model sửa đúng 1 lần (nếu còn lượt và còn thời gian), sau đó lui về pipeline.
       if (!retried && step < opts.maxSteps) {
@@ -201,9 +202,21 @@ interface ReplyProblem {
 
 const NUDGE_PREFIX = '[Kiểm tra tự động] Câu trả lời vừa rồi chưa gửi cho người dùng vì';
 
-function reviewReply(reply: string, message: string, kinds: Set<ToolKind>, allowed: number[], toolNames: string[]): ReplyProblem | null {
-  // Trả lời câu hỏi tài chính mà không tra tool thành công → không tin được.
-  if (kinds.size === 0 && classifyHeuristic(message).intent !== 'out_of_scope') {
+const SMALL_TALK = /^(cam on|thank|thanks|ok|oke|okay|chao|xin chao|hi|hello|bye|tam biet|tuyet|hay qua)\b/;
+
+/**
+ * Câu có cần tra dữ liệu không. Lượt nối tiếp ("còn giải trí thì sao?", "rẻ hơn chút, tầm 80k") thường không có
+ * từ khóa tài chính nên heuristic xếp ngoài phạm vi; có lịch sử thì coi là cần tra, trừ câu chào/cảm ơn.
+ */
+export function needsLookup(message: string, history: LlmMessage[]): boolean {
+  const n = normalizeVN(message);
+  if (SMALL_TALK.test(n) && n.split(' ').length <= 4) return false;
+  return classifyHeuristic(message).intent !== 'out_of_scope' || history.some((m) => m.role === 'user');
+}
+
+function reviewReply(reply: string, needsData: boolean, kinds: Set<ToolKind>, allowed: number[], toolNames: string[]): ReplyProblem | null {
+  // Trả lời câu cần dữ liệu mà không tra tool thành công → không tin được.
+  if (kinds.size === 0 && needsData) {
     return {
       reason: 'no_tool',
       nudge: `${NUDGE_PREFIX} chưa tra dữ liệu. Hãy gọi tool phù hợp (how_to_in_app nếu người dùng muốn thêm/chuyển/sửa, decline_out_of_scope nếu ngoài phạm vi) rồi trả lời lại câu hỏi trước.`,

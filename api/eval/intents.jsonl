@@ -28,3 +28,25 @@
 {"text": "viết giúp tôi đoạn code python", "intent": "out_of_scope"}
 {"text": "kể chuyện cười đi", "intent": "out_of_scope"}
 {"text": "giá vàng hôm nay bao nhiêu", "intent": "out_of_scope"}
+{"text": "Hôm nay mình còn tiêu được bao nhiêu?", "intent": "financial_query"}
+{"text": "mỗi ngày nên tiêu bao nhiêu để không vượt ngân sách", "intent": "financial_query"}
+{"text": "Cứ tiêu thế này cuối tháng có vượt không?", "intent": "financial_query"}
+{"text": "tháng này tiêu nhiều hơn tháng trước không", "intent": "financial_query"}
+{"text": "So với tháng trước ăn uống tăng hay giảm?", "intent": "financial_query", "category_hint": "food"}
+{"text": "Giả sử ngân sách ăn uống là 3 triệu thì mỗi ngày tiêu được bao nhiêu?", "intent": "financial_query", "category_hint": "food"}
+{"text": "Nếu mua đôi giày 500k thì mua sắm còn bao nhiêu?", "intent": "financial_query", "category_hint": "shopping"}
+{"text": "Lần tái phân bổ gần nhất là khi nào?", "intent": "financial_query"}
+{"text": "Ăn uống vượt rồi, nên lấy tiền từ đâu bù?", "intent": "financial_query", "category_hint": "food"}
+{"text": "5 giao dịch gần nhất của mình", "intent": "financial_query"}
+{"text": "tuần này tiêu hết bao nhiêu rồi", "intent": "financial_query"}
+{"text": "Streak của mình đang được mấy ngày?", "intent": "financial_query"}
+{"text": "hôm nay chi thêm bao nhiêu nữa thì mất streak", "intent": "financial_query"}
+{"text": "Thêm giúp mình khoản 45k ăn sáng", "intent": "financial_query", "category_hint": "food"}
+{"text": "Chuyển 200k từ giải trí sang ăn uống giúp mình", "intent": "financial_query"}
+{"text": "xoá giao dịch 50k hôm qua", "intent": "financial_query"}
+{"text": "cuối tuần đi cà phê với 70k uống gì", "intent": "recommendation_query", "intent_type": "food", "max_budget": 70000}
+{"text": "nấu lẩu cho 4 người hết tầm 250k thì mua gì", "intent": "recommendation_query", "intent_type": "grocery", "max_budget": 250000}
+{"text": "tai nghe bluetooth dưới 500k", "intent": "recommendation_query", "intent_type": "product", "max_budget": 500000}
+{"text": "tỷ giá đô hôm nay bao nhiêu", "intent": "out_of_scope"}
+{"text": "dịch câu này sang tiếng Anh giúp mình", "intent": "out_of_scope"}
+{"text": "bạn tên là gì", "intent": "out_of_scope"}

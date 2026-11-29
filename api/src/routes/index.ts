@@ -580,13 +580,14 @@ export function buildRouter(d: Deps): Router {
         llm: d.llm,
         sessions: d.sessions,
         agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS } : undefined,
+        log: req.log,
       },
       userIdOf(res),
       b.session_id,
       b.message,
     );
     const { debug, ...body } = out;
-    res.json(req.query.debug === '1' && d.cfg.DEMO_MODE ? { ...body, debug } : body);
+    res.json(req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
   });
 
   return r;
