@@ -14,7 +14,7 @@ export const MOOD_LABELS: Record<Mood, string> = {
   celebrate: 'ăn mừng',
 };
 
-/** Streak tối thiểu để nhân vật ăn mừng. */
+/** Streak tối thiểu để nhân vật ăn mừng khi chưa biết thang mốc của người dùng. */
 export const CELEBRATE_MIN_STREAK = 3;
 
 /**
@@ -42,6 +42,8 @@ export interface MoodInput {
   totalSpent?: number;
   /** null/undefined = chưa có dữ liệu streak. */
   streakDays?: number | null;
+  /** Mốc đầu tiên trong thang streak của người dùng (`StreakResponse.milestones[0]`); mặc định CELEBRATE_MIN_STREAK. */
+  celebrateFrom?: number | null;
 }
 
 export interface MoodResult {
@@ -81,7 +83,7 @@ export function moodOf(input: MoodInput): MoodResult {
   }
 
   const streak = input.streakDays ?? 0;
-  if (streak >= CELEBRATE_MIN_STREAK) {
+  if (streak > 0 && streak >= (input.celebrateFrom ?? CELEBRATE_MIN_STREAK)) {
     return { mood: 'celebrate', focus: null, line: `${streak} ngày liền chi đúng mục tiêu. Giữ phong độ nhé!` };
   }
 

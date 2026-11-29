@@ -79,7 +79,7 @@ export const badges = pgTable(
   {
     id: serial('id').primaryKey(),
     userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-    code: varchar('code', { length: 20 }).notNull(), // streak_7 | streak_14 | streak_30
+    code: varchar('code', { length: 20 }).notNull(), // streak_<số ngày>, theo thang mốc cá nhân hóa
     earnedAt: timestamp('earned_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('badge_user_code').on(t.userId, t.code)],

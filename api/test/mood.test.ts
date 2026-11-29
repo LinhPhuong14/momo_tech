@@ -62,6 +62,10 @@ describe('moodOf — nét mặt nhân vật theo sức khỏe ngân sách', () =
     expect(moodOf({ categories: green, streakDays: 6 })).toMatchObject({ mood: 'celebrate' });
     expect(moodOf({ categories: green, streakDays: 2 }).mood).toBe('calm');
     expect(moodOf({ categories: green, streakDays: null }).mood).toBe('calm');
+    // Thang mốc cá nhân hóa: người hay vượt ăn mừng từ mốc 2, người ít vượt từ mốc 7
+    expect(moodOf({ categories: green, streakDays: 2, celebrateFrom: 2 }).mood).toBe('celebrate');
+    expect(moodOf({ categories: green, streakDays: 6, celebrateFrom: 7 }).mood).toBe('calm');
+    expect(moodOf({ categories: green, streakDays: 0, celebrateFrom: 0 }).mood).toBe('calm');
     const over = [c('food', 'Ăn uống', 2_000_000, 2_100_000)];
     expect(moodOf({ categories: over, streakDays: 6 }).mood).toBe('stressed');
   });

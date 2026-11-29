@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { formatVND, STREAK_MILESTONES, type StreakDay, type StreakResponse } from '@app/shared';
+import { formatVND, type StreakDay, type StreakProfile, type StreakResponse } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { parseAmount } from '../components/BudgetForm';
@@ -15,7 +15,7 @@ const STATUS_LABEL: Record<StreakDay['status'], string> = { met: 'Đạt', misse
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 = CN
 const dm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
-/** /streak — US-05 / FLOW 6.1–6.2: số ngày liên tiếp, mục tiêu hôm nay (sửa được), heatmap 30 ngày, mốc 7/14/30. */
+/** /streak — US-05 / FLOW 6.1–6.2: số ngày liên tiếp, mục tiêu hôm nay (sửa được), heatmap 30 ngày, thang mốc cá nhân hóa. */
 export function Streak() {
   const { streak, error, refresh, mood } = useApp();
   const [history, setHistory] = useState<StreakDay[] | null>(null);
@@ -200,7 +200,12 @@ function Today({ streak }: { streak: StreakResponse }) {
           </div>
           <p className={`mt-2 text-[14px] font-semibold leading-snug ${streak.today_status === 'over' ? 'text-danger' : 'text-heading'}`}>{line}</p>
           <p className="mt-2 text-[12.5px] text-body">
-            {streak.goal_overridden ? 'Mục tiêu bạn tự đặt.' : 'Tự tính: ngân sách tháng chia đều cho từng ngày.'} Không tính Hóa đơn &amp; Tiện ích (chi cố định).
+            {streak.goal_overridden
+              ? 'Mục tiêu bạn tự đặt.'
+              : streak.auto_goal !== null && goal > streak.auto_goal
+                ? `Tự tính: ${formatVND(streak.auto_goal)} mỗi ngày, tuần này nới thêm ${formatVND(goal - streak.auto_goal)} để bạn dễ giữ chuỗi.`
+                : 'Tự tính: ngân sách tháng chia đều cho từng ngày.'}{' '}
+            Không tính Hóa đơn &amp; Tiện ích (chi cố định).
           </p>
         </>
       )}
@@ -261,14 +266,22 @@ function Heatmap({ days }: { days: StreakDay[] }) {
   );
 }
 
+const PROFILE_LABEL: Record<StreakProfile, string> = { steady: 'Nhịp đều', building: 'Đang tập', recovering: 'Khởi động lại' };
+
 function Milestones({ streak }: { streak: StreakResponse }) {
+  // Thang của tuần này, cộng huy hiệu đã đạt ở thang cũ (không bao giờ mất)
+  const marks = [...new Set([...streak.milestones, ...streak.badges.map((b) => b.days)])].sort((a, b) => a - b);
   return (
     <section className="rounded-panel border border-line bg-white p-4 shadow-panel" aria-labelledby="ms-h">
-      <h2 id="ms-h" className="text-[15px] font-bold">
-        Huy hiệu
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="ms-h" className="text-[15px] font-bold">
+          Huy hiệu
+        </h2>
+        <span className="rounded-full bg-blush px-2.5 py-0.5 text-[12px] font-semibold text-primary">{PROFILE_LABEL[streak.profile]}</span>
+      </div>
+      <p className="mt-1 text-[13px] leading-snug text-body">{streak.reason}</p>
       <ul className="mt-3 grid grid-cols-3 gap-2">
-        {STREAK_MILESTONES.map((m) => {
+        {marks.map((m) => {
           const got = streak.badges.find((b) => b.days === m);
           return (
             <li

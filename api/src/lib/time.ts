@@ -52,6 +52,12 @@ export function addDays(date: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Thứ hai của tuần chứa `date` (YYYY-MM-DD). */
+export function weekStartOf(date: string): string {
+  const dow = new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 = CN
+  return addDays(date, -((dow + 6) % 7));
+}
+
 export function previousMonth(month: string): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
   const d = new Date(Date.UTC(y, m - 2, 1));

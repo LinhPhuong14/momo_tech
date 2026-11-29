@@ -10,8 +10,12 @@ import type { BudgetRow, TransactionRow, UserRow } from './types';
  *   Ăn uống 1.760.000 / 2.000.000 (88%, vàng). BGK thêm 390.000 → 2.150.000 (vượt 150.000).
  *   Nguồn hợp lệ (bỏ ưu tiên Cao): Giải trí P1 dư 400.000 → Mua sắm P1 dư 250.000 → Khác P2 dư 180.000.
  *   Khớp AC US-03 scenario 2 (Giải trí trước Mua sắm, Di chuyển P3 không xuất hiện).
+ *   Hồ sơ streak: hay vượt (recovering, thang 2 · 4 · 7…). Hôm qua luôn có bữa lẩu 260.000 vượt mục tiêu (kể cả mức đã
+ *   nới) nên streak ≤ 1 và Ví không ăn mừng trước cảnh A.
  * demo2 — Cảnh streak: 6 ngày đạt mục tiêu liên tiếp (hôm qua → 6 ngày trước), ngày thứ 7 trước vượt.
  *   Mục tiêu ngày = (tổng ngân sách − Hóa đơn) / số ngày trong tháng ≈ 170.000.
+ *   Trước đó là lịch sử chi đều mỗi ngày, cứ 5 ngày vượt 1 (≈ 20%) → hồ sơ "đang tập" (building, thang 3 · 7 · 14 · 30):
+ *   6 ngày đã qua mốc 3 nên Ví ăn mừng, chi thêm trong mục tiêu hôm nay là chạm mốc 7.
  */
 
 export const ICONS = CATEGORY_ICONS;
@@ -130,8 +134,13 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
 
   let curTx: Omit<TransactionRow, 'id' | 'userId'>[];
   if (template === 'demo1') {
+    const yesterday = addDays(today, -1);
+    const lateFood = { amount: 260_000, category: 'food' as const, merchant: 'Lẩu Phan', date: yesterday, description: null, isIncome: false };
+    // Bữa lẩu hôm qua nằm trong tháng này thì trừ vào tổng Ăn uống để vẫn đúng 1.760.000; ngày 1 thì nó thuộc tháng trước.
+    const foodNow = yesterday >= first ? 1_760_000 - lateFood.amount : 1_760_000;
     curTx = [
-      ...spread('food', 1_760_000, 9, first, today),
+      ...spread('food', foodNow, 8, first, today),
+      lateFood,
       ...spread('transport', 520_000, 5, first, today),
       ...spread('shopping', 1_250_000, 4, first, today),
       ...spread('entertainment', 100_000, 1, first, today),
@@ -154,11 +163,34 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
   // demo2: giao dịch tháng trước rải đều cả tháng; đầu tháng mới chúng rơi vào 8 ngày storyboard và làm gãy streak.
   // Bỏ các khoản đó để "6 ngày đạt, ngày thứ 7 vượt" đúng vào bất kỳ ngày nào (kỳ chấm kéo qua 1/12).
   const storyStart = addDays(today, -8);
-  const prevKept = template === 'demo2' ? prevTx.filter((t) => t.date < storyStart) : prevTx;
+  const prevKept = template === 'demo2' ? [...prevTx.filter((t) => t.date < storyStart && t.category === 'bills'), ...demo2History(prevFirst, today, storyStart)] : prevTx;
 
   return {
     user,
     budgets: { [prev]: defaultBudgets(), [month]: defaultBudgets() },
     transactions: [...prevKept, ...curTx],
   };
+}
+
+/**
+ * demo2: chi đều mỗi ngày trước 8 ngày storyboard (cửa sổ hồ sơ streak cần ~36 ngày). Ngày đạt 85.000, cứ 5 ngày có 1 ngày
+ * 205.000 (vượt mục tiêu ≈ 170.000). Tổng mỗi danh mục trong một tháng vẫn dưới hạn mức để tháng trước không báo vượt.
+ */
+function demo2History(prevFirst: string, today: string, storyStart: string): Omit<TransactionRow, 'id' | 'userId'>[] {
+  const out: Omit<TransactionRow, 'id' | 'userId'>[] = [];
+  const back = addDays(today, -45);
+  const start = back < prevFirst ? back : prevFirst;
+  const tx = (amount: number, category: CategoryKey, merchant: string, date: string) => out.push({ amount, category, merchant, date, description: null, isIncome: false });
+  for (let d = start, i = 0; d < storyStart; d = addDays(d, 1), i++) {
+    if (i % 5 === 4) {
+      tx(60_000, 'food', 'Bún bò', d);
+      tx(130_000, 'shopping', 'Shopee', d);
+      tx(15_000, 'other', 'Gửi xe', d);
+    } else {
+      tx(50_000, 'food', 'Cơm tấm', d);
+      tx(20_000, 'transport', 'Grab', d);
+      tx(15_000, 'entertainment', 'Trà sữa', d);
+    }
+  }
+  return out;
 }

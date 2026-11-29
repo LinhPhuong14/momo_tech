@@ -59,7 +59,7 @@ export function AppShell({ path }: { path: string }) {
       if (s) {
         setStreak(s);
         const top = s.badges.filter((b) => s.just_earned.includes(b.code)).sort((a, b) => b.days - a.days)[0];
-        if (top) toast(`🏆 ${top.days} ngày liên tiếp!`, 'ok'); // US-05 AC: mốc 7/14/30 ngày
+        if (top) toast(`🏆 ${top.days} ngày liên tiếp!`, 'ok'); // US-05 AC: mốc theo thang cá nhân hóa
       }
     } catch (e) {
       setError((e as Error).message);
@@ -105,7 +105,7 @@ export function AppShell({ path }: { path: string }) {
   }, []);
 
   const mood = useMemo(
-    () => (dash ? moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak?.streak_count ?? null }) : null),
+    () => (dash ? moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak?.streak_count ?? null, celebrateFrom: streak?.milestones[0] ?? null }) : null),
     [dash, streak],
   );
 

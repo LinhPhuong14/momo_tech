@@ -25,8 +25,8 @@ export interface DemoClient {
   dismiss(category: CategoryKey): Promise<void>;
   reset(): Promise<void>;
   chat(message: string, sessionId: string): Promise<ChatResponse>;
-  /** Số ngày streak (null = không có), kèm số ngày của mốc vừa đạt để ăn mừng. */
-  streak(): Promise<{ count: number | null; justEarned: number | null }>;
+  /** Số ngày streak (null = không có), mốc đầu trong thang của người dùng, và mốc vừa đạt để ăn mừng. */
+  streak(): Promise<{ count: number | null; celebrateFrom: number | null; justEarned: number | null }>;
 }
 
 /** Đăng nhập bản sao riêng của seed; API lỗi mạng → dùng bản dựng sẵn. */
@@ -66,9 +66,9 @@ function onlineClient(first: DashboardResponse): DemoClient {
       try {
         const s = await api.streak();
         const top = s.badges.filter((b) => s.just_earned.includes(b.code)).sort((a, b) => b.days - a.days)[0];
-        return { count: s.streak_count, justEarned: top?.days ?? null };
+        return { count: s.streak_count, celebrateFrom: s.milestones[0] ?? null, justEarned: top?.days ?? null };
       } catch {
-        return { count: null, justEarned: null }; // streak lỗi không làm hỏng màn demo
+        return { count: null, celebrateFrom: null, justEarned: null }; // streak lỗi không làm hỏng màn demo
       }
     },
   };
@@ -199,7 +199,7 @@ function offlineClient(account: DemoAccount): DemoClient {
       };
     },
     async streak() {
-      return { count: DEMO_STREAK[account], justEarned: null };
+      return { count: DEMO_STREAK[account], celebrateFrom: null, justEarned: null };
     },
   };
 }

@@ -65,6 +65,7 @@ function Phone() {
   const [client, setClient] = useState<DemoClient | null>(null);
   const [dash, setDash] = useState<DashboardResponse | null>(null);
   const [streak, setStreak] = useState<number | null>(null);
+  const [celebrateFrom, setCelebrateFrom] = useState<number | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +95,7 @@ function Phone() {
       const [d, s] = await Promise.all([c.dashboard(), c.streak()]);
       setDash(d);
       setStreak(s.count);
+      setCelebrateFrom(s.celebrateFrom);
       setTab('home');
     } catch (e) {
       setError((e as Error).message);
@@ -108,6 +110,7 @@ function Phone() {
     const [d, s] = await Promise.all([client.dashboard(), client.streak()]);
     setDash(d);
     setStreak(s.count);
+      setCelebrateFrom(s.celebrateFrom);
     if (s.justEarned) toast(`🏆 ${s.justEarned} ngày liên tiếp!`, 'ok');
   }, [client, toast]);
 
@@ -116,6 +119,7 @@ function Phone() {
     setClient(null);
     setDash(null);
     setStreak(null);
+    setCelebrateFrom(null);
     setSheet(null);
   };
 
@@ -123,7 +127,7 @@ function Phone() {
   if (connecting || !client || !dash)
     return <Connecting slow={slow} error={error} onRetry={() => start(account)} onBack={leave} />;
 
-  const mood = moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak });
+  const mood = moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak, celebrateFrom });
 
   return (
     <div className="relative flex h-full flex-col">

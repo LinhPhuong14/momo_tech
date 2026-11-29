@@ -249,19 +249,28 @@ export interface StreakDay {
   goal: number | null;
   status: StreakDayStatus;
 }
-export const STREAK_MILESTONES = [7, 14, 30] as const;
-export type StreakMilestone = (typeof STREAK_MILESTONES)[number];
-export type StreakBadgeCode = `streak_${StreakMilestone}`;
+/**
+ * Hồ sơ streak cá nhân hóa theo tỉ lệ ngày vượt mục tiêu trong 30 ngày trước tuần hiện tại:
+ * steady (≤ 10%), building (≤ 35% hoặc chưa đủ 7 ngày có chi tiêu), recovering (> 35%).
+ */
+export type StreakProfile = 'steady' | 'building' | 'recovering';
+/** Thang mốc huy hiệu theo hồ sơ: người hay vượt có mốc sớm hơn, người ít vượt có mốc xa hơn. */
+export const STREAK_LADDERS: Record<StreakProfile, readonly number[]> = {
+  steady: [7, 14, 30, 60],
+  building: [3, 7, 14, 30],
+  recovering: [2, 4, 7, 14, 30],
+};
+export type StreakBadgeCode = `streak_${number}`;
 export interface StreakBadge {
   code: StreakBadgeCode;
-  days: StreakMilestone;
+  days: number;
   earned_at: string;
 }
 /** GET /api/streak, PATCH /api/streak/goal. */
 export interface StreakResponse {
   /** Số ngày liên tiếp đạt mục tiêu; hôm nay được tính ngay khi đã chi mà vẫn trong mục tiêu. */
   streak_count: number;
-  /** Mục tiêu hôm nay (tự tính hoặc người dùng đặt); null khi tháng này chưa có ngân sách. */
+  /** Mục tiêu hôm nay (tự tính, có thể được nới cho hồ sơ recovering, hoặc người dùng đặt); null khi tháng này chưa có ngân sách. */
   daily_goal: number | null;
   /** (Ngân sách tháng − chi cố định) / số ngày trong tháng, làm tròn 1.000đ. */
   auto_goal: number | null;
@@ -273,7 +282,13 @@ export interface StreakResponse {
   badges: StreakBadge[];
   /** Huy hiệu vừa đạt ở lần gọi này: web ăn mừng một lần. */
   just_earned: StreakBadgeCode[];
-  next_milestone: StreakMilestone | null;
+  next_milestone: number | null;
+  /** Hồ sơ của tuần này (đổi tối đa 1 lần/tuần, tính lại mỗi thứ hai). */
+  profile: StreakProfile;
+  /** Thang mốc của người dùng; huy hiệu đã đạt ở thang cũ vẫn giữ trong `badges`. */
+  milestones: number[];
+  /** Câu giải thích vì sao có thang mốc và mục tiêu này; mọi con số do hệ thống tính. */
+  reason: string;
 }
 export interface StreakHistoryResponse {
   /** Cũ → mới, ngày cuối là hôm nay. */

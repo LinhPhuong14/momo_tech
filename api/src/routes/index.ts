@@ -11,7 +11,6 @@ import {
   CSV_MAX_BYTES,
   formatVND,
   parseTransactionsCsv,
-  STREAK_MILESTONES,
   isDefaultCategory,
   type BudgetResponse,
   type CreateTransactionResponse,
@@ -36,7 +35,7 @@ import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
 import { evaluateAlert, suggestReallocation } from '../services/reallocation';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
-import { autoGoal, computeStreak, LOOKBACK_DAYS, lookbackMonths, nextMilestone, streakHistory, type StreakInput } from '../services/streak';
+import { autoGoal, computeStreak, lookbackDays, lookbackMonths, nextMilestone, planReason, streakHistory, type StreakInput } from '../services/streak';
 
 export interface Deps {
   cfg: Config;
@@ -236,39 +235,52 @@ export function buildRouter(d: Deps): Router {
     const today = todayVN();
     const months = lookbackMonths(today);
     const [txns, override, ...budgets] = await Promise.all([
-      d.repo.listTransactions(userId, addDays(today, -LOOKBACK_DAYS), today),
+      d.repo.listTransactions(userId, addDays(today, -lookbackDays()), today),
       d.repo.getDailyGoal(userId),
       ...months.map((m) => d.repo.listBudgets(userId, m)),
     ]);
     return { today, txns, override, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) };
   }
 
-  /** Tính streak và trao huy hiệu 7/14/30 ngày khi vừa chạm mốc (không có cron nên trao lúc đọc; huy hiệu giữ vĩnh viễn). */
+  /**
+   * Tính streak và trao huy hiệu theo thang mốc cá nhân hóa của người dùng (không có cron nên trao lúc đọc; huy hiệu giữ
+   * vĩnh viễn kể cả khi thang đổi). Chỉ mốc đúng bằng streak hiện tại mới vào `just_earned` để web ăn mừng; mốc thấp hơn
+   * chưa có huy hiệu (ví dụ thang vừa đổi sang mốc sớm hơn) được trao lặng lẽ.
+   */
   async function streakSummary(userId: string): Promise<StreakResponse> {
     const input = await streakInput(userId);
     const s = computeStreak(input);
     const have = await d.repo.listBadges(userId);
     const justEarned: StreakBadgeCode[] = [];
-    for (const m of STREAK_MILESTONES) {
-      const code = `streak_${m}` as const;
-      if (s.count >= m && !have.some((b) => b.code === code) && (await d.repo.addBadge(userId, code))) justEarned.push(code);
+    let added = false;
+    for (const m of s.plan.milestones) {
+      const code: StreakBadgeCode = `streak_${m}`;
+      if (s.count < m || have.some((b) => b.code === code) || !(await d.repo.addBadge(userId, code))) continue;
+      added = true;
+      if (m === s.count) justEarned.push(code);
     }
-    const badges = justEarned.length > 0 ? await d.repo.listBadges(userId) : have;
+    const badges = added ? await d.repo.listBadges(userId) : have;
     const month = monthOf(input.today);
     const t = s.today;
+    const base = autoGoal(input.budgets[month] ?? [], month);
+    const overridden = !!input.override && input.today >= input.override.from;
     return {
       streak_count: s.count,
       daily_goal: t.goal,
-      auto_goal: autoGoal(input.budgets[month] ?? [], month),
-      goal_overridden: !!input.override && input.today >= input.override.from,
+      auto_goal: base,
+      goal_overridden: overridden,
       today_spent: t.spent,
       today_status: t.status === 'met' ? 'on_track' : t.status === 'missed' ? 'over' : t.status,
       goal_met_today: t.goal !== null && t.spent <= t.goal,
       badges: badges
-        .filter((b) => /^streak_(7|14|30)$/.test(b.code))
-        .map((b) => ({ code: b.code as StreakBadgeCode, days: Number(b.code.slice(7)) as 7 | 14 | 30, earned_at: b.earnedAt })),
+        .filter((b) => /^streak_\d+$/.test(b.code))
+        .map((b) => ({ code: b.code as StreakBadgeCode, days: Number(b.code.slice(7)), earned_at: b.earnedAt }))
+        .sort((a, b) => a.days - b.days),
       just_earned: justEarned,
-      next_milestone: nextMilestone(s.count),
+      next_milestone: nextMilestone(s.count, s.plan.milestones),
+      profile: s.plan.profile,
+      milestones: [...s.plan.milestones],
+      reason: planReason(s.plan, t.goal, base, overridden),
     };
   }
 

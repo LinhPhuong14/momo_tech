@@ -100,6 +100,17 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
 - **Phương án:** chưa làm push notification 20:00; câu nhắc của FLOW 6.4 hiện trên màn `/streak` theo trạng thái hôm nay. `/demo` cũng lấy streak từ API, offline vẫn dùng `DEMO_STREAK`.
   **Lý do:** push cần service worker + lịch gửi phía server, không chạy được trên Render free; câu nhắc trong app vẫn đúng nội dung spec.
 
+## 2026-11-27 · Daily streak cá nhân hóa
+
+- **Phương án:** mục tiêu ngày và các mốc streak không cố định mà điều chỉnh theo tỉ lệ ngày vượt mục tiêu trong 30 ngày gần nhất của từng người: ít vượt (≤ 10%) có mốc 7 · 14 · 30 · 60; đang tập (≤ 35%, hoặc chưa đủ dữ liệu) có mốc 3 · 7 · 14 · 30; hay vượt (> 35%) có mốc 2 · 4 · 7 · 14 · 30 và mục tiêu ngày được nới tạm (tối đa +20%, không vượt phần ngân sách còn lại), siết dần 5% sau mỗi mốc đạt được.
+  **Lý do:** người hay vượt cần chiến thắng nhỏ sớm để có động lực bám tiếp, còn người ít vượt cần mốc xa hơn để streak còn ý nghĩa; con số do hệ thống tính nên luôn giải thích được và không phụ thuộc vào trợ lý.
+- **Phương án:** hồ sơ và mức nới được tính theo tuần (bắt đầu thứ hai), chỉ từ dữ liệu trước tuần đó; mức nới trừ 5% cho mỗi mốc mà chuỗi đã chạm vào đầu tuần.
+  **Lý do:** hồ sơ đổi tối đa một lần mỗi tuần mà không cần lưu thêm bảng hay chạy cron, và mục tiêu của những ngày đã qua không bị tính lại làm gãy chuỗi.
+- **Phương án:** huy hiệu đã đạt ở thang cũ luôn được giữ; mốc thấp hơn chuỗi hiện tại (ví dụ khi thang đổi sang mốc sớm hơn) được trao lặng lẽ, chỉ mốc vừa chạm hôm nay mới hiện lời chúc. Ví ăn mừng từ mốc đầu tiên trong thang của từng người thay cho ngưỡng cố định 3 ngày.
+  **Lý do:** người dùng không mất thành quả khi đổi hồ sơ, và không bị chúc mừng dồn dập cho những mốc đã qua.
+- **Phương án:** seed demo có lịch sử rõ ràng: Minh Anh hay vượt (hôm qua luôn có bữa lẩu vượt mục tiêu nên streak ≤ 1), Quang Huy chi đều và cứ 5 ngày vượt 1 (hồ sơ đang tập, 6 ngày đã qua mốc 3, chi thêm trong mục tiêu là chạm mốc 7).
+  **Lý do:** giám khảo thấy hai thang mốc khác nhau ở hai tài khoản vào bất kỳ ngày nào, và cảnh A không bị Ví ăn mừng chen vào.
+
 ## 2026-11-29 · Bù phần còn thiếu so với FLOW 1.4, 2.2, 5.5, 5.8
 
 - **Phương án:** onboarding bước 3A nhập CSV `date,amount,category,merchant,description`: web đọc file, xem trước 5 dòng đầu; `POST /api/transactions/import` nhận nguyên nội dung file (`text/csv`), đọc lại bằng cùng hàm `parseTransactionsCsv` (`shared/src/csv.ts`) và ghi bằng một câu INSERT; có dòng sai thì 400, không lưu dòng nào. Chấp nhận thêm dấu `;`, BOM, ngày `DD/MM/YYYY`, số `45.000`, danh mục không dấu; ngày từ đầu tháng 12 tháng trước tới hôm nay, tối đa 500 dòng / 256 KB. Template tải về sinh theo tháng hiện tại.
