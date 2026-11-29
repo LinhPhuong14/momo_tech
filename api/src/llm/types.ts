@@ -1,9 +1,23 @@
 export type LlmTier = 'fast' | 'smart';
 
-export interface LlmMessage {
-  role: 'user' | 'assistant';
-  content: string;
+/** Tool mô tả theo JSON Schema; provider tự đổi sang định dạng của SDK. */
+export interface LlmToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
 }
+
+export interface LlmToolCall {
+  id: string;
+  name: string;
+  /** Đã JSON.parse; undefined nếu model trả JSON hỏng. Luôn validate bằng zod trước khi chạy. */
+  arguments: unknown;
+}
+
+export type LlmMessage =
+  | { role: 'user'; content: string }
+  | { role: 'assistant'; content: string; toolCalls?: LlmToolCall[] }
+  | { role: 'tool'; toolCallId: string; name: string; content: string };
 
 export interface LlmRequest {
   /** Nhãn để log/đo: 'intent' | 'answer' | 'explain' … */
@@ -15,6 +29,8 @@ export interface LlmRequest {
   json?: boolean;
   maxTokens?: number;
   temperature?: number;
+  /** Tool model được phép gọi (agent). Không có → chat thường. */
+  tools?: LlmToolSpec[];
   /** Kết quả giả lập khi LLM_PROVIDER=mock (test/CI/offline). Bắt buộc để mọi đường đi test được. */
   mock: () => string;
 }
@@ -26,6 +42,8 @@ export interface LlmResult {
   latencyMs: number;
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Tool model muốn gọi ở lượt này (rỗng/undefined = model trả lời xong). */
+  toolCalls?: LlmToolCall[];
 }
 
 export interface LlmProvider {

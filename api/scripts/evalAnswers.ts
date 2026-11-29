@@ -86,7 +86,8 @@ const notFin = rows.filter((r) => r.intent !== 'financial_query');
 const lat = rows.map((r) => r.ms).sort((a, b) => a - b);
 const pct = (p: number) => lat[Math.min(lat.length - 1, Math.ceil(lat.length * p) - 1)] ?? 0;
 
-console.log(`provider=${llm.providerName} model=${cfg.LLM_MODEL_SMART} prompt=${PROMPT_VERSION} n=${rows.length}`);
+console.log(`provider=${llm.providerName} model=${llm.modelFor('smart')} prompt=${PROMPT_VERSION} n=${rows.length}`);
+if (llm.usage.fallbacks > 0) console.log(`⚠ ${llm.usage.fallbacks}/${llm.usage.calls} lần gọi chạy bằng provider dự phòng, số đo bị trộn`);
 for (const r of rows) {
   const flags = [
     r.usedLlm ? 'llm' : 'tpl',
@@ -109,7 +110,7 @@ console.log(
 mkdirSync(new URL('../eval/results/', import.meta.url), { recursive: true });
 writeFileSync(
   new URL(`../eval/results/answers-${llm.providerName}-${Date.now()}.json`, import.meta.url),
-  JSON.stringify({ provider: llm.providerName, model: cfg.LLM_MODEL_SMART, prompt: PROMPT_VERSION, blockRate, rows }, null, 2),
+  JSON.stringify({ provider: llm.providerName, model: llm.modelFor('smart'), fallbacks: llm.usage.fallbacks, prompt: PROMPT_VERSION, blockRate, rows }, null, 2),
 );
 
 const pass = leaks.length === 0 && tooLong.length === 0 && ai.length === 0 && blockRate <= 0.1;

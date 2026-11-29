@@ -11,7 +11,7 @@ const { app, deps } = createApp({ cfg, repo, logger: log });
 
 app.listen(cfg.PORT, () => {
   log.info(
-    { port: cfg.PORT, dataSource: cfg.DATA_SOURCE, llm: deps.llm.providerName, models: [cfg.LLM_MODEL_FAST, cfg.LLM_MODEL_SMART] },
+    { port: cfg.PORT, dataSource: cfg.DATA_SOURCE, llm: deps.llm.providerName, models: [deps.llm.modelFor('fast'), deps.llm.modelFor('smart')] },
     'api ready',
   );
 });

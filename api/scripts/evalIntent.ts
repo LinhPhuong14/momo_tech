@@ -44,7 +44,8 @@ const slotAcc = rows.filter((r) => r.slotsOk).length / rows.length;
 const lat = rows.map((r) => r.ms).sort((a, b) => a - b);
 const p95 = lat[Math.min(lat.length - 1, Math.ceil(lat.length * 0.95) - 1)] ?? 0;
 
-console.log(`provider=${llm.providerName} model=${cfg.LLM_MODEL_FAST} prompt=${PROMPT_VERSION}`);
+console.log(`provider=${llm.providerName} model=${llm.modelFor('fast')} prompt=${PROMPT_VERSION}`);
+if (llm.usage.fallbacks > 0) console.log(`⚠ ${llm.usage.fallbacks}/${llm.usage.calls} lần gọi chạy bằng provider dự phòng, số đo bị trộn`);
 for (const r of rows.filter((x) => !x.slotsOk)) {
   console.log(`${r.ok ? '~ slot' : '✗ intent'}  "${r.text}" → ${JSON.stringify(r.got)}`);
 }
@@ -53,6 +54,6 @@ console.log(`intent accuracy: ${(acc * 100).toFixed(1)}%  | intent+slot: ${(slot
 mkdirSync(new URL('../eval/results/', import.meta.url), { recursive: true });
 writeFileSync(
   new URL(`../eval/results/${llm.providerName}-${Date.now()}.json`, import.meta.url),
-  JSON.stringify({ provider: llm.providerName, model: cfg.LLM_MODEL_FAST, prompt: PROMPT_VERSION, acc, slotAcc, p95, rows }, null, 2),
+  JSON.stringify({ provider: llm.providerName, model: llm.modelFor('fast'), fallbacks: llm.usage.fallbacks, prompt: PROMPT_VERSION, acc, slotAcc, p95, rows }, null, 2),
 );
 process.exit(acc >= 0.9 ? 0 : 1);

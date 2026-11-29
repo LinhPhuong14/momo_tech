@@ -17,6 +17,8 @@ services:
         sync: false # dán chuỗi Neon
       - key: LLM_PROVIDER
         sync: false
+      - key: LLM_FALLBACK
+        sync: false # none | openai | anthropic
       - key: OPENAI_API_KEY
         sync: false
       - key: ANTHROPIC_API_KEY
@@ -25,6 +27,8 @@ services:
         sync: false
       - key: LLM_MODEL_SMART
         sync: false
+      - key: CHAT_AGENT
+        value: 'false' # bật sau khi eval:agent đạt với provider prod
       - key: JWT_SECRET
         generateValue: true
       - key: CORS_ORIGIN

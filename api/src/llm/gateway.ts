@@ -2,60 +2,112 @@ import type { Logger } from 'pino';
 import type { Config } from '../config';
 import { AnthropicProvider } from './providers/anthropic';
 import { OpenAIProvider } from './providers/openai';
-import { LlmError, type LlmProvider, type LlmRequest, type LlmResult } from './types';
+import { LlmError, type LlmProvider, type LlmRequest, type LlmResult, type LlmTier } from './types';
+
+type GatewayConfig = Pick<
+  Config,
+  'LLM_PROVIDER' | 'OPENAI_API_KEY' | 'ANTHROPIC_API_KEY' | 'LLM_MODEL_FAST' | 'LLM_MODEL_SMART' | 'LLM_TIMEOUT_MS'
+> &
+  Partial<
+    Pick<
+      Config,
+      | 'LLM_OMIT_TEMPERATURE'
+      | 'LLM_FALLBACK'
+      | 'LLM_FALLBACK_COOLDOWN_MS'
+      | 'VLLM_BASE_URL'
+      | 'VLLM_API_KEY'
+      | 'VLLM_MODEL_FAST'
+      | 'VLLM_MODEL_SMART'
+      | 'VLLM_TIMEOUT_MS'
+    >
+  >;
+
+interface Route {
+  provider: LlmProvider;
+  models: Record<LlmTier, string>;
+}
 
 /**
  * Cổng duy nhất để gọi LLM. Service không import SDK trực tiếp.
  * - mock: trả req.mock(), không gọi mạng (test/CI/offline demo).
+ * - LLM_FALLBACK: provider chính lỗi/timeout → gọi provider dự phòng ngay trong cùng request.
+ *   Sau lỗi, provider chính bị bỏ qua LLM_FALLBACK_COOLDOWN_MS để không request nào phải chờ timeout lại.
  * - timeout + retry nằm trong SDK; ở đây chuẩn hóa lỗi + log latency/token.
  */
 export class LlmGateway {
-  private provider: LlmProvider | null;
-  private models: Record<'fast' | 'smart', string>;
-  /** Đếm token để theo dõi chi phí (xem GET /api/health). */
-  readonly usage = { calls: 0, failures: 0, inputTokens: 0, outputTokens: 0 };
+  private primary: Route | null;
+  private fallback: Route | null;
+  private primaryDownUntil = 0;
+  /** Đếm token để theo dõi chi phí (xem GET /api/health). fallbacks = số lần phải dùng provider dự phòng. */
+  readonly usage = { calls: 0, failures: 0, fallbacks: 0, inputTokens: 0, outputTokens: 0 };
 
   constructor(
-    private cfg: Pick<
-      Config,
-      'LLM_PROVIDER' | 'OPENAI_API_KEY' | 'ANTHROPIC_API_KEY' | 'LLM_MODEL_FAST' | 'LLM_MODEL_SMART' | 'LLM_TIMEOUT_MS'
-    > & { LLM_OMIT_TEMPERATURE?: boolean },
+    private cfg: GatewayConfig,
     private log?: Logger,
+    private now: () => number = Date.now,
   ) {
-    const sendTemp = !cfg.LLM_OMIT_TEMPERATURE;
-    this.provider =
-      cfg.LLM_PROVIDER === 'openai'
-        ? new OpenAIProvider(cfg.OPENAI_API_KEY!, cfg.LLM_TIMEOUT_MS, sendTemp)
-        : cfg.LLM_PROVIDER === 'anthropic'
-          ? new AnthropicProvider(cfg.ANTHROPIC_API_KEY!, cfg.LLM_TIMEOUT_MS, sendTemp)
-          : null;
-    this.models = { fast: cfg.LLM_MODEL_FAST, smart: cfg.LLM_MODEL_SMART };
+    const fallbackKind = cfg.LLM_FALLBACK ?? 'none';
+    this.primary = buildRoute(cfg, cfg.LLM_PROVIDER, fallbackKind !== 'none');
+    this.fallback = this.primary && fallbackKind !== 'none' ? buildRoute(cfg, fallbackKind, false) : null;
   }
 
   get providerName(): string {
-    return this.provider?.name ?? 'mock';
+    if (!this.primary) return 'mock';
+    return this.fallback ? `${this.primary.provider.name}+${this.fallback.provider.name}` : this.primary.provider.name;
+  }
+
+  /** Model của provider chính theo tier (để log/eval); mock → 'mock'. */
+  modelFor(tier: LlmTier): string {
+    return this.primary?.models[tier] ?? 'mock';
   }
 
   async complete(req: LlmRequest): Promise<LlmResult> {
-    const started = Date.now();
-    const model = this.provider ? this.models[req.tier] : 'mock';
     this.usage.calls++;
+    if (!this.primary) {
+      return { text: req.mock(), provider: 'mock', model: 'mock', latencyMs: 0, inputTokens: null, outputTokens: null };
+    }
+    const skipPrimary = this.fallback !== null && this.now() < this.primaryDownUntil;
+    if (!skipPrimary) {
+      try {
+        return await this.call(this.primary, req);
+      } catch (err) {
+        if (!this.fallback) {
+          this.usage.failures++;
+          throw err;
+        }
+        this.primaryDownUntil = this.now() + (this.cfg.LLM_FALLBACK_COOLDOWN_MS ?? 60_000);
+        this.log?.warn(
+          { llm: { tag: req.tag, from: this.primary.provider.name, to: this.fallback.provider.name } },
+          'llm fallback',
+        );
+      }
+    }
+    this.usage.fallbacks++;
     try {
-      const out = this.provider
-        ? await this.provider.complete(model, req)
-        : { text: req.mock(), inputTokens: null, outputTokens: null };
-      const result: LlmResult = { ...out, provider: this.providerName, model, latencyMs: Date.now() - started };
+      return await this.call(this.fallback!, req);
+    } catch (err) {
+      this.usage.failures++;
+      throw err;
+    }
+  }
+
+  private async call(route: Route, req: LlmRequest): Promise<LlmResult> {
+    const started = this.now();
+    const model = route.models[req.tier];
+    const provider = route.provider.name;
+    try {
+      const out = await route.provider.complete(model, req);
+      const result: LlmResult = { ...out, provider, model, latencyMs: this.now() - started };
       this.usage.inputTokens += out.inputTokens ?? 0;
       this.usage.outputTokens += out.outputTokens ?? 0;
       this.log?.info(
-        { llm: { tag: req.tag, model, ms: result.latencyMs, in: out.inputTokens, out: out.outputTokens } },
+        { llm: { tag: req.tag, provider, model, ms: result.latencyMs, in: out.inputTokens, out: out.outputTokens } },
         'llm call',
       );
       return result;
     } catch (err) {
-      this.usage.failures++;
       const e = toLlmError(err);
-      this.log?.warn({ llm: { tag: req.tag, model, ms: Date.now() - started, code: e.code } }, e.message);
+      this.log?.warn({ llm: { tag: req.tag, provider, model, ms: this.now() - started, code: e.code } }, e.message);
       throw e;
     }
   }
@@ -81,6 +133,29 @@ export function extractJson(text: string): unknown {
     } catch {
       return undefined;
     }
+  }
+}
+
+function buildRoute(cfg: GatewayConfig, kind: GatewayConfig['LLM_PROVIDER'], hasFallback: boolean): Route | null {
+  const sendTemp = !cfg.LLM_OMIT_TEMPERATURE;
+  const cloudModels = { fast: cfg.LLM_MODEL_FAST, smart: cfg.LLM_MODEL_SMART };
+  switch (kind) {
+    case 'openai':
+      return { provider: new OpenAIProvider(cfg.OPENAI_API_KEY!, cfg.LLM_TIMEOUT_MS, sendTemp), models: cloudModels };
+    case 'anthropic':
+      return { provider: new AnthropicProvider(cfg.ANTHROPIC_API_KEY!, cfg.LLM_TIMEOUT_MS, sendTemp), models: cloudModels };
+    case 'vllm':
+      return {
+        provider: new OpenAIProvider(cfg.VLLM_API_KEY || 'EMPTY', cfg.VLLM_TIMEOUT_MS ?? 3000, sendTemp, {
+          name: 'vllm',
+          baseURL: cfg.VLLM_BASE_URL,
+          // Có dự phòng thì không retry: lỗi là chuyển ngay, đỡ tốn thời gian của request.
+          maxRetries: hasFallback ? 0 : 1,
+        }),
+        models: { fast: cfg.VLLM_MODEL_FAST ?? 'momo-llm', smart: cfg.VLLM_MODEL_SMART ?? 'momo-llm' },
+      };
+    default:
+      return null;
   }
 }
 

@@ -414,7 +414,17 @@ export function buildRouter(d: Deps): Router {
   });
   r.post('/chat', auth, chatLimiter, async (req, res) => {
     const b = z.object({ message: z.string().trim().min(1).max(500), session_id: z.string().min(1).max(100) }).parse(req.body);
-    const out = await handleChat({ repo: d.repo, llm: d.llm, sessions: d.sessions }, userIdOf(res), b.session_id, b.message);
+    const out = await handleChat(
+      {
+        repo: d.repo,
+        llm: d.llm,
+        sessions: d.sessions,
+        agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS } : undefined,
+      },
+      userIdOf(res),
+      b.session_id,
+      b.message,
+    );
     const { debug, ...body } = out;
     res.json(req.query.debug === '1' && d.cfg.DEMO_MODE ? { ...body, debug } : body);
   });

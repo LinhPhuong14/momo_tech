@@ -27,6 +27,10 @@ const QUICK: Record<string, Omit<IntentResult, 'source'>> = {
   'goi y tiet kiem cho thang sau?': { intent: 'financial_query', intentType: null, maxBudget: null, categoryHint: null, topic: 'saving_tips' },
 };
 
+export function isQuickReply(text: string): boolean {
+  return normalizeVN(text) in QUICK;
+}
+
 // ───────── Heuristic (fallback khi LLM lỗi + bản mock) ─────────
 const has = (s: string, words: string[]) => words.some((w) => new RegExp(`(^|[^a-z])${w}([^a-z]|$)`).test(s));
 

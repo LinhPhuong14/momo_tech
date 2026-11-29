@@ -1,31 +1,87 @@
 import OpenAI from 'openai';
-import type { LlmProvider, LlmRequest } from '../types';
+import type { LlmMessage, LlmProvider, LlmRequest, LlmToolCall } from '../types';
 
+export const OPENAI_BASE_URL = 'https://api.openai.com/v1';
+
+export interface OpenAIProviderOptions {
+  /** Tên hiện ở log và /api/health: 'openai' hoặc 'vllm'. */
+  name?: string;
+  /** Ghi rõ để SDK không tự đọc biến môi trường OPENAI_BASE_URL. */
+  baseURL?: string;
+  maxRetries?: number;
+}
+
+/** Dùng cho OpenAI và mọi server tương thích OpenAI (vLLM). */
 export class OpenAIProvider implements LlmProvider {
-  readonly name = 'openai';
+  readonly name: string;
   private client: OpenAI;
 
   constructor(
     apiKey: string,
     timeoutMs: number,
     private sendTemperature = true,
+    opts: OpenAIProviderOptions = {},
   ) {
-    // SDK tự retry 429/5xx; giới hạn 1 lần để giữ p95 < 5s.
-    this.client = new OpenAI({ apiKey, timeout: timeoutMs, maxRetries: 1 });
+    this.name = opts.name ?? 'openai';
+    // SDK tự retry 429/5xx; mặc định giới hạn 1 lần để giữ p95 < 5s.
+    this.client = new OpenAI({
+      apiKey,
+      baseURL: opts.baseURL ?? OPENAI_BASE_URL,
+      timeout: timeoutMs,
+      maxRetries: opts.maxRetries ?? 1,
+    });
   }
 
   async complete(model: string, req: LlmRequest) {
     const res = await this.client.chat.completions.create({
       model,
-      messages: [{ role: 'system', content: req.system }, ...req.messages],
+      messages: [{ role: 'system', content: req.system }, ...req.messages.map(toOpenAIMessage)],
       max_completion_tokens: req.maxTokens ?? 300,
       ...(this.sendTemperature && req.temperature !== undefined ? { temperature: req.temperature } : {}),
       ...(req.json ? { response_format: { type: 'json_object' as const } } : {}),
+      ...(req.tools?.length
+        ? {
+            tools: req.tools.map((t) => ({
+              type: 'function' as const,
+              function: { name: t.name, description: t.description, parameters: t.parameters },
+            })),
+            tool_choice: 'auto' as const,
+          }
+        : {}),
     });
+    const msg = res.choices[0]?.message;
+    const toolCalls: LlmToolCall[] = (msg?.tool_calls ?? []).flatMap((tc) =>
+      tc.type === 'function' ? [{ id: tc.id, name: tc.function.name, arguments: safeParse(tc.function.arguments) }] : [],
+    );
     return {
-      text: res.choices[0]?.message?.content ?? '',
+      text: msg?.content ?? '',
       inputTokens: res.usage?.prompt_tokens ?? null,
       outputTokens: res.usage?.completion_tokens ?? null,
+      ...(toolCalls.length ? { toolCalls } : {}),
     };
+  }
+}
+
+export function toOpenAIMessage(m: LlmMessage): OpenAI.Chat.ChatCompletionMessageParam {
+  if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: m.content };
+  if (m.role === 'assistant' && m.toolCalls?.length) {
+    return {
+      role: 'assistant',
+      content: m.content || null,
+      tool_calls: m.toolCalls.map((c) => ({
+        id: c.id,
+        type: 'function' as const,
+        function: { name: c.name, arguments: JSON.stringify(c.arguments ?? {}) },
+      })),
+    };
+  }
+  return { role: m.role, content: m.content };
+}
+
+function safeParse(s: string): unknown {
+  try {
+    return JSON.parse(s || '{}');
+  } catch {
+    return undefined;
   }
 }

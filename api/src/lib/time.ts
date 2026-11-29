@@ -61,3 +61,18 @@ export function previousMonth(month: string): string {
 export function firstDayOfMonth(month: string): string {
   return `${month}-01`;
 }
+
+const timeFmt = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: VN_TZ,
+  hour: '2-digit',
+  minute: '2-digit',
+  day: '2-digit',
+  month: '2-digit',
+  hour12: false,
+});
+
+/** ISO → 'HH:MM dd/MM' theo giờ VN (hiển thị lịch sử tái phân bổ). */
+export function formatTimeVN(iso: string): string {
+  const parts = Object.fromEntries(timeFmt.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`;
+}

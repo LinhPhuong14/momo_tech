@@ -1,26 +1,35 @@
-import { CATEGORY_LABELS, CHAT_MAX_TURNS, formatShortVND, formatVND, type ChatResponse } from '@app/shared';
+import { CHAT_MAX_TURNS, type ChatResponse } from '@app/shared';
+import { AgentFailure, runAgent } from '../agent/agent';
 import type { Repo } from '../data/types';
 import { answerFinancial } from '../llm/answer';
-import type { LlmGateway } from '../llm/gateway';
-import { classifyIntent, type IntentResult } from '../llm/intent';
+import { LlmGateway } from '../llm/gateway';
+import { classifyIntent, isQuickReply } from '../llm/intent';
 import { LIMIT_REPLY, OUT_OF_SCOPE_REPLY } from '../llm/prompts';
-import { recommend } from '../services/recommendation';
+import type { LlmMessage } from '../llm/types';
 import { buildFinanceContext, type FinanceContext } from './context';
+import { recommendationReply } from './recommendReply';
 import type { SessionStore } from './session';
 
 export interface ChatDeps {
   repo: Repo;
   llm: LlmGateway;
   sessions: SessionStore;
+  /** Bật chế độ agent có tool (CHAT_AGENT=true). Không có → chỉ dùng pipeline. */
+  agent?: { deadlineMs: number; maxSteps: number };
 }
 
+/** Gateway mock: pipeline chạy bằng heuristic + câu mẫu, không gọi mạng. Dùng làm đường lui của agent. */
+const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock', LLM_MODEL_SMART: 'mock', LLM_TIMEOUT_MS: 1 });
+
+type ChatResult = Pick<ChatResponse, 'reply' | 'intent' | 'recommendation_cards'> & { debug: Record<string, unknown> };
+
 /**
- * Pipeline /api/chat:
- * 1. giới hạn phiên → 2. phân loại intent (quick reply → LLM → heuristic)
- * 3. dựng context số liệu (code tính) → 4. rẽ nhánh:
- *    financial: LLM diễn đạt + number guard (fallback câu mẫu)
- *    recommendation: truy vấn dataset + câu dẫn mẫu (không LLM → nhanh, không sai số)
- *    out_of_scope: câu từ chối mẫu
+ * /api/chat:
+ * 1. giới hạn phiên → 2. dựng context số liệu (code tính) → 3. trả lời:
+ *    - CHAT_AGENT bật + provider thật + không phải quick reply → agent có tool (agent/agent.ts).
+ *      Agent lỗi/timeout/bị chặn → pipeline offline (heuristic + câu mẫu, luôn đúng số).
+ *    - Ngược lại → pipeline: phân loại intent (quick reply → LLM → heuristic), rồi
+ *      financial: LLM diễn đạt + number guard; recommendation: dataset + câu dẫn mẫu; out_of_scope: câu mẫu.
  */
 export async function handleChat(
   deps: ChatDeps,
@@ -33,56 +42,59 @@ export async function handleChat(
     return { reply: LIMIT_REPLY, turn_count: session.turns, max_turns: CHAT_MAX_TURNS, intent: 'limit_reached', recommendation_cards: null };
   }
 
-  const intent = await classifyIntent(deps.llm, message);
   const ctx = await buildFinanceContext(deps.repo, userId);
+  const useAgent = deps.agent !== undefined && deps.llm.providerName !== 'mock' && !isQuickReply(message);
 
-  let reply: string;
-  let cards: ChatResponse['recommendation_cards'] = null;
-  let debug: Record<string, unknown> = { intent };
-
-  if (intent.intent === 'out_of_scope') {
-    reply = OUT_OF_SCOPE_REPLY;
-  } else if (intent.intent === 'recommendation_query') {
-    const r = recommendationReply(ctx, intent, message);
-    reply = r.reply;
-    cards = r.cards.length > 0 ? r.cards : null;
-    debug = { ...debug, budget: r.budget };
+  let out: ChatResult;
+  if (useAgent) {
+    const t0 = Date.now();
+    try {
+      const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx }, message, session.history, deps.agent!);
+      out = {
+        reply: a.reply,
+        intent: a.intent,
+        recommendation_cards: a.cards,
+        debug: { mode: 'agent', toolsUsed: a.toolsUsed, steps: a.steps, usedLlm: true, ms: Date.now() - t0 },
+      };
+    } catch (err) {
+      if (!(err instanceof AgentFailure)) throw err;
+      const p = await runPipeline(OFFLINE_LLM, ctx, message, session.history);
+      out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, ms: Date.now() - t0 } };
+    }
   } else {
-    const a = await answerFinancial(deps.llm, ctx, intent, message, session.history);
-    reply = a.reply;
-    debug = { ...debug, usedLlm: a.usedLlm, guardBlocked: a.guardBlocked };
+    out = await runPipeline(deps.llm, ctx, message, session.history);
   }
 
-  deps.sessions.record(session, message, reply);
-  return { reply, turn_count: session.turns, max_turns: CHAT_MAX_TURNS, intent: intent.intent, recommendation_cards: cards, debug };
+  deps.sessions.record(session, message, out.reply);
+  return {
+    reply: out.reply,
+    turn_count: session.turns,
+    max_turns: CHAT_MAX_TURNS,
+    intent: out.intent,
+    recommendation_cards: out.recommendation_cards,
+    debug: out.debug,
+  };
 }
 
-function recommendationReply(ctx: FinanceContext, intent: IntentResult, text: string) {
-  const catKey = intent.categoryHint ?? (intent.intentType === 'food' ? 'food' : 'shopping');
-  const cat = ctx.categories.find((c) => c.key === catKey);
-  const label = cat?.label ?? CATEGORY_LABELS[catKey as keyof typeof CATEGORY_LABELS] ?? 'danh mục này';
-
-  // Ngân sách: số người dùng nêu; nếu không nêu → phần còn lại chia đều cho số ngày còn lại.
-  const derived = intent.maxBudget === null;
-  const budget = intent.maxBudget ?? cat?.perDayLeft ?? 0;
-  const res = recommend({ intentType: intent.intentType ?? 'food', budget, text });
-
-  if (res.cards.length === 0) {
-    const extra = derived && cat && (cat.remaining ?? 0) <= 0 ? ` ${label} tháng này đã hết ngân sách.` : '';
-    return { reply: `${res.message ?? ''}${extra}`.trim(), cards: [], budget };
+async function runPipeline(llm: LlmGateway, ctx: FinanceContext, message: string, history: LlmMessage[]): Promise<ChatResult> {
+  const intent = await classifyIntent(llm, message);
+  if (intent.intent === 'out_of_scope') {
+    return { reply: OUT_OF_SCOPE_REPLY, intent: intent.intent, recommendation_cards: null, debug: { mode: 'pipeline', intent } };
   }
-
-  const short = formatShortVND(budget);
-  let intro =
-    intent.intentType === 'grocery'
-      ? `Với ${short} bạn có thể mua trọn bộ cho bữa ăn tự nấu:`
-      : intent.intentType === 'product'
-        ? `Với ${short} cho ${label}, đây là vài món đáng cân nhắc:`
-        : `Với ${short} cho ${label} hôm nay, đây là một số gợi ý phù hợp:`;
-  if (derived) intro = `${label} còn khoảng ${formatVND(budget)} cho hôm nay. ${intro}`;
-  // Cảnh báo nhẹ khi số người dùng nêu lớn hơn phần còn lại của danh mục
-  if (!derived && cat?.remaining !== null && cat?.remaining !== undefined && budget > cat.remaining) {
-    intro += ` Lưu ý: ${label} tháng này chỉ còn ${formatVND(Math.max(0, cat.remaining))}.`;
+  if (intent.intent === 'recommendation_query') {
+    const r = recommendationReply(ctx, intent, message);
+    return {
+      reply: r.reply,
+      intent: intent.intent,
+      recommendation_cards: r.cards.length > 0 ? r.cards : null,
+      debug: { mode: 'pipeline', intent, budget: r.budget },
+    };
   }
-  return { reply: intro, cards: res.cards, budget };
+  const a = await answerFinancial(llm, ctx, intent, message, history);
+  return {
+    reply: a.reply,
+    intent: intent.intent,
+    recommendation_cards: null,
+    debug: { mode: 'pipeline', intent, usedLlm: a.usedLlm, guardBlocked: a.guardBlocked },
+  };
 }

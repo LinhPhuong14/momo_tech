@@ -14,7 +14,8 @@
     "eval:answers": "tsx --env-file-if-exists=.env scripts/evalAnswers.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
-    "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts"
+    "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "eval:agent": "tsx --env-file-if-exists=.env scripts/evalAgent.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

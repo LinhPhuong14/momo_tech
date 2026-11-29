@@ -4,7 +4,18 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().default(8080),
   DATA_SOURCE: z.enum(['memory', 'postgres']).default('memory'),
   DATABASE_URL: z.string().optional(),
-  LLM_PROVIDER: z.enum(['mock', 'openai', 'anthropic']).default('mock'),
+  /** Provider chính. vllm = server tự host tương thích OpenAI (chỉ để test, xem VLLM_*). */
+  LLM_PROVIDER: z.enum(['mock', 'openai', 'anthropic', 'vllm']).default('mock'),
+  /** Provider dự phòng khi provider chính lỗi/timeout. Dùng LLM_MODEL_FAST/SMART và key của chính nó. */
+  LLM_FALLBACK: z.enum(['none', 'openai', 'anthropic']).default('none'),
+  /** Sau một lần provider chính lỗi, bỏ qua nó trong khoảng này và gọi thẳng dự phòng. */
+  LLM_FALLBACK_COOLDOWN_MS: z.coerce.number().int().min(0).default(60_000),
+  VLLM_BASE_URL: z.string().url().optional(),
+  VLLM_API_KEY: z.string().optional(),
+  VLLM_MODEL_FAST: z.string().default('momo-llm'),
+  VLLM_MODEL_SMART: z.string().default('momo-llm'),
+  /** Ngắn hơn LLM_TIMEOUT_MS để còn thời gian gọi dự phòng mà vẫn giữ p95 < 5s. */
+  VLLM_TIMEOUT_MS: z.coerce.number().default(3000),
   OPENAI_API_KEY: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
   LLM_MODEL_FAST: z.string().default('gpt-4o-mini'),
@@ -15,6 +26,15 @@ const EnvSchema = z.object({
     .string()
     .default('false')
     .transform((v) => v === 'true'),
+  /** true = /api/chat dùng agent có tool (cần provider thật); lỗi/timeout → pipeline tất định. */
+  CHAT_AGENT: z
+    .string()
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Tổng thời gian tối đa cho vòng agent, để p95 /api/chat < 5s. */
+  AGENT_DEADLINE_MS: z.coerce.number().int().min(500).default(4000),
+  /** Số lượt gọi model tối đa trong một tin nhắn. */
+  AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(8).default(4),
   JWT_SECRET: z.string().min(16).default('dev-secret-dev-secret-dev-secret'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   DEMO_MODE: z
@@ -30,11 +50,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (cfg.DATA_SOURCE === 'postgres' && !cfg.DATABASE_URL) {
     throw new Error('DATA_SOURCE=postgres cần DATABASE_URL');
   }
-  if (cfg.LLM_PROVIDER === 'openai' && !cfg.OPENAI_API_KEY) {
-    throw new Error('LLM_PROVIDER=openai cần OPENAI_API_KEY');
+  for (const [key, value] of [
+    ['LLM_PROVIDER', cfg.LLM_PROVIDER],
+    ['LLM_FALLBACK', cfg.LLM_FALLBACK],
+  ] as const) {
+    if (value === 'openai' && !cfg.OPENAI_API_KEY) throw new Error(`${key}=openai cần OPENAI_API_KEY`);
+    if (value === 'anthropic' && !cfg.ANTHROPIC_API_KEY) throw new Error(`${key}=anthropic cần ANTHROPIC_API_KEY`);
   }
-  if (cfg.LLM_PROVIDER === 'anthropic' && !cfg.ANTHROPIC_API_KEY) {
-    throw new Error('LLM_PROVIDER=anthropic cần ANTHROPIC_API_KEY');
+  if (cfg.LLM_PROVIDER === 'vllm' && !cfg.VLLM_BASE_URL) {
+    throw new Error('LLM_PROVIDER=vllm cần VLLM_BASE_URL');
+  }
+  if (cfg.LLM_FALLBACK !== 'none' && (cfg.LLM_PROVIDER === 'mock' || cfg.LLM_PROVIDER === cfg.LLM_FALLBACK)) {
+    throw new Error(`LLM_FALLBACK=${cfg.LLM_FALLBACK} phải khác LLM_PROVIDER và LLM_PROVIDER không được là mock`);
   }
   return cfg;
 }
