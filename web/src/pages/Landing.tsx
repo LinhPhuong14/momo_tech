@@ -66,6 +66,7 @@ export function Landing() {
       <Header />
       <main>
         <Hero />
+        <MoodSection />
         <Features />
         <Steps />
         <Assistant />
@@ -82,14 +83,19 @@ const signedIn = () => getSession() !== null;
 const startHref = () => (signedIn() ? '/dashboard' : '/auth?tab=register');
 const startLabel = () => (signedIn() ? 'Mở ứng dụng' : 'Tạo tài khoản');
 
-function PrimaryCta({ children, className = '' }: { children?: React.ReactNode; className?: string }) {
+function PrimaryCta({ children, className = '', size = 'md' }: { children?: React.ReactNode; className?: string; size?: 'sm' | 'md' }) {
+  const sm = size === 'sm';
   return (
     <Link
       href={startHref()}
-      className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-well bg-primary px-5 text-[15px] font-bold text-white shadow-cta transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-accent active:translate-y-0 ${className}`}
+      className={`group inline-flex items-center justify-center gap-2.5 rounded-full bg-primary font-bold text-white shadow-cta transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-accent active:translate-y-0 ${
+        sm ? 'min-h-[40px] pl-4 pr-1.5 text-[14px]' : 'min-h-[52px] pl-6 pr-2 text-[15px]'
+      } ${className}`}
     >
       {children ?? startLabel()}
-      <Icon name="arrow-right" size={18} />
+      <span className={`grid place-items-center rounded-full bg-white text-primary transition-transform duration-200 group-hover:translate-x-0.5 ${sm ? 'h-7 w-7' : 'h-9 w-9'}`}>
+        <Icon name="arrow-right" size={sm ? 15 : 17} />
+      </span>
     </Link>
   );
 }
@@ -98,12 +104,21 @@ function DemoLink({ className = '', children = 'Dùng thử demo' }: { className
   return (
     <Link
       href="/demo"
-      className={`inline-flex min-h-[44px] items-center justify-center rounded-well border border-line bg-white px-5 text-[15px] font-bold text-heading transition-colors hover:border-primary/40 hover:text-primary ${className}`}
+      className={`group inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-full border border-line bg-white pl-2 pr-6 text-[15px] font-bold text-heading transition-colors hover:border-primary/40 hover:text-primary ${className}`}
     >
+      <span className="grid h-9 w-9 place-items-center rounded-full bg-blush text-primary transition-colors group-hover:bg-primary group-hover:text-white">
+        <Icon name="play" size={15} />
+      </span>
       {children}
     </Link>
   );
 }
+
+/** Tiêu đề mục: chữ đậm, một cụm magenta đặc (không gradient — gradient chỉ dùng một lần ở H1). */
+function H2({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <h2 className={`text-balance text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em] ${className}`}>{children}</h2>;
+}
+const Em = ({ children }: { children: React.ReactNode }) => <span className="text-primary">{children}</span>;
 
 // ───────── Header ─────────
 
@@ -133,7 +148,7 @@ function Header() {
         <a href="#" aria-label={`${APP_NAME}, về đầu trang`}>
           <Wordmark className="text-[19px]" />
         </a>
-        <nav aria-label="Chính" className="hidden md:block">
+        <nav aria-label="Chính" className="hidden lg:block">
           <ul className="flex items-center gap-8 text-[15px] font-semibold text-body">
             {NAV.map((n) => (
               <li key={n.href}>
@@ -150,9 +165,9 @@ function Header() {
               Đăng nhập
             </Link>
           )}
-          <PrimaryCta className="hidden !min-h-[40px] !px-4 !text-[14px] sm:inline-flex" />
+          <PrimaryCta size="sm" className="hidden sm:inline-flex" />
           <button
-            className="grid h-10 w-10 place-items-center rounded-well text-heading hover:bg-well md:hidden"
+            className="grid h-10 w-10 place-items-center rounded-well text-heading hover:bg-well lg:hidden"
             aria-label={open ? 'Đóng menu' : 'Mở menu'}
             aria-expanded={open}
             aria-controls="mobile-menu"
@@ -163,7 +178,7 @@ function Header() {
         </div>
       </div>
       {open && (
-        <nav id="mobile-menu" aria-label="Menu" className="fade-in border-t border-line px-5 pb-5 md:hidden">
+        <nav id="mobile-menu" aria-label="Menu" className="fade-in border-t border-line px-5 pb-5 lg:hidden">
           <ul className="flex flex-col py-2 text-[16px] font-semibold">
             {NAV.map((n) => (
               <li key={n.href}>
@@ -194,28 +209,113 @@ function Header() {
 
 // ───────── Hero + preview ─────────
 
+const HERO_TAGS = ['Ngân sách theo danh mục', 'Báo trước ở 90%', 'Cân lại một chạm', 'Trợ lý tiếng Việt', 'Streak theo nhịp riêng'];
+
 function Hero() {
   return (
-    <section className="relative overflow-hidden">
-      <div aria-hidden className="hero-glow pointer-events-none absolute inset-0" />
-      <div aria-hidden className="hero-grid pointer-events-none absolute inset-0" />
-      <div className="relative mx-auto max-w-content px-5 pb-16 pt-6 text-center md:px-8 md:pb-28 md:pt-20">
-        <h1 className="text-balance mx-auto max-w-[17ch] text-[clamp(2.5rem,5.4vw,4.6rem)] font-bold leading-[1.04] tracking-[-0.04em]">
-          Nhìn nét mặt là biết <span className="grad-text">hôm nay chi tiêu ổn không</span>
-        </h1>
-        <p className="mx-auto mt-4 max-w-[56ch] text-[16px] leading-[1.55] text-body sm:mt-6 sm:text-[17px] sm:leading-[1.6] md:text-[18px]">
-          {APP_NAME} giúp người trẻ đi làm quản lý chi tiêu theo danh mục. Trợ lý Ví báo tình trạng ngân sách bằng nét mặt và
-          một câu ngắn, rồi gợi ý cách cân lại khi bạn lỡ chi quá tay.
-        </p>
-        <div className="mt-6 grid grid-cols-2 gap-2 sm:mt-8 sm:flex sm:items-center sm:justify-center sm:gap-3">
-          <PrimaryCta className="w-full !px-3 sm:w-auto sm:!px-5" />
-          <DemoLink className="w-full !px-3 sm:w-auto sm:!px-5" />
+    <section className="px-3 pt-2 md:px-5">
+      <div className="wash relative mx-auto max-w-[1320px] overflow-hidden rounded-[32px] border border-white shadow-panel">
+        <div aria-hidden className="hero-grid pointer-events-none absolute inset-0 opacity-70" />
+        <div className="relative mx-auto grid max-w-content items-center gap-10 px-5 pb-12 pt-10 xl:grid-cols-[1.05fr_1fr] xl:gap-6 md:px-8 md:pb-20 md:pt-16">
+          <div className="text-center xl:text-left">
+            <h1 className="text-balance mx-auto max-w-[15ch] text-[clamp(2.5rem,5.2vw,4.5rem)] font-bold leading-[1.03] tracking-[-0.04em] xl:mx-0">
+              Nhìn nét mặt là biết <span className="grad-text">hôm nay chi tiêu ổn không</span>
+            </h1>
+            <p className="mx-auto mt-5 max-w-[48ch] text-[16px] leading-[1.6] text-body sm:text-[17px] md:text-[18px] xl:mx-0">
+              {APP_NAME} giúp người trẻ đi làm quản lý chi tiêu theo danh mục. Trợ lý Ví báo tình trạng ngân sách bằng nét mặt và
+              một câu ngắn, rồi gợi ý cách cân lại khi bạn lỡ chi quá tay.
+            </p>
+            <div className="mt-7 flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center sm:justify-center xl:justify-start">
+              <PrimaryCta />
+              <DemoLink />
+            </div>
+            <p className="mt-4 text-[14px] text-body">
+              {signedIn() ? 'Bạn đang đăng nhập. Mở ứng dụng để xem ngân sách hôm nay.' : 'Đăng ký bằng email, hoặc dùng thử ngay với 2 tài khoản mẫu.'}
+            </p>
+            <ul className="mx-auto mt-7 flex max-w-[460px] flex-wrap justify-center gap-2 border-t border-line/80 pt-6 xl:mx-0 xl:justify-start" aria-label="Tính năng chính">
+              {HERO_TAGS.map((t) => (
+                <li key={t} className="rounded-full border border-line bg-white/70 px-3 py-1 text-[13px] font-semibold text-heading">
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <HeroArt />
         </div>
-        <p className="mt-4 text-[14px] text-body">
-          {signedIn() ? 'Bạn đang đăng nhập. Mở ứng dụng để xem ngân sách hôm nay.' : 'Đăng ký bằng email, hoặc dùng thử ngay với 2 tài khoản mẫu.'}
-        </p>
-        <MoodPreview />
       </div>
+    </section>
+  );
+}
+
+/** Hình sản phẩm của hero: màn chính của app trong vòng quỹ đạo, thẻ số dư tối phía sau, ba chip nổi. Số minh họa. */
+function HeroArt() {
+  const cats = SCENES[0]!.cats.slice(0, 2);
+  return (
+    <figure className="relative mx-auto w-full max-w-[520px] py-12 sm:aspect-square sm:py-0" aria-label="Minh họa màn hình chính của ứng dụng">
+      <div aria-hidden className="orbit absolute inset-[2%]" />
+      <div aria-hidden className="orbit absolute inset-[16%]" />
+      <div aria-hidden className="absolute inset-[22%] rounded-full bg-accent/10 blur-3xl" />
+
+      {/* thẻ số dư tối, lệch phía sau */}
+      <div className="plum-card absolute left-[6%] top-[14%] hidden w-[58%] rotate-[-8deg] rounded-[22px] p-4 text-white shadow-lift sm:block sm:p-5">
+        <p className="text-[12px] font-semibold text-white/70">Tháng 11 · còn chi được</p>
+        <p className="num mt-1 text-[clamp(1.25rem,3vw,1.75rem)] font-extrabold tracking-[-0.02em]">{formatVND(1_690_000)}</p>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15">
+          <div className="h-full w-[73%] rounded-full bg-gradient-to-r from-gold to-white" />
+        </div>
+        <p className="num mt-2 text-[11.5px] text-white/60">Đã chi 4.610.000đ / 6.300.000đ</p>
+      </div>
+
+      {/* màn chính: Ví + câu nói + 2 danh mục */}
+      <div className="relative mx-auto w-[92%] rotate-[2deg] rounded-[24px] border border-line bg-white p-3 shadow-lift sm:absolute sm:bottom-[10%] sm:right-[4%] sm:mx-0 sm:w-[66%] sm:rotate-[3deg] sm:p-4">
+        <div className="flex items-center gap-3 rounded-[16px] bg-well p-3">
+          <span className="vi-halo shrink-0">
+            <Vi mood="calm" size={58} labelled={false} />
+          </span>
+          <p className="text-[14px] font-bold leading-snug sm:text-[clamp(0.8rem,1.6vw,0.95rem)]">Mọi thứ vẫn xanh, tháng này còn {formatVND(1_690_000)}.</p>
+        </div>
+        <div className="mt-1 divide-y divide-line px-1">
+          {cats.map((c) => (
+            <CategoryRow key={c.key} c={c} />
+          ))}
+        </div>
+      </div>
+
+      {/* chip nổi */}
+      <div className="float-a absolute right-[2%] top-0 z-10 flex sm:top-[8%] items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-3.5 shadow-lift">
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-goldsoft text-goldink">
+          <Icon name="flame" size={17} />
+        </span>
+        <span className="text-[13px] font-bold">6 ngày liên tiếp</span>
+      </div>
+      <div className="float-b absolute bottom-0 left-0 z-10 flex sm:bottom-auto sm:top-[52%] items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-3.5 shadow-lift">
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-caution/10 text-cautionink">
+          <Icon name="bell" size={16} />
+        </span>
+        <span className="text-[13px] font-bold">Ăn uống chạm 90%</span>
+      </div>
+      <div className="float-c absolute bottom-[1%] left-[10%] hidden items-center sm:flex gap-2 rounded-full bg-primary py-1.5 pl-1.5 pr-3.5 text-white shadow-cta">
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
+          <Icon name="transfer" size={16} />
+        </span>
+        <span className="num text-[13px] font-bold">Giải trí → Ăn uống 150.000đ</span>
+      </div>
+      <figcaption className="sr-only">Số liệu minh họa.</figcaption>
+    </figure>
+  );
+}
+
+/** Ví đổi nét mặt theo 4 tình huống (bấm thử). Mục riêng ngay sau hero. */
+function MoodSection() {
+  return (
+    <section id="xem-vi" className="mx-auto max-w-content scroll-mt-20 px-5 pt-16 md:px-8 md:pt-24">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <H2 className="max-w-[18ch]">
+          Bấm thử, xem <Em>Ví đổi nét mặt</Em>
+        </H2>
+        <p className="max-w-[40ch] text-[16px] leading-[1.6] text-body">Bốn tình huống của một tháng. Mỗi nét mặt ứng với một trạng thái ngân sách do hệ thống tính.</p>
+      </div>
+      <MoodPreview />
     </section>
   );
 }
@@ -247,8 +347,8 @@ function MoodPreview() {
   };
 
   return (
-    <div id="xem-vi" className="mt-8 scroll-mt-24 md:mt-20">
-      <div role="tablist" aria-label="Tình huống ngân sách" onKeyDown={onKey} className="mx-auto grid grid-cols-2 gap-1 rounded-[14px] border border-line bg-white p-1 shadow-panel sm:inline-flex">
+    <div className="mt-8 text-center">
+      <div role="tablist" aria-label="Tình huống ngân sách" onKeyDown={onKey} className="mx-auto grid grid-cols-2 gap-1 rounded-[20px] border border-line bg-white p-1 shadow-panel sm:inline-flex sm:rounded-full">
         {SCENES.map((s, i) => (
           <button
             key={s.id}
@@ -261,7 +361,7 @@ function MoodPreview() {
             aria-controls="mood-panel"
             tabIndex={i === idx ? 0 : -1}
             onClick={() => pick(i)}
-            className={`min-h-[44px] rounded-[10px] px-4 sm:min-h-[40px] text-[14px] font-bold transition-colors duration-200 ${
+            className={`min-h-[44px] rounded-full px-5 text-[14px] font-bold transition-colors duration-200 ${
               i === idx ? 'bg-primary text-white' : 'text-body hover:bg-well hover:text-heading'
             }`}
           >
@@ -353,12 +453,27 @@ function WeekDots({ compact = false }: { compact?: boolean }) {
 
 // ───────── Tính năng (bento 8/4, 6/6, 4/8) ─────────
 
-function Card({ span, title, body, children }: { span: string; title: string; body: string; children: React.ReactNode }) {
+type Tone = 'white' | 'plum' | 'blush' | 'gold';
+const TONE: Record<Tone, string> = {
+  white: 'border border-line bg-white',
+  plum: 'plum-card text-white',
+  blush: 'bg-blush/70',
+  gold: 'bg-goldsoft',
+};
+
+/** Thẻ bento: nền xen kẽ trắng / mận / hồng nhạt / vàng nhạt để nhịp đọc không đều đều; `mark` là icon chìm cỡ lớn. */
+function Card({ span, title, body, children, tone = 'white', mark }: { span: string; title: string; body: string; children: React.ReactNode; tone?: Tone; mark?: string }) {
+  const dark = tone === 'plum';
   return (
-    <article className={`flex flex-col rounded-panel border border-line bg-white p-5 shadow-panel md:p-6 ${span}`}>
-      <h3 className="text-[20px] font-bold leading-tight tracking-[-0.02em]">{title}</h3>
-      <p className="mt-2 max-w-[52ch] text-[15px] leading-[1.6] text-body">{body}</p>
-      <div className="mt-5 flex-1">{children}</div>
+    <article className={`relative flex flex-col overflow-hidden rounded-[24px] p-5 shadow-panel md:p-6 ${TONE[tone]} ${span}`}>
+      {mark && (
+        <span aria-hidden className={`pointer-events-none absolute -bottom-8 -right-6 ${dark ? 'text-white/[0.06]' : tone === 'gold' ? 'text-gold/[0.18]' : 'text-primary/[0.07]'}`}>
+          <Icon name={mark} size={190} />
+        </span>
+      )}
+      <h3 className="relative text-[20px] font-bold leading-tight tracking-[-0.02em]">{title}</h3>
+      <p className={`relative mt-2 max-w-[52ch] text-[15px] leading-[1.6] ${dark ? 'text-white/75' : 'text-body'}`}>{body}</p>
+      <div className="relative mt-5 flex-1">{children}</div>
     </article>
   );
 }
@@ -366,9 +481,9 @@ function Card({ span, title, body, children }: { span: string; title: string; bo
 function Features() {
   return (
     <section id="tinh-nang" className="mx-auto max-w-content scroll-mt-20 px-5 py-16 md:px-8 md:py-28">
-      <h2 className="text-balance max-w-[20ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">
-        Ít bảng số hơn, quyết định dễ hơn
-      </h2>
+      <H2 className="max-w-[20ch]">
+        Ít bảng số hơn, <Em>quyết định dễ hơn</Em>
+      </H2>
       <p className="mt-4 max-w-[56ch] text-[17px] leading-[1.6] text-body">
         Mọi con số do hệ thống tính từ giao dịch của bạn. Ví diễn đạt lại thành một câu dễ hiểu và gợi ý việc nên làm tiếp theo.
       </p>
@@ -405,7 +520,7 @@ function Features() {
           </div>
         </Card>
 
-        <Card span="md:col-span-4" title="Một câu thay cho bảng số" body="Bốn nét mặt, mỗi nét ứng với một trạng thái ngân sách do hệ thống tính.">
+        <Card span="md:col-span-4" tone="plum" title="Một câu thay cho bảng số" body="Bốn nét mặt, mỗi nét ứng với một trạng thái ngân sách do hệ thống tính.">
           <ul className="grid grid-cols-2 gap-2">
             {(
               [
@@ -415,17 +530,17 @@ function Features() {
                 ['celebrate', 'Ăn mừng', 'giữ streak'],
               ] as const
             ).map(([mood, name, rule]) => (
-              <li key={mood} className="flex flex-col items-center rounded-well bg-well px-2 pb-3 pt-2 text-center">
+              <li key={mood} className="flex flex-col items-center rounded-well bg-white/[0.07] px-2 pb-3 pt-2 text-center ring-1 ring-white/10">
                 <Vi mood={mood} size={64} labelled={false} />
                 <p className="mt-1 text-[14px] font-bold">{name}</p>
-                <p className="text-[12px] text-body">{rule}</p>
+                <p className="text-[12px] text-white/65">{rule}</p>
               </li>
             ))}
           </ul>
         </Card>
 
-        <Card span="md:col-span-6" title="Hỏi trợ lý bằng tiếng Việt" body="Hỏi như nhắn tin với bạn bè. Câu trả lời ngắn gọn, dựa trên số liệu tháng này của chính bạn.">
-          <div className="space-y-2 rounded-well bg-well p-3 text-[14px]">
+        <Card span="md:col-span-6" tone="blush" mark="chat" title="Hỏi trợ lý bằng tiếng Việt" body="Hỏi như nhắn tin với bạn bè. Câu trả lời ngắn gọn, dựa trên số liệu tháng này của chính bạn.">
+          <div className="space-y-2 rounded-[16px] bg-white/80 p-3 text-[14px] shadow-panel">
             <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-white">Ngân sách tháng này?</p>
             <p className="w-fit max-w-[88%] rounded-2xl rounded-bl-md bg-white px-3.5 py-2 leading-snug">
               Tháng này bạn đã chi 4.900.000đ trên 6.300.000đ. Ăn uống đang cao nhất, còn 240.000đ.
@@ -443,7 +558,7 @@ function Features() {
               ['Bún bò tô đặc biệt', '65.000đ', 'placeholder-food.svg'],
               ['Rau củ cho 3 bữa', '98.000đ', 'placeholder-grocery.svg'],
             ].map(([name, price, img]) => (
-              <li key={name} className="overflow-hidden rounded-well border border-line bg-white">
+              <li key={name} className="overflow-hidden rounded-[16px] border border-line bg-white">
                 <img src={`/assets/rec/${img}`} alt="" loading="lazy" className="aspect-[4/3] w-full bg-well object-cover" />
                 <div className="p-2.5">
                   <p className="line-clamp-2 text-[13px] font-bold leading-tight">{name}</p>
@@ -455,10 +570,10 @@ function Features() {
           <p className="mt-3 text-[13px] text-body">Dữ liệu mẫu. Giá chỉ để tham khảo và có thể khác trên ứng dụng bên thứ ba.</p>
         </Card>
 
-        <Card span="md:col-span-4" title="Streak theo nhịp của bạn" body="Mỗi ngày chi trong mục tiêu là một ô. Mốc thưởng điều chỉnh theo thói quen chi tiêu của từng người.">
+        <Card span="md:col-span-4" tone="gold" mark="flame" title="Streak theo nhịp của bạn" body="Mỗi ngày chi trong mục tiêu là một ô. Mốc thưởng điều chỉnh theo thói quen chi tiêu của từng người.">
           <WeekDots compact />
           <p className="mt-4 flex items-center gap-2 text-[15px] font-bold">
-            <Icon name="flame" size={18} className="text-primary" /> 6 ngày liền
+            <Icon name="flame" size={18} className="text-goldink" /> 6 ngày liền
           </p>
         </Card>
 
@@ -497,29 +612,73 @@ function Features() {
 // ───────── Cách hoạt động ─────────
 
 function Steps() {
-  const steps = [
-    ['Đặt ngân sách theo danh mục', 'Mỗi danh mục như Ăn uống, Di chuyển, Mua sắm có một hạn mức và một mức ưu tiên.', 'Ví biết khoản nào bạn sẵn sàng cắt trước.'],
-    ['Ghi chi tiêu, Ví đổi nét mặt', 'Mỗi khoản chi được cộng vào danh mục và cập nhật trạng thái ngay khi lưu.', 'Nhìn Ví là biết hôm nay ổn hay không.'],
-    ['Cân lại khi lỡ vượt', 'Chọn một gợi ý chuyển hạn mức từ danh mục còn dư.', 'Ngân sách cân bằng lại, Ví yên tâm.'],
+  const steps: [string, string, string, string][] = [
+    ['settings', 'Đặt ngân sách theo danh mục', 'Mỗi danh mục như Ăn uống, Di chuyển, Mua sắm có một hạn mức và một mức ưu tiên.', 'Ví biết khoản nào bạn sẵn sàng cắt trước.'],
+    ['plus', 'Ghi chi tiêu, Ví đổi nét mặt', 'Mỗi khoản chi được cộng vào danh mục và cập nhật trạng thái ngay khi lưu.', 'Nhìn Ví là biết hôm nay ổn hay không.'],
+    ['transfer', 'Cân lại khi lỡ vượt', 'Chọn một gợi ý chuyển hạn mức từ danh mục còn dư.', 'Ngân sách cân bằng lại, Ví yên tâm.'],
   ];
   return (
-    <section id="cach-hoat-dong" className="scroll-mt-20 border-y border-line bg-white">
-      <div className="mx-auto max-w-content px-5 py-16 md:px-8 md:py-24">
-        <h2 className="text-balance max-w-[18ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">Ba bước, không cần đọc báo cáo</h2>
-        <ol className="mt-10 grid gap-4 md:grid-cols-3 md:gap-5">
-          {steps.map(([title, body, out], i) => (
-            <li key={title} className="flex flex-col rounded-panel bg-canvas p-5 md:p-6">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-primary text-[15px] font-bold text-white" aria-hidden>
-                {i + 1}
-              </span>
-              <h3 className="mt-4 text-[19px] font-bold leading-tight tracking-[-0.02em]">{title}</h3>
-              <p className="mt-2 text-[15px] leading-[1.6] text-body">{body}</p>
-              <p className="mt-4 border-t border-line pt-3 text-[14px] font-semibold text-primary">{out}</p>
-            </li>
-          ))}
-        </ol>
+    <section id="cach-hoat-dong" className="band-wide relative scroll-mt-20 overflow-hidden text-white">
+      <p aria-hidden className="watermark absolute -bottom-6 left-1/2 w-max -translate-x-1/2 text-[clamp(7rem,22vw,20rem)]">
+        {APP_NAME}
+      </p>
+      <div className="relative mx-auto grid max-w-content items-center gap-12 px-5 py-16 md:grid-cols-[0.9fr_1.1fr] md:gap-16 md:px-8 md:py-28">
+        <BalanceCard />
+        <div>
+          <H2 className="max-w-[16ch]">
+            Ba bước, <span className="text-gold">không cần đọc báo cáo</span>
+          </H2>
+          <ol className="mt-8 space-y-3">
+            {steps.map(([icon, title, body, out]) => (
+              <li key={title} className="flex gap-4 rounded-[20px] bg-white/[0.08] p-4 ring-1 ring-white/10 md:p-5">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-primary" aria-hidden>
+                  <Icon name={icon} size={20} />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[18px] font-bold leading-tight tracking-[-0.015em]">{title}</h3>
+                  <p className="mt-1 text-[15px] leading-[1.55] text-white/80">{body}</p>
+                  <p className="mt-2 text-[14px] font-semibold text-gold">{out}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
+  );
+}
+
+/** Thẻ tối kiểu màn hình app: số còn chi được, thanh tiến độ, ba thao tác. Số minh họa. */
+function BalanceCard() {
+  return (
+    <figure className="plum-card relative mx-auto w-full max-w-[420px] rounded-[28px] p-5 shadow-phone ring-1 ring-white/10 md:p-6" aria-label="Minh họa thẻ tổng quan tháng">
+      <div className="flex items-center justify-between">
+        <span className="rounded-full bg-white/10 px-3 py-1 text-[13px] font-semibold text-white/85 ring-1 ring-white/15">Tháng 11/2026</span>
+        <span className="vi-halo">
+          <Vi mood="calm" size={52} labelled={false} />
+        </span>
+      </div>
+      <p className="mt-6 text-[13px] font-semibold text-white/65">Còn chi được</p>
+      <p className="num mt-1 text-[clamp(2rem,5vw,2.6rem)] font-extrabold leading-none tracking-[-0.03em]">{formatVND(1_400_000)}</p>
+      <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/15">
+        <div className="h-full w-[78%] rounded-full bg-gradient-to-r from-accent to-white" />
+      </div>
+      <p className="num mt-2 text-[12px] text-white/60">Đã chi 4.900.000đ / 6.300.000đ</p>
+      <div className="mt-6 flex items-center gap-2">
+        {[
+          ['chat', 'Hỏi Ví'],
+          ['transfer', 'Cân lại'],
+        ].map(([icon, label]) => (
+          <span key={label} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold ring-1 ring-white/25">
+            <Icon name={icon!} size={15} /> {label}
+          </span>
+        ))}
+        <span className="ml-auto grid h-11 w-11 place-items-center rounded-full bg-gold text-heading">
+          <Icon name="plus" size={20} />
+        </span>
+      </div>
+      <figcaption className="mt-4 text-[12px] text-white/50">Số liệu minh họa.</figcaption>
+    </figure>
   );
 }
 
@@ -613,10 +772,12 @@ function Assistant() {
   }, []);
 
   return (
-    <section id="tro-ly" className="mx-auto max-w-content scroll-mt-20 px-5 py-16 md:px-8 md:py-28">
-      <h2 className="text-balance max-w-[20ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">
-        Agent tài chính trả lời bằng số liệu có căn cứ
-      </h2>
+    <section id="tro-ly" className="scroll-mt-20 px-3 py-16 md:px-5 md:py-24">
+      <div className="mx-auto max-w-[1320px] rounded-[32px] border border-line bg-white shadow-panel">
+      <div className="mx-auto max-w-content px-5 py-12 md:px-8 md:py-20">
+      <H2 className="max-w-[20ch]">
+        Agent tài chính trả lời bằng <Em>số liệu có căn cứ</Em>
+      </H2>
       <p className="mt-4 max-w-[60ch] text-[17px] leading-[1.6] text-body">
         Tool-calling agent chạy trên dữ liệu ngân sách của từng người dùng. Mô hình ngôn ngữ chỉ lập kế hoạch và diễn đạt; mọi phép tính do engine tất định đảm nhiệm, mọi câu trả lời được kiểm trước khi gửi.
       </p>
@@ -633,7 +794,7 @@ function Assistant() {
         ))}
       </dl>
 
-      <figure className="mt-10 rounded-[24px] border border-line bg-white p-5 shadow-lift md:p-7">
+      <figure className="wash mt-10 rounded-[24px] border border-line p-5 shadow-lift md:p-7">
         <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <span className="text-[17px] font-bold">Mỗi câu hỏi đi qua 5 lớp</span>
           <span className="text-[13px] text-body">Lớp nào không đạt, người dùng nhận câu trả lời tất định đúng số</span>
@@ -692,6 +853,8 @@ function Assistant() {
       <p className="mt-10 max-w-[70ch] text-[13.5px] leading-snug text-body">
         Không phụ thuộc nhà cung cấp mô hình (OpenAI, Anthropic hoặc tự host). Chất lượng được đo bằng bộ đánh giá tự động, gồm 26 kịch bản tấn công red-team. Trợ lý chỉ nhận số liệu theo danh mục, không nhận tên, email hay nơi mua hàng.
       </p>
+      </div>
+      </div>
     </section>
   );
 }
@@ -709,15 +872,19 @@ const FAQ = [
 
 function Faq() {
   return (
-    <section id="hoi-dap" className="mx-auto max-w-content scroll-mt-20 px-5 py-16 md:px-8 md:py-28">
+    <section id="hoi-dap" className="mx-auto max-w-content scroll-mt-20 px-5 pb-16 pt-4 md:px-8 md:pb-24">
       <div className="grid gap-8 md:grid-cols-[1fr_1.4fr] md:gap-12">
-        <h2 className="text-balance text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">Câu hỏi thường gặp</h2>
-        <div className="divide-y divide-line border-y border-line">
+        <H2>
+          Câu hỏi <Em>thường gặp</Em>
+        </H2>
+        <div className="space-y-2">
           {FAQ.map(([q, a]) => (
-            <details key={q} className="group py-1">
-              <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-[17px] font-bold [&::-webkit-details-marker]:hidden">
+            <details key={q} className="group rounded-[20px] border border-line bg-white px-5 shadow-panel open:border-primary/25">
+              <summary className="flex min-h-[60px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-[17px] font-bold [&::-webkit-details-marker]:hidden">
                 {q}
-                <Icon name="chevron-down" size={20} className="text-body transition-transform duration-200 group-open:rotate-180" />
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-well text-heading transition-[transform,background-color] duration-200 group-open:rotate-180 group-open:bg-primary group-open:text-white">
+                  <Icon name="chevron-down" size={18} />
+                </span>
               </summary>
               <p className="max-w-[60ch] pb-5 text-[15px] leading-[1.6] text-body">{a}</p>
             </details>
@@ -732,28 +899,26 @@ function Faq() {
 
 function FinalCta() {
   return (
-    <section className="mx-auto max-w-content px-5 pb-16 md:px-8 md:pb-24">
-      <div className="relative overflow-hidden rounded-[28px] bg-primary px-6 py-12 text-white md:px-14 md:py-16">
-        <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-accent/60 blur-3xl" />
-        <div className="relative flex flex-col items-start gap-8 md:flex-row md:items-center md:justify-between">
+    <section className="px-3 pb-16 md:px-5 md:pb-24">
+      <div className="wash relative mx-auto max-w-[1320px] overflow-hidden rounded-[32px] border border-line shadow-panel">
+        <div aria-hidden className="orbit absolute -right-24 top-1/2 h-[520px] w-[520px] -translate-y-1/2" />
+        <div aria-hidden className="orbit absolute -right-2 top-1/2 h-[340px] w-[340px] -translate-y-1/2" />
+        <div className="relative mx-auto flex max-w-content flex-col items-start gap-8 px-6 py-12 md:flex-row md:items-center md:justify-between md:px-8 md:py-16">
           <div>
-            <h2 className="text-balance max-w-[16ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">Để Ví canh ngân sách cùng bạn</h2>
-            <p className="mt-3 max-w-[46ch] text-[17px] leading-[1.6] text-white/85">
+            <H2 className="max-w-[16ch]">
+              Để Ví <Em>canh ngân sách</Em> cùng bạn
+            </H2>
+            <p className="mt-3 max-w-[46ch] text-[17px] leading-[1.6] text-body">
               Đặt hạn mức cho từng danh mục, ghi khoản chi mỗi ngày, và để Ví báo trước khi bạn sắp chi quá tay.
             </p>
-            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
-              <Link
-                href={startHref()}
-                className="inline-flex min-h-[48px] items-center gap-2 rounded-well bg-white px-6 text-[16px] font-bold text-primary shadow-lift transition-transform duration-200 hover:-translate-y-px"
-              >
-                {startLabel()} <Icon name="arrow-right" size={18} />
-              </Link>
-              <Link href="/demo" className="inline-flex min-h-[44px] items-center text-[15px] font-bold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white">
-                Hoặc thử demo trong 30 giây
-              </Link>
+            <div className="mt-7 flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
+              <PrimaryCta />
+              <DemoLink>Hoặc thử demo trong 30 giây</DemoLink>
             </div>
           </div>
-          <Vi mood="celebrate" size={168} className="self-center" />
+          <span className="vi-halo self-center md:mr-10">
+            <Vi mood="celebrate" size={176} />
+          </span>
         </div>
       </div>
     </section>

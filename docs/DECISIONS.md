@@ -150,3 +150,8 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
 - **Phương án:** dải "Mất kết nối mạng. Kiểm tra Wi-Fi và thử lại." khi trình duyệt offline, có mạng lại thì tự tải lại số liệu (Phụ lục B); trang 404 riêng; manifest PWA (tên, màu, icon 192/512, lối tắt Thêm khoản chi và Hỏi trợ lý), chưa có service worker.
   **Lý do:** đủ để cài app lên màn hình chính và không im lặng khi mất mạng; service worker và cache offline để sau vì dễ làm số liệu cũ hiện sai.
 
+## 2026-11-29 · Landing theo bố cục fintech mới
+
+- **Phương án:** hero chia đôi trong một khối nền sáng bo tròn: bên trái lời hứa, nút dạng viên thuốc và các nhãn tính năng; bên phải màn chính của app có Ví, thẻ số dư tối phía sau, hai vòng quỹ đạo và ba chip nổi (streak, chạm 90%, tái phân bổ). Phần xem 4 nét mặt thành mục riêng ngay sau hero. Thẻ tính năng xen kẽ bốn nền (trắng, mận, hồng nhạt, vàng khoá) có icon chìm; "Cách hoạt động" là dải magenta toàn chiều ngang với chữ "Ví Nhỏ" chìm khổng lồ; câu hỏi thường gặp dạng thẻ; lời mời cuối trang là banner sáng có Ví.
+  **Lý do:** theo hai ảnh tham chiếu Linh gửi; chỉ mượn bố cục và cách nhấn, giữ màu MoMo (màu xanh lime và indigo của tham chiếu được thay bằng magenta và vàng khoá của Ví), không thêm logo đối tác hay số liệu không có thật.
+

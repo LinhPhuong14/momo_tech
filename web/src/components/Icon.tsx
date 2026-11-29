@@ -11,6 +11,7 @@ const PATHS: Record<string, string> = {
   chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16ZM10 20.5a2 2 0 0 0 4 0',
   'arrow-right': 'M5 12h14M13 6l6 6-6 6',
+  play: 'M8 5.5v13l10.5-6.5Z',
   'arrow-left': 'M19 12H5M11 6l-6 6 6 6',
   check: 'M5 12.5 10 17l9-10',
   x: 'M6 6l12 12M18 6 6 18',
