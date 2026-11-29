@@ -5,6 +5,7 @@ import { useApp } from '../app/AppContext';
 import { dashboardHref, MONTHS_BACK, shiftMonth, viewMonthOf } from '../app/month';
 import { CategoryRow, QuickAction } from '../components/Budget';
 import { Icon } from '../components/Icon';
+import { Flame } from '../components/StreakArt';
 import { useCountUp } from '../components/useCountUp';
 import { Vi } from '../components/Vi';
 import { greetingVN, monthLabel, monthSlash } from '../demo/time';
@@ -87,7 +88,7 @@ export function Dashboard() {
               aria-label={`Streak ${streak.streak_count} ngày`}
               className="press num inline-flex h-10 items-center gap-1 rounded-full bg-white/15 pl-2.5 pr-3 text-[15px] font-bold ring-1 ring-white/20 hover:bg-white/25"
             >
-              <Icon name="flame" size={18} className="text-gold" /> {streak.streak_count}
+              <Flame size={20} lit={streak.streak_count > 0} className="text-white/80" /> {streak.streak_count}
             </Link>
           )}
           <Link href="/settings" aria-label="Cài đặt" className="press grid h-10 w-10 place-items-center rounded-full bg-white/15 ring-1 ring-white/20 hover:bg-white/25">

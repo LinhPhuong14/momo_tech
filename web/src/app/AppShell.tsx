@@ -11,6 +11,7 @@ import {
 } from '@app/shared';
 import { api, setUnauthorizedHandler } from '../api';
 import { Icon } from '../components/Icon';
+import { MilestoneBurst } from '../components/StreakArt';
 import { AddSheet } from '../components/Sheets';
 import { ToastStack, useToasts, type ToastFn } from '../components/Toasts';
 import { Tour, tourPending, type TourStep } from '../components/Tour';
@@ -42,6 +43,8 @@ export function AppShell({ path }: { path: string }) {
   const [streak, setStreak] = useState<StreakResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [burst, setBurst] = useState<number | null>(null);
+  const clearBurst = useCallback(() => setBurst(null), []);
   const [tour, setTour] = useState(tourPending);
   // AppShell sống qua các màn: onboarding đặt cờ rồi chuyển sang Tổng quan → đọc lại cờ mỗi lần đổi màn.
   useEffect(() => {
@@ -62,7 +65,7 @@ export function AppShell({ path }: { path: string }) {
       if (s) {
         setStreak(s);
         const top = s.badges.filter((b) => s.just_earned.includes(b.code)).sort((a, b) => b.days - a.days)[0];
-        if (top) toast(`🏆 ${top.days} ngày liên tiếp!`, 'ok'); // US-05 AC: mốc theo thang cá nhân hóa
+        if (top) setBurst(top.days); // US-05 AC: mốc theo thang cá nhân hóa, chúc mừng bằng huy hiệu thay cho toast
       }
     } catch (e) {
       setError((e as Error).message);
@@ -167,6 +170,7 @@ export function AppShell({ path }: { path: string }) {
         {tour && path === '/dashboard' && dash && viewingNow && !sheet && <Tour steps={DASHBOARD_TOUR} onClose={() => setTour(false)} />}
 
         <ToastStack toasts={toasts} onDismiss={clear} />
+        {burst !== null && <MilestoneBurst days={burst} onDone={clearBurst} />}
 
         {sheet?.kind === 'add' && dash && (
           <AddSheet

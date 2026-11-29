@@ -6,6 +6,8 @@ import { parseAmount } from '../components/BudgetForm';
 import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
+import { Flame, Medal } from '../components/StreakArt';
+import { useCountUp } from '../components/useCountUp';
 import { Vi } from '../components/Vi';
 import { navigate } from '../router';
 
@@ -60,6 +62,8 @@ export function Streak() {
 function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeof Vi>[0]['mood'] }) {
   const n = streak.streak_count;
   const next = streak.next_milestone;
+  const prev = Math.max(0, ...streak.milestones.filter((m) => m <= n));
+  const shown = useCountUp(n, 'streak-count', 900);
   return (
     <section className="band rise-in relative overflow-hidden rounded-panel p-5 text-center text-white shadow-lift">
       <div className="relative flex flex-col items-center">
@@ -67,15 +71,12 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
           <Vi mood={mood} size={104} />
         </span>
         <p className="num mt-2 flex items-center justify-center gap-2 text-balance text-[28px] font-extrabold leading-tight tracking-[-0.03em]" aria-live="polite">
-          {n > 0 && <Icon name="flame" size={28} className="text-gold" />}
-          {n > 0 ? `${n} ngày liên tiếp!` : 'Bắt đầu streak từ hôm nay'}
+          {n > 0 && <Flame size={34} />}
+          <span className="sr-only">{n > 0 ? `${n} ngày liên tiếp!` : 'Bắt đầu streak từ hôm nay'}</span>
+          <span aria-hidden>{n > 0 ? `${shown} ngày liên tiếp!` : 'Bắt đầu streak từ hôm nay'}</span>
         </p>
         {/* Chưa có mục tiêu ngày thì chưa có chuỗi để đếm tới mốc */}
-        {next && streak.daily_goal !== null && (
-          <p className="num mt-1 text-[14px] text-white/85">
-            Còn {next - n} ngày nữa tới mốc {next} ngày
-          </p>
-        )}
+        {next && streak.daily_goal !== null && <NextMilestone n={n} next={next} prev={prev} />}
       </div>
     </section>
   );
@@ -216,6 +217,39 @@ function Today({ streak }: { streak: StreakResponse }) {
   );
 }
 
+/** Từ mốc vừa qua tới mốc kế tiếp: thanh nạp dần, mỗi ngày còn thiếu là một vạch. */
+function NextMilestone({ n, next, prev }: { n: number; next: number; prev: number }) {
+  const span = Math.max(1, next - prev);
+  const done = Math.min(span, Math.max(0, n - prev));
+  return (
+    <div className="mt-4 w-full max-w-[300px]">
+      <div className="flex items-center justify-between text-[12px] font-semibold text-white/75">
+        <span>{prev > 0 ? `Mốc ${prev}` : 'Bắt đầu'}</span>
+        <span className="flex items-center gap-1 text-gold">
+          <Icon name="trophy" size={14} /> Mốc {next}
+        </span>
+      </div>
+      <div
+        className="relative mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/15"
+        role="progressbar"
+        aria-valuemin={prev}
+        aria-valuemax={next}
+        aria-valuenow={n}
+        aria-label={`Tiến tới mốc ${next} ngày`}
+      >
+        <div className="ms-fill bar-in h-full rounded-full bg-gradient-to-r from-gold to-[#FFE7A6]" style={{ width: `${(done / span) * 100}%` }} />
+        {span <= 14 &&
+          Array.from({ length: span - 1 }, (_, i) => (
+            <span key={i} aria-hidden className="absolute top-0 h-full w-px bg-plum/30" style={{ left: `${((i + 1) / span) * 100}%` }} />
+          ))}
+      </div>
+      <p className="num mt-1.5 text-[14px] text-white/85">
+        Còn {next - n} ngày nữa tới mốc {next} ngày
+      </p>
+    </div>
+  );
+}
+
 const CELL: Record<StreakDay['status'], string> = {
   met: 'bg-success/[0.16] text-successink',
   missed: 'bg-danger/[0.12] text-dangerink',
@@ -242,7 +276,7 @@ function Heatmap({ days }: { days: StreakDay[] }) {
         {days.map((d, i) => {
           // Hôm nay có viền; tô màu theo trạng thái đến giờ (đạt đã được cộng vào streak), chưa chi thì để trắng
           const isToday = d.date === today;
-          const cls = isToday && d.status === 'no_data' ? 'bg-white text-heading' : CELL[d.status];
+          const cls = isToday && d.status === 'no_data' ? 'cell-today bg-white text-heading' : CELL[d.status];
           return (
             <li
               key={d.date}
@@ -287,18 +321,16 @@ function Milestones({ streak }: { streak: StreakResponse }) {
       <ul className="mt-3 grid grid-cols-3 gap-2">
         {marks.map((m, i) => {
           const got = streak.badges.find((b) => b.days === m);
-          const fresh = got && streak.just_earned.includes(got.code);
+          const fresh = !!got && streak.just_earned.includes(got.code);
           return (
             <li
               key={m}
-              className={`rise-in flex flex-col items-center rounded-well px-2 py-3 text-center ${got ? 'bg-goldsoft text-goldink' : 'bg-well text-body'} ${fresh ? 'shine ring-2 ring-gold' : ''}`}
+              className={`medal-host rise-in flex flex-col items-center rounded-well px-2 pb-3 pt-2.5 text-center ${got ? 'bg-goldsoft text-goldink' : 'bg-well text-body'} ${fresh ? 'ring-2 ring-gold' : ''}`}
               style={{ '--i': i } as CSSProperties}
               aria-label={got ? `Đã đạt mốc ${m} ngày` : `Chưa đạt mốc ${m} ngày`}
             >
-              <span className={`grid h-10 w-10 place-items-center rounded-full ${got ? 'bg-gold text-heading' : 'bg-white text-body'}`} aria-hidden>
-                <Icon name={got ? 'trophy' : 'lock'} size={20} />
-              </span>
-              <span className="mt-1.5 text-[14px] font-bold">{m} ngày</span>
+              <Medal days={m} earned={!!got} fresh={fresh} size={52} />
+              <span className="mt-1 text-[14px] font-bold">{m} ngày</span>
               {got && <span className="num text-[11.5px] text-body">{dm(got.earned_at.slice(0, 10))}</span>}
             </li>
           );

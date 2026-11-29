@@ -9,6 +9,7 @@ import {
 } from '@app/shared';
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
+import { Flame, MilestoneBurst } from '../components/StreakArt';
 import { APP_NAME, CategoryRow, QuickAction, Wordmark } from '../components/Budget';
 import { AddSheet, ReallocSheet } from '../components/Sheets';
 import { ToastStack, useToasts } from '../components/Toasts';
@@ -66,6 +67,7 @@ function Phone() {
   const [dash, setDash] = useState<DashboardResponse | null>(null);
   const [streak, setStreak] = useState<number | null>(null);
   const [celebrateFrom, setCelebrateFrom] = useState<number | null>(null);
+  const [burst, setBurst] = useState<number | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,8 +113,10 @@ function Phone() {
     setDash(d);
     setStreak(s.count);
       setCelebrateFrom(s.celebrateFrom);
-    if (s.justEarned) toast(`🏆 ${s.justEarned} ngày liên tiếp!`, 'ok');
-  }, [client, toast]);
+    if (s.justEarned) setBurst(s.justEarned);
+  }, [client]);
+
+  const clearBurst = useCallback(() => setBurst(null), []);
 
   const leave = () => {
     setAccount(null);
@@ -175,6 +179,7 @@ function Phone() {
       <BottomNav tab={tab} onTab={(t) => { clearToasts(); setTab(t); }} onAdd={() => setSheet({ kind: 'add' })} />
 
       <ToastStack toasts={toasts} />
+      {burst !== null && <MilestoneBurst days={burst} onDone={clearBurst} />}
 
       {sheet?.kind === 'add' && (
         <AddSheet
@@ -338,7 +343,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
             <p className="text-[13px] font-semibold text-body">{monthLabel(dash.month)} · còn chi được</p>
             {streak !== null && streak > 0 && (
               <p className="flex items-center gap-1 rounded-full bg-goldsoft px-2 py-0.5 text-[13px] font-bold text-goldink">
-                <Icon name="flame" size={15} /> {streak} ngày
+                <Flame size={16} /> {streak} ngày
               </p>
             )}
           </div>

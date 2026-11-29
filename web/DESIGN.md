@@ -198,6 +198,7 @@ Motion explains state; it never asks the user to wait. All of it is CSS in `src/
 - **Continuity.** Each route enters with `page-in` (260ms, 8px rise + fade). Sheets keep `sheet-in`.
 - **Lists.** `rise-in` staggers list items by `--i` (36ms steps, capped at 8); bars stagger by 50ms; streak cells pop with `cell-in` (14ms steps).
 - **Feedback.** `.press` scales the pressed element to 0.96 in 140ms (never its neighbours); the active tab grows a blush pill (`tab-pill`); a badge earned today gets a single `shine` sweep and a gold ring.
+- **Streak art** (`components/StreakArt.tsx`): a three-layer SVG flame (clasp gold → orange, light core) whose layers sway out of phase, used in the Dashboard streak chip, `/demo` and the Streak hero (unlit outline at 0 days); gold medallion badges with magenta ribbons and the day count engraved (locked: grey face, dashed rim, small lock), tilting on hover; a progress bar from the last milestone to the next with one tick per remaining day and a slow sheen; today's open heatmap cell breathes a magenta ring. Reaching a milestone replaces the old emoji toast with `MilestoneBurst`: the medal drops in, rays and confetti fan out once, and the card fades by itself after 2.6s without blocking input.
 - **Ví loops** are unchanged (see Ví below).
 
 

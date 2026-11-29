@@ -159,3 +159,8 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
 - **Phương án:** bỏ mọi cụm "một nét mặt", "nét mặt thay cho…" khỏi landing, meta và manifest. Thông điệp chính chuyển sang giá trị cốt lõi: kiểm soát ngân sách trước khi chi vượt (cảnh báo 90%, tái phân bổ một chạm, agent trả lời bằng số liệu có căn cứ). Mục 4 nét mặt đổi thành "Trạng thái ngân sách, cập nhật theo từng giao dịch"; nhãn trạng thái là An toàn / Cảnh báo / Vượt hạn mức / Giữ streak.
   **Lý do:** Linh: mascot không phải giá trị cốt lõi, nhấn quá nhiều vào nó nghe thiếu chuyên nghiệp. Ví vẫn là chỉ báo trạng thái trong giao diện app, chỉ không còn là lời hứa của landing.
 
+## 2026-11-29 · Đồ hoạ và hoạt hoạ cho streak
+
+- **Phương án:** ngọn lửa SVG ba lớp lay lệch pha (chip streak trên Tổng quan, `/demo`, đầu màn Streak); huy hiệu là mề đay vàng khoá có ruy băng magenta và số ngày khắc giữa, chưa đạt thì xám, viền đứt, có ổ khoá; thanh tiến từ mốc vừa qua tới mốc kế tiếp, mỗi ngày còn thiếu một vạch; ô hôm nay trên lịch chưa chi thì có vòng sáng thở; chạm mốc thì mề đay rơi vào giữa màn, tia sáng và pháo giấy toả một lần rồi tự tắt sau 2,6 giây, thay cho toast có emoji.
+  **Lý do:** streak là phần thưởng duy nhất của app nên cần cảm giác "đạt được" rõ ràng; mọi hiệu ứng chỉ bằng SVG + CSS, không thêm thư viện, tắt khi bật giảm chuyển động, và không chặn thao tác của người dùng.
+
