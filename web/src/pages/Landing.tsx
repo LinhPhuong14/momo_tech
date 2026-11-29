@@ -27,28 +27,28 @@ const SCENES: Scene[] = [
     tab: 'Còn xanh',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 1_180_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 310_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 120_000)],
     streak: null,
-    aside: { title: 'Mọi danh mục dưới 90%', body: 'Ví thảnh thơi và chỉ nói tổng còn lại của tháng. Bạn không phải mở bảng số nào.' },
+    aside: { title: 'Mọi danh mục đều dưới 90%', body: 'Ví thảnh thơi và chỉ báo số tiền còn lại của tháng. Bạn không cần mở bảng số.' },
   },
   {
     id: 'worried',
     tab: 'Chạm 90%',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 1_820_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 310_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 120_000)],
     streak: null,
-    aside: { title: 'Ăn uống vừa chạm 91%', body: 'Ví lo lắng và nhắc đúng danh mục đó kèm số tiền còn lại. Kèm một thông báo nhỏ trong app, không làm phiền.' },
+    aside: { title: 'Ăn uống vừa chạm 91%', body: 'Ví chuyển sang lo lắng và nhắc đúng danh mục sắp hết, kèm số tiền còn lại, để bạn kịp điều chỉnh.' },
   },
   {
     id: 'stressed',
     tab: 'Vượt ngân sách',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 2_150_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 310_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 100_000)],
     streak: null,
-    aside: { title: 'Ăn uống vượt 150.000đ', body: 'Ví hoảng nhưng có cách: gợi ý lấy từ danh mục ưu tiên thấp còn dư, ví dụ chuyển 150.000đ từ Giải trí. Một chạm là xong.' },
+    aside: { title: 'Ăn uống vượt 150.000đ', body: 'Ví đưa ra cách cân lại: chuyển phần thiếu từ danh mục còn dư và có mức ưu tiên thấp, ví dụ 150.000đ từ Giải trí. Bạn chỉ cần chạm một lần để áp dụng.' },
   },
   {
     id: 'celebrate',
     tab: 'Giữ streak',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 640_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 180_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 0)],
     streak: 6,
-    aside: { title: '6 ngày liền đúng mục tiêu', body: 'Không danh mục nào chạm 90% và chuỗi ngày chi đúng mục tiêu vẫn giữ. Ví ăn mừng cùng bạn.' },
+    aside: { title: '6 ngày liền đạt mục tiêu', body: 'Không danh mục nào chạm 90% và chuỗi ngày chi trong mục tiêu vẫn được giữ. Ví ăn mừng cùng bạn.' },
   },
 ];
 
@@ -176,8 +176,8 @@ function Hero() {
           Nhìn nét mặt là biết <span className="grad-text">hôm nay chi tiêu ổn không</span>
         </h1>
         <p className="mx-auto mt-4 max-w-[56ch] text-[16px] leading-[1.55] text-body sm:mt-6 sm:text-[17px] sm:leading-[1.6] md:text-[18px]">
-          {APP_NAME} có một trợ lý tên Ví. Ví thảnh thơi khi ngân sách còn xanh, lo lắng khi một danh mục chạm 90%, và chỉ
-          cách gỡ bằng một chạm khi bạn lỡ vượt.
+          {APP_NAME} giúp người trẻ đi làm quản lý chi tiêu theo danh mục. Trợ lý Ví báo tình trạng ngân sách bằng nét mặt và
+          một câu ngắn, rồi gợi ý cách cân lại khi bạn lỡ chi quá tay.
         </p>
         <div className="mt-6 grid grid-cols-2 gap-2 sm:mt-8 sm:flex sm:items-center sm:justify-center sm:gap-3">
           <PrimaryCta className="w-full !px-3 sm:w-auto sm:!px-5">
@@ -189,10 +189,10 @@ function Hero() {
             className="inline-flex min-h-[44px] w-full items-center justify-center rounded-well border border-line bg-white px-3 text-[15px] font-bold text-heading transition-colors hover:border-primary/40 hover:text-primary sm:w-auto sm:px-5"
           >
             <span className="sm:hidden">Xem Ví</span>
-            <span className="hidden sm:inline">Xem Ví đổi tâm trạng</span>
+            <span className="hidden sm:inline">Xem 4 trạng thái của Ví</span>
           </a>
         </div>
-        <p className="mt-4 hidden text-[14px] text-body sm:block">Không cần đăng ký. Có sẵn 2 tài khoản để bấm thử.</p>
+        <p className="mt-4 hidden text-[14px] text-body sm:block">Không cần đăng ký. Có sẵn 2 tài khoản mẫu để trải nghiệm.</p>
         <MoodPreview />
       </div>
     </section>
@@ -300,9 +300,9 @@ function MoodPreview() {
               {m.mood === 'celebrate' && <WeekDots />}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-              <p className="text-[13px] text-body">Số liệu minh họa. Demo dùng số thật từ máy chủ.</p>
+              <p className="text-[13px] text-body">Số liệu minh họa. Bản demo tính số trực tiếp trên máy chủ.</p>
               <Link href="/demo" className="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary hover:text-accent">
-                Thử thật trong demo <Icon name="arrow-right" size={16} />
+                Trải nghiệm trong demo <Icon name="arrow-right" size={16} />
               </Link>
             </div>
           </div>
@@ -346,17 +346,17 @@ function Features() {
   return (
     <section id="tinh-nang" className="mx-auto max-w-content scroll-mt-20 px-5 py-16 md:px-8 md:py-28">
       <h2 className="text-balance max-w-[20ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">
-        Ít con số hơn, nhiều quyết định đúng hơn
+        Ít bảng số hơn, quyết định dễ hơn
       </h2>
       <p className="mt-4 max-w-[56ch] text-[17px] leading-[1.6] text-body">
-        Mọi con số do hệ thống tính từ giao dịch của bạn. Ví chỉ diễn đạt lại thành một câu dễ hiểu và chỉ cho bạn việc nên làm tiếp.
+        Mọi con số do hệ thống tính từ giao dịch của bạn. Ví diễn đạt lại thành một câu dễ hiểu và gợi ý việc nên làm tiếp theo.
       </p>
 
       <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-12 md:gap-5">
         <Card
           span="md:col-span-8"
-          title="Lỡ vượt ngân sách? Một chạm để gỡ"
-          body="Khi một danh mục vượt hạn mức, Ví đề xuất tối đa 3 nguồn còn dư, ưu tiên danh mục bạn đánh giá thấp. Áp dụng xong, hạn mức hai bên đổi ngay."
+          title="Lỡ vượt ngân sách? Cân lại trong một chạm"
+          body="Khi một danh mục vượt hạn mức, Ví đề xuất tối đa 3 danh mục còn dư để bù, ưu tiên mục bạn xếp mức thấp. Áp dụng xong, hạn mức hai bên được cập nhật ngay."
         >
           <div className="rounded-well bg-well p-3">
             <div className="flex items-center gap-2 rounded-[10px] bg-danger/10 px-3 py-2 text-[14px] font-semibold text-danger">
@@ -384,7 +384,7 @@ function Features() {
           </div>
         </Card>
 
-        <Card span="md:col-span-4" title="Một câu thay cho bảng số" body="Bốn nét mặt, mỗi nét gắn với một trạng thái mà máy chủ đã tính sẵn.">
+        <Card span="md:col-span-4" title="Một câu thay cho bảng số" body="Bốn nét mặt, mỗi nét ứng với một trạng thái ngân sách do hệ thống tính.">
           <ul className="grid grid-cols-2 gap-2">
             {(
               [
@@ -403,7 +403,7 @@ function Features() {
           </ul>
         </Card>
 
-        <Card span="md:col-span-6" title="Hỏi trợ lý như hỏi bạn" body="Hỏi bằng tiếng Việt đời thường. Câu trả lời ngắn, dựa trên số liệu tháng này của chính bạn.">
+        <Card span="md:col-span-6" title="Hỏi trợ lý bằng tiếng Việt" body="Hỏi như nhắn tin với bạn bè. Câu trả lời ngắn gọn, dựa trên số liệu tháng này của chính bạn.">
           <div className="space-y-2 rounded-well bg-well p-3 text-[14px]">
             <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-white">Ngân sách tháng này?</p>
             <p className="w-fit max-w-[88%] rounded-2xl rounded-bl-md bg-white px-3.5 py-2 leading-snug">
@@ -415,7 +415,7 @@ function Features() {
           <p className="mt-3 text-[13px] text-body">Hội thoại minh họa theo tài khoản demo.</p>
         </Card>
 
-        <Card span="md:col-span-6" title="Gợi ý vừa túi tiền" body="Nói số tiền, nhận món ăn hoặc sản phẩm có giá không vượt mức đó, mở thẳng trên ứng dụng giao hàng.">
+        <Card span="md:col-span-6" title="Gợi ý vừa túi tiền" body="Cho biết số tiền bạn muốn chi, nhận gợi ý món ăn hoặc sản phẩm trong mức đó, kèm liên kết tới ứng dụng giao hàng.">
           <ul className="grid grid-cols-3 gap-2">
             {[
               ['Cơm tấm sườn bì', '45.000đ', 'placeholder-food.svg'],
@@ -431,10 +431,10 @@ function Features() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[13px] text-body">Dữ liệu mẫu. Giá chỉ mang tính tham khảo, có thể thay đổi trên ứng dụng bên thứ ba.</p>
+          <p className="mt-3 text-[13px] text-body">Dữ liệu mẫu. Giá chỉ để tham khảo và có thể khác trên ứng dụng bên thứ ba.</p>
         </Card>
 
-        <Card span="md:col-span-4" title="Streak mỗi ngày" body="Mỗi ngày chi dưới mục tiêu là một ô. Ngày không có giao dịch thì chuỗi được giữ nguyên.">
+        <Card span="md:col-span-4" title="Streak theo nhịp của bạn" body="Mỗi ngày chi trong mục tiêu là một ô. Mốc thưởng điều chỉnh theo thói quen chi tiêu của từng người.">
           <WeekDots compact />
           <p className="mt-4 flex items-center gap-2 text-[15px] font-bold">
             <Icon name="flame" size={18} className="text-primary" /> 6 ngày liền
@@ -443,8 +443,8 @@ function Features() {
 
         <Card
           span="md:col-span-8"
-          title="Trợ lý không được bịa số"
-          body="Số liệu do hệ thống tính. Trợ lý chỉ được diễn đạt lại; câu nào chứa số tiền lạ sẽ bị chặn và thay bằng câu mẫu chính xác."
+          title="Trợ lý không tự đưa ra con số"
+          body="Số liệu do hệ thống tính, trợ lý chỉ diễn đạt lại. Câu trả lời có số tiền không khớp sẽ bị chặn và thay bằng câu mẫu đúng số."
         >
           <ol className="grid gap-2 sm:grid-cols-3">
             <li className="rounded-well bg-well p-3">
@@ -453,19 +453,19 @@ function Features() {
             </li>
             <li className="rounded-well bg-success/10 p-3">
               <p className="flex items-center gap-1 text-[13px] font-semibold text-success">
-                <Icon name="check" size={14} /> Khớp số, được gửi
+                <Icon name="check" size={14} /> Khớp số, hiển thị
               </p>
               <p className="mt-1 text-[15px] font-bold">“Bạn còn 240.000đ cho ăn uống.”</p>
             </li>
             <li className="rounded-well bg-danger/10 p-3">
               <p className="flex items-center gap-1 text-[13px] font-semibold text-danger">
-                <Icon name="x" size={14} /> Số lạ, bị chặn
+                <Icon name="x" size={14} /> Lệch số, bị chặn
               </p>
               <p className="mt-1 text-[15px] font-bold text-heading/60 line-through decoration-danger/70">“Bạn còn 300.000đ…”</p>
             </li>
           </ol>
           <p className="mt-3 flex items-center gap-2 text-[14px] text-body">
-            <Icon name="lock" size={16} className="text-primary" /> Trợ lý chỉ nhận số liệu theo danh mục, không nhận tên, email hay tên cửa hàng của bạn.
+            <Icon name="lock" size={16} className="text-primary" /> Trợ lý chỉ nhận số liệu theo danh mục, không nhận tên, email hay nơi bạn mua hàng.
           </p>
         </Card>
       </div>
@@ -477,9 +477,9 @@ function Features() {
 
 function Steps() {
   const steps = [
-    ['Đặt ngân sách theo danh mục', 'Ăn uống, Di chuyển, Mua sắm… mỗi danh mục một hạn mức và một mức ưu tiên.', 'Ví biết đâu là phần bạn sẵn sàng cắt trước.'],
-    ['Ghi chi tiêu, Ví đổi nét mặt', 'Mỗi giao dịch cập nhật trạng thái từng danh mục ngay lập tức.', 'Nhìn Ví là biết hôm nay ổn hay không.'],
-    ['Một chạm khi lỡ vượt', 'Chọn một gợi ý chuyển tiền từ danh mục còn dư.', 'Hạn mức đổi ngay, Ví bình tĩnh lại.'],
+    ['Đặt ngân sách theo danh mục', 'Mỗi danh mục như Ăn uống, Di chuyển, Mua sắm có một hạn mức và một mức ưu tiên.', 'Ví biết khoản nào bạn sẵn sàng cắt trước.'],
+    ['Ghi chi tiêu, Ví đổi nét mặt', 'Mỗi khoản chi được cộng vào danh mục và cập nhật trạng thái ngay khi lưu.', 'Nhìn Ví là biết hôm nay ổn hay không.'],
+    ['Cân lại khi lỡ vượt', 'Chọn một gợi ý chuyển hạn mức từ danh mục còn dư.', 'Ngân sách cân bằng lại, Ví yên tâm.'],
   ];
   return (
     <section id="cach-hoat-dong" className="scroll-mt-20 border-y border-line bg-white">
@@ -505,10 +505,12 @@ function Steps() {
 // ───────── Hỏi đáp ─────────
 
 const FAQ = [
-  ['Ví lấy số liệu từ đâu?', 'Từ các giao dịch và hạn mức bạn đã đặt. Trạng thái từng danh mục (xanh, gần hết, vượt) do máy chủ tính; Ví chỉ đọc trạng thái đó để chọn nét mặt và câu nói.'],
-  ['Nếu trợ lý trả lời sai số thì sao?', 'Mọi câu trả lời có số tiền đều được kiểm tra với số liệu hệ thống. Số không khớp thì câu đó bị chặn và thay bằng câu mẫu chính xác. Khi trợ lý gặp lỗi, ứng dụng vẫn trả lời bằng câu mẫu.'],
-  ['Quán ăn và sản phẩm gợi ý có thật không?', 'Trong bản demo, danh sách gợi ý là dữ liệu mẫu để minh họa cách lọc theo ngân sách. Giá chỉ mang tính tham khảo.'],
-  ['Có cần tạo tài khoản để thử không?', 'Không. Bản demo có sẵn 2 tài khoản: Minh Anh (cảnh vượt ngân sách) và Quang Huy (cảnh giữ streak). Mỗi lần mở là một bản sao riêng, bạn bấm thoải mái.'],
+  ['Ví lấy số liệu từ đâu?', 'Từ các khoản chi và hạn mức bạn đã đặt. Hệ thống tính trạng thái từng danh mục (còn xanh, gần hết, đã vượt); Ví chỉ dựa vào trạng thái đó để chọn nét mặt và câu nói.'],
+  ['Nếu trợ lý trả lời sai số thì sao?', 'Mọi câu trả lời có số tiền đều được đối chiếu với số liệu hệ thống. Nếu không khớp, câu đó bị chặn và thay bằng câu mẫu đúng số. Khi trợ lý gặp sự cố, ứng dụng vẫn trả lời bằng câu mẫu.'],
+  ['Dữ liệu của tôi có được gửi cho bên thứ ba không?', 'Trợ lý chỉ nhận số liệu tổng hợp theo danh mục để diễn đạt câu trả lời, không nhận tên, email hay nơi bạn mua hàng.'],
+  [`${APP_NAME} có giữ hay chuyển tiền thật không?`, `Không. ${APP_NAME} chỉ ghi nhận và phân tích chi tiêu. "Chuyển" trong gợi ý là chuyển hạn mức giữa các danh mục, không phải chuyển tiền.`],
+  ['Quán ăn và sản phẩm gợi ý có thật không?', 'Trong bản demo, danh sách gợi ý là dữ liệu mẫu để minh họa cách lọc theo ngân sách. Giá chỉ để tham khảo.'],
+  ['Có cần tạo tài khoản để thử không?', 'Không. Bản demo có sẵn 2 tài khoản mẫu: Minh Anh (cảnh vượt ngân sách) và Quang Huy (cảnh giữ streak). Mỗi lần mở là một bản sao riêng, bạn thao tác thoải mái mà không ảnh hưởng người khác.'],
 ];
 
 function Faq() {
@@ -543,7 +545,7 @@ function FinalCta() {
           <div>
             <h2 className="text-balance max-w-[16ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">Gặp Ví trong 30 giây</h2>
             <p className="mt-3 max-w-[46ch] text-[17px] leading-[1.6] text-white/85">
-              Thêm một khoản chi 390.000đ vào Ăn uống và xem Ví đổi nét mặt, rồi gỡ bằng một chạm.
+              Thêm khoản chi 390.000đ vào Ăn uống, xem Ví đổi nét mặt, rồi cân lại ngân sách chỉ với một chạm.
             </p>
             <Link
               href="/demo"
