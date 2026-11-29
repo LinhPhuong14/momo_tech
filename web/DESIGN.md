@@ -208,7 +208,7 @@ Motion explains state; it never asks the user to wait. All of it is CSS in `src/
 **Character:** One geometric-humanist sans in weights 400–800 does everything; hierarchy comes from size, weight and tight negative tracking on large sizes, not from a second family. The Vietnamese subset is self-hosted so diacritics render in the same face.
 
 ### Hierarchy
-- **Display** (700, clamp(2.5rem, 5.4vw, 4.6rem), 1.04, -0.04em): landing hero H1 only, max 17ch, balanced wrapping; one phrase inside it may carry the gradient.
+- **Display** (700, clamp(2.5rem, 5.2vw, 4.5rem), 1.03, -0.04em; fixed 3.6rem from `xl` where the hero splits into two columns): landing hero H1 only, max 18ch, balanced wrapping; one phrase inside it may carry the gradient.
 - **Headline** (700, clamp(2rem, 3.75vw, 3.2rem), 1.08, -0.035em): landing section H2s, max 18–20ch.
 - **Title** (700, 20px, tight, -0.02em): feature-card titles; 24px for the preview aside, 26–28px for demo screen headings, 19px for sheet titles, 17px for in-app section titles.
 - **Figure** (800, 26px, -0.02em, tabular): the remaining-budget amount; 32px in the amount input.

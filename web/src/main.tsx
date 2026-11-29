@@ -28,7 +28,7 @@ function App() {
         : path.startsWith('/demo')
           ? 'Demo — Ví Nhỏ'
           : path === '/' || path === ''
-            ? 'Ví Nhỏ — trợ lý ngân sách có tâm trạng'
+            ? 'Ví Nhỏ — Trợ lý ngân sách bằng một nét mặt'
             : `Không tìm thấy trang — ${APP_NAME}`;
   }, [path, route]);
 

@@ -111,7 +111,7 @@ export function Settings() {
             <Icon name="shield" size={18} /> Dữ liệu của bạn
           </h2>
           <p className="mt-1.5 text-[13.5px] leading-relaxed text-body">
-            {APP_NAME} chỉ ghi chép và tính toán ngân sách, không giữ hay chuyển tiền thật. Trợ lý nhận số liệu ngân sách đã tổng hợp, không nhận tên, email hay tên nơi bạn chi.
+            {APP_NAME} chỉ ghi chép và tính toán ngân sách, không giữ hay chuyển tiền thật. Trợ lý không nhận tên, email hay tên nơi bạn chi.
           </p>
         </section>
 
