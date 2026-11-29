@@ -56,6 +56,7 @@ const SCENES: Scene[] = [
 const NAV = [
   { href: '#tinh-nang', label: 'Tính năng' },
   { href: '#cach-hoat-dong', label: 'Cách hoạt động' },
+  { href: '#tro-ly', label: 'Trợ lý' },
   { href: '#hoi-dap', label: 'Hỏi đáp' },
 ];
 
@@ -67,6 +68,7 @@ export function Landing() {
         <Hero />
         <Features />
         <Steps />
+        <Assistant />
         <Faq />
         <FinalCta />
       </main>
@@ -517,6 +519,179 @@ function Steps() {
           ))}
         </ol>
       </div>
+    </section>
+  );
+}
+
+// ───────── Trợ lý làm việc thế nào ─────────
+
+const AGENT_SPECS: [string, string][] = [
+  ['14', 'công cụ chuyên biệt'],
+  ['100%', 'con số do engine tất định tính'],
+  ['≤ 4 giây', 'mỗi lượt, có phương án dự phòng'],
+  ['0', 'thao tác ghi không qua người dùng'],
+];
+
+const PIPELINE: { icon: string; term: string; body: string }[] = [
+  { icon: 'shield', term: 'Input guard', body: 'Lọc prompt injection, câu lệnh đổi vai, truy vấn dữ liệu người khác' },
+  { icon: 'chat', term: 'Planner', body: 'Mô hình ngôn ngữ hiểu ý định và chọn công cụ' },
+  { icon: 'settings', term: 'Tool calling', body: '14 công cụ chỉ đọc, tham số kiểm bằng schema' },
+  { icon: 'receipt', term: 'Deterministic engine', body: 'Code tính mọi con số từ giao dịch thật' },
+  { icon: 'check', term: 'Output guard', body: 'Number guard, chặn PII, link, câu nhận đã thao tác' },
+];
+
+const MODULES: { icon: string; title: string; term: string; body: string; tools: string }[] = [
+  {
+    icon: 'receipt',
+    title: 'Tra cứu có căn cứ',
+    term: 'Grounded retrieval',
+    body: 'Trả lời từ dữ liệu ngân sách của chính người dùng, không suy đoán.',
+    tools: 'Tổng quan tháng · Từng danh mục · Chi theo kỳ · Giao dịch gần đây',
+  },
+  {
+    icon: 'refresh',
+    title: 'Mô phỏng và dự báo',
+    term: 'What-if & forecasting',
+    body: 'Tính trước tác động của một quyết định chi tiêu trước khi tiền ra khỏi ví.',
+    tools: 'Tính thử khoản chi · Tính thử hạn mức · Mức chi an toàn/ngày · Dự báo cuối tháng · So cùng kỳ',
+  },
+  {
+    icon: 'transfer',
+    title: 'Cố vấn tái phân bổ',
+    term: 'Reallocation advisor',
+    body: 'Đề xuất bù phần vượt từ danh mục còn dư, theo mức ưu tiên người dùng đặt.',
+    tools: 'Gợi ý cân lại · Lịch sử tái phân bổ',
+  },
+  {
+    icon: 'tag',
+    title: 'Gợi ý theo ngân sách',
+    term: 'Budget-aware recommendations',
+    body: 'Món ăn, combo đi chợ, sản phẩm nằm trong số tiền còn lại, kèm thẻ mở ứng dụng đối tác.',
+    tools: 'Ăn uống · Đi chợ · Mua sắm',
+  },
+  {
+    icon: 'lock',
+    title: 'Con người quyết định',
+    term: 'Human-in-the-loop',
+    body: 'Agent chỉ đọc. Yêu cầu thêm, sửa, chuyển được dẫn tới đúng màn hình để người dùng tự xác nhận.',
+    tools: 'Thêm/sửa giao dịch · Chuyển hạn mức · Sửa ngân sách · Nhập CSV',
+  },
+  {
+    icon: 'shield',
+    title: 'Vận hành bền vững',
+    term: 'Resilience by design',
+    body: 'Giới hạn bước và thời gian, tự sửa một lần khi bị chặn, lỗi bất kỳ chuyển sang câu trả lời tất định đúng số.',
+    tools: 'Deadline 4 giây · Tối đa 6 lần gọi công cụ · Fallback tất định',
+  },
+];
+
+function Assistant() {
+  const ref = useRef<HTMLOListElement>(null);
+  const [run, setRun] = useState(false);
+  const [instant, setInstant] = useState(false);
+
+  // Dòng xử lý sáng lần lượt một lần khi lọt vào màn hình; nội dung luôn hiển thị sẵn.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+      setInstant(true);
+      setRun(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e?.isIntersecting) {
+          setRun(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.4 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <section id="tro-ly" className="mx-auto max-w-content scroll-mt-20 px-5 py-16 md:px-8 md:py-28">
+      <h2 className="text-balance max-w-[20ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">
+        Agent tài chính trả lời bằng số liệu có căn cứ
+      </h2>
+      <p className="mt-4 max-w-[60ch] text-[17px] leading-[1.6] text-body">
+        Tool-calling agent chạy trên dữ liệu ngân sách của từng người dùng. Mô hình ngôn ngữ chỉ lập kế hoạch và diễn đạt; mọi phép tính do engine tất định đảm nhiệm, mọi câu trả lời được kiểm trước khi gửi.
+      </p>
+
+      <dl className="mt-10 grid grid-cols-2 border-y border-line md:grid-cols-4">
+        {AGENT_SPECS.map(([v, k], i) => (
+          <div key={k} className={`py-5 pr-4 md:py-6 ${i % 2 ? 'pl-4 md:pl-6' : ''} ${i >= 2 ? 'border-t border-line md:border-t-0' : ''} ${i > 0 ? 'md:border-l md:border-line md:pl-6' : ''} ${i === 1 ? 'border-l border-line' : ''} ${i === 3 ? 'border-l border-line' : ''}`}>
+            <dt className="sr-only">{k}</dt>
+            <dd>
+              <span className="num block text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-none tracking-[-0.03em] text-primary">{v}</span>
+              <span className="mt-2 block text-[14px] leading-snug text-body">{k}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <figure className="mt-10 rounded-[24px] border border-line bg-white p-5 shadow-lift md:p-7">
+        <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <span className="text-[17px] font-bold">Mỗi câu hỏi đi qua 5 lớp</span>
+          <span className="text-[13px] text-body">Lớp nào không đạt, người dùng nhận câu trả lời tất định đúng số</span>
+        </figcaption>
+        <ol ref={ref} className="relative mt-5 grid gap-3 md:grid-cols-5 md:gap-0">
+          {/* Desktop: một đường ngang nối tâm 5 biểu tượng (mỗi cột 20%) */}
+          <span aria-hidden className="absolute left-5 top-[19px] hidden h-0.5 w-[80%] bg-line md:block">
+            <span
+              className={`block h-full w-full origin-left bg-primary ${instant ? '' : 'transition-transform duration-[1100ms] ease-[cubic-bezier(0.16,1,0.3,1)]'} ${run ? 'scale-x-100' : 'scale-x-0'}`}
+            />
+          </span>
+          {PIPELINE.map((p, i) => (
+            <li key={p.term} className="relative flex gap-3 md:flex-col md:gap-0">
+              {/* Mobile: đoạn dọc nối tới lớp kế tiếp */}
+              {i < PIPELINE.length - 1 && (
+                <span aria-hidden className="absolute left-[19px] top-10 h-[calc(100%-28px)] w-0.5 bg-line md:hidden">
+                  <span
+                    className={`block h-full w-full origin-top bg-primary ${instant ? '' : 'transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]'} ${run ? 'scale-y-100' : 'scale-y-0'}`}
+                    style={instant ? undefined : { transitionDelay: `${i * 220 + 120}ms` }}
+                  />
+                </span>
+              )}
+              <span
+                className={`relative z-10 grid h-10 w-10 shrink-0 place-items-center rounded-full ${instant ? '' : 'transition-colors duration-300'} ${run ? 'bg-primary text-white' : 'bg-blush text-primary'}`}
+                style={instant ? undefined : { transitionDelay: `${i * 220}ms` }}
+              >
+                <Icon name={p.icon} size={18} />
+              </span>
+              <div className="min-w-0 pb-1 md:mt-3 md:pr-4">
+                <p className="text-[15px] font-bold leading-tight">{p.term}</p>
+                <p className="mt-1 text-[13.5px] leading-snug text-body">{p.body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </figure>
+
+      <ul className="mt-12 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        {MODULES.map((m) => (
+          <li key={m.term} className="border-t border-line pt-5">
+            <div className="flex items-start gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blush text-primary">
+                <Icon name={m.icon} size={17} />
+              </span>
+              <div>
+                <h3 className="text-[18px] font-bold leading-tight tracking-[-0.015em]">{m.title}</h3>
+                <p className="mt-0.5 text-[13.5px] font-semibold text-primary">{m.term}</p>
+              </div>
+            </div>
+            <p className="mt-3 text-[15px] leading-[1.55] text-body">{m.body}</p>
+            <p className="mt-3 text-[13px] font-semibold leading-snug text-heading">{m.tools}</p>
+          </li>
+        ))}
+      </ul>
+
+      <p className="mt-10 max-w-[70ch] text-[13.5px] leading-snug text-body">
+        Không phụ thuộc nhà cung cấp mô hình (OpenAI, Anthropic hoặc tự host). Chất lượng được đo bằng bộ đánh giá tự động, gồm 26 kịch bản tấn công red-team. Trợ lý chỉ nhận số liệu theo danh mục, không nhận tên, email hay nơi mua hàng.
+      </p>
     </section>
   );
 }
