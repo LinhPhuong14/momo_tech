@@ -26,7 +26,7 @@ export function Suggestions() {
   if (!dash) {
     return (
       <div className="flex h-full flex-col">
-        <PageHeader title="Gợi ý chi tiêu" back={HOME_ROUTE} />
+        <PageHeader title="Gợi ý chi tiêu" large />
         <LoadState error={error} onRetry={() => void refresh()} what="ngân sách" />
       </div>
     );
@@ -42,7 +42,7 @@ export function Suggestions() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title={`Gợi ý cho ${cat?.label ?? 'chi tiêu'}`} back={HOME_ROUTE} />
+      <PageHeader title={`Gợi ý cho ${cat?.label ?? 'chi tiêu'}`} large />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-3">
         {options.length > 1 && <CategoryChips options={options} active={key} />}
         {cat?.limit === null && asked === null ? (
@@ -98,8 +98,8 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
   }, [load]);
 
   const head = (
-    <p className="num text-[14px] text-body">
-      Ngân sách còn lại: <span className="text-[16px] font-extrabold text-heading">{formatVND(budget)}</span>
+    <p className="num flex items-baseline justify-between gap-2 rounded-well border border-line bg-white px-4 py-3 text-[14px] font-semibold text-body shadow-panel">
+      Ngân sách còn lại: <span className="text-[20px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(budget)}</span>
     </p>
   );
   if (!data) return <>{head}<LoadState error={error} onRetry={() => void load()} what="gợi ý" /></>;

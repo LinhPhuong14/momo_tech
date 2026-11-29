@@ -66,7 +66,7 @@ export function Settings() {
     <div className="flex h-full flex-col">
       <PageHeader title="Cài đặt" back="/dashboard" />
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-8 pt-4">
-        <section className="band flex items-center gap-3 rounded-panel p-4 text-white shadow-lift" aria-label="Tài khoản">
+        <Link href="/settings/account" aria-label={`Tài khoản: ${name}${email ? `, ${email}` : ''}. Sửa hồ sơ, mật khẩu`} className="press band flex items-center gap-3 rounded-panel p-4 text-white shadow-lift">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/20 text-[17px] font-bold ring-1 ring-white/30" aria-hidden>
             {initials}
           </span>
@@ -74,7 +74,10 @@ export function Settings() {
             <p className="truncate text-[17px] font-bold">{name}</p>
             {email && <p className="truncate text-[13.5px] text-white/80">{email}</p>}
           </div>
-        </section>
+          <span className="ml-auto flex shrink-0 items-center gap-0.5 text-[13px] font-semibold text-white/85">
+            Tài khoản <Icon name="chevron-right" size={16} />
+          </span>
+        </Link>
 
         <Group title="Ngân sách và chi tiêu">
           <Item href="/budget/setup" icon="settings" label="Ngân sách tháng này" hint={dash ? `Tháng ${monthSlash(dash.month)} · ${formatVND(dash.totalLimit)}` : undefined} />

@@ -95,7 +95,9 @@ export function Dashboard() {
           </Link>
         </div>
         <div data-tour="vi" className="relative mt-5 flex items-end gap-3">
-          <Vi mood={mood.mood} size={104} className="-mb-2" labelled={false} />
+          <span className="vi-halo -mb-2 shrink-0">
+            <Vi mood={mood.mood} size={104} labelled={false} />
+          </span>
           <div className="relative mb-3 min-w-0 flex-1 rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3 text-heading shadow-lift">
             <p className="sr-only">Ví đang {MOOD_LABELS[mood.mood]}.</p>
             <p key={mood.line} className="say-in text-[16px] font-bold leading-snug" aria-live="polite">

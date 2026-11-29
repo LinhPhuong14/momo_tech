@@ -49,6 +49,16 @@ export class PgRepo implements Repo {
     return { ...row };
   }
 
+  async updateUser(id: string, patch: Partial<Pick<UserRow, 'name' | 'passwordHash'>>): Promise<UserRow | null> {
+    if (Object.keys(patch).length > 0) await this.db.update(s.users).set(patch).where(eq(s.users.id, id));
+    return this.getUser(id);
+  }
+
+  async deleteUser(id: string): Promise<void> {
+    // Các bảng con khai báo onDelete: cascade với users.id
+    await this.db.delete(s.users).where(eq(s.users.id, id));
+  }
+
   async listBudgets(userId: string, month: string): Promise<BudgetRow[]> {
     const rows = await this.db
       .select()

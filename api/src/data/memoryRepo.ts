@@ -55,6 +55,18 @@ export class MemoryRepo implements Repo {
     return { ...row };
   }
 
+  async updateUser(id: string, patch: Partial<Pick<UserRow, 'name' | 'passwordHash'>>) {
+    const u = this.users.get(id);
+    if (!u) return null;
+    Object.assign(u, patch);
+    return { ...u };
+  }
+
+  async deleteUser(id: string) {
+    this.wipe(id);
+    this.users.delete(id);
+  }
+
   async listBudgets(userId: string, month: string) {
     return (this.budgets.get(`${userId}|${month}`) ?? []).map((b) => ({ ...b }));
   }

@@ -81,6 +81,10 @@ export interface Repo {
   findUserByEmail(email: string): Promise<UserRow | null>;
   /** Tạo tài khoản thật; email trùng → ném EmailTakenError. */
   createUser(row: UserRow): Promise<UserRow>;
+  /** Đổi tên hoặc mật khẩu (đã băm); null nếu không có user. */
+  updateUser(id: string, patch: Partial<Pick<UserRow, 'name' | 'passwordHash'>>): Promise<UserRow | null>;
+  /** Xoá tài khoản và mọi dữ liệu của nó (ngân sách, giao dịch, cảnh báo, tái phân bổ, mục tiêu, huy hiệu). */
+  deleteUser(id: string): Promise<void>;
   listBudgets(userId: string, month: string): Promise<BudgetRow[]>;
   upsertBudgets(userId: string, month: string, items: BudgetRow[]): Promise<void>;
   /** Cộng/trừ limit của 1 danh mục (dùng cho tái phân bổ). */

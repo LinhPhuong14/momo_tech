@@ -36,7 +36,7 @@ export function Streak() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Streak" />
+      <PageHeader title="Streak" large />
       {!streak ? (
         <LoadState error={error} onRetry={() => void refresh()} what="streak" />
       ) : (
@@ -63,7 +63,9 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
   return (
     <section className="band rise-in relative overflow-hidden rounded-panel p-5 text-center text-white shadow-lift">
       <div className="relative flex flex-col items-center">
-        <Vi mood={mood} size={104} />
+        <span className="vi-halo">
+          <Vi mood={mood} size={104} />
+        </span>
         <p className="num mt-2 flex items-center justify-center gap-2 text-balance text-[28px] font-extrabold leading-tight tracking-[-0.03em]" aria-live="polite">
           {n > 0 && <Icon name="flame" size={28} className="text-gold" />}
           {n > 0 ? `${n} ngày liên tiếp!` : 'Bắt đầu streak từ hôm nay'}

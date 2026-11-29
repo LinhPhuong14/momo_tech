@@ -62,6 +62,12 @@ export function saveSession(token: string, user: SessionUser | null, persist: bo
   else store.removeItem(USER);
 }
 
+/** Đổi thông tin user trong phiên đang dùng (đổi tên), giữ nguyên token và nơi lưu. */
+export function updateSessionUser(user: SessionUser) {
+  const store = sessionStorage.getItem(TOKEN) ? sessionStorage : localStorage;
+  store.setItem(USER, JSON.stringify(user));
+}
+
 export function clearSession() {
   for (const s of [sessionStorage, localStorage]) {
     s.removeItem(TOKEN);

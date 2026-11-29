@@ -7,7 +7,9 @@ import type {
   CreateTransactionResponse,
   DashboardResponse,
   ImportTransactionsResponse,
+  ChangePasswordRequest,
   LoginRequest,
+  MeResponse,
   LoginResponse,
   ReallocationSuggestResponse,
   RegisterRequest,
@@ -116,6 +118,11 @@ export const api = {
   /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú — FLOW 2.2. */
   addTransaction: (amount: number, category: CategoryKey, extra: TransactionExtra = {}) =>
     call<CreateTransactionResponse>('/transactions', post({ amount, category, ...extra } satisfies CreateTransactionRequest)),
+  me: () => call<MeResponse>('/me'),
+  updateMe: (name: string) => call<MeResponse>('/me', { method: 'PATCH', body: JSON.stringify({ name }) }),
+  changePassword: (body: ChangePasswordRequest) => call<void>('/me/password', post(body)),
+  /** Xoá tài khoản và toàn bộ dữ liệu; cần mật khẩu hiện tại. */
+  deleteMe: (password: string) => call<void>('/me', { method: 'DELETE', body: JSON.stringify({ password }) }),
   /** Lịch sử giao dịch của một tháng (mới nhất trước). */
   transactions: (month?: string) => call<TransactionsResponse>(`/transactions${month ? `?month=${month}` : ''}`),
   /** Chỉ khoản của tháng này; merchant/description = '' để xoá. Trả kèm cảnh báo như khi thêm. */

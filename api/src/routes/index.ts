@@ -15,6 +15,7 @@ import {
   type BudgetResponse,
   type CreateTransactionResponse,
   type ImportTransactionsResponse,
+  type MeResponse,
   type ReallocationSuggestResponse,
   type SeedDemoResponse,
   type StreakBadgeCode,
@@ -165,6 +166,53 @@ export function buildRouter(d: Deps): Router {
     if (!user?.passwordHash) throw new HttpError(404, 'no_account', MSG.noAccount);
     if (!(await verifyPassword(b.password, user.passwordHash))) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
     res.json(session(user, await hasBudget(user.id)));
+  });
+
+  // ───── Tài khoản (Cài đặt) ─────
+  const NewPassword = z
+    .string({ error: 'Mật khẩu tối thiểu 6 ký tự' })
+    .min(6, 'Mật khẩu tối thiểu 6 ký tự')
+    .refine((p) => Buffer.byteLength(p) <= MAX_PASSWORD_BYTES, 'Mật khẩu quá dài, tối đa 72 ký tự không dấu');
+  const me = (u: UserRow): MeResponse => ({ id: u.id, name: u.name, email: u.email, demo: u.demoTemplate !== null || u.passwordHash === null });
+  async function currentUser(res: express.Response): Promise<UserRow> {
+    const u = await d.repo.getUser(userIdOf(res));
+    if (!u) throw new HttpError(401, 'unauthorized', 'Phiên đăng nhập không còn hợp lệ');
+    return u;
+  }
+  /** Tài khoản thật: kiểm mật khẩu hiện tại. Tài khoản demo không có mật khẩu riêng → 403. */
+  async function checkPassword(u: UserRow, password: unknown) {
+    if (!u.passwordHash) throw new HttpError(403, 'demo_account', 'Tài khoản demo không đổi mật khẩu hay xoá được');
+    const p = z.string().max(128).safeParse(password);
+    if (!p.success || !(await verifyPassword(p.data, u.passwordHash))) {
+      throw new HttpError(400, 'wrong_password', 'Mật khẩu hiện tại không đúng');
+    }
+  }
+
+  r.get('/me', auth, async (_req, res) => {
+    res.json(me(await currentUser(res)));
+  });
+
+  r.patch('/me', auth, async (req, res) => {
+    const u = await currentUser(res);
+    const b = z
+      .object({ name: z.string({ error: 'Vui lòng nhập tên' }).trim().min(1, 'Vui lòng nhập tên').max(80, 'Tên tối đa 80 ký tự') })
+      .parse(req.body);
+    res.json(me((await d.repo.updateUser(u.id, { name: b.name })) ?? u));
+  });
+
+  r.post('/me/password', auth, authLimiter, async (req, res) => {
+    const u = await currentUser(res);
+    const b = z.object({ current_password: z.unknown(), new_password: NewPassword }).parse(req.body);
+    await checkPassword(u, b.current_password);
+    await d.repo.updateUser(u.id, { passwordHash: await hashPassword(b.new_password) });
+    res.status(204).end();
+  });
+
+  r.delete('/me', auth, authLimiter, async (req, res) => {
+    const u = await currentUser(res);
+    await checkPassword(u, (req.body as { password?: unknown } | undefined)?.password);
+    await d.repo.deleteUser(u.id);
+    res.status(204).end();
   });
 
   // ───── Ngân sách (US-02, FLOW 1.4) ─────

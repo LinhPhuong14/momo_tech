@@ -65,6 +65,22 @@ export interface LoginResponse {
   has_budget?: boolean;
 }
 
+/** GET /api/me — tài khoản đang đăng nhập. demo = bản sao tài khoản mẫu (không đổi được mật khẩu, không xoá). */
+export interface MeResponse {
+  id: string;
+  name: string;
+  email: string;
+  demo: boolean;
+}
+/** PATCH /api/me { name } → MeResponse. POST /api/me/password { current_password, new_password } → 204. DELETE /api/me { password } → 204. */
+export interface UpdateMeRequest {
+  name: string;
+}
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
 /** FLOW 1.2. Lỗi: 400 (fields), 409 email đã đăng ký. */
 export interface RegisterRequest {
   name: string;

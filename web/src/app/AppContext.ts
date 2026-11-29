@@ -6,6 +6,8 @@ import type { SessionUser } from '../session';
 /** Trạng thái dùng chung của các màn sau đăng nhập; `AppShell` cung cấp. */
 export interface AppState {
   user: SessionUser | null;
+  /** Sau khi đổi tên trong Cài đặt: cập nhật lời chào và phiên đã lưu. */
+  updateUser: (u: SessionUser) => void;
   /** Dashboard tháng hiện tại; null khi đang tải lần đầu. */
   dash: DashboardResponse | null;
   error: string | null;

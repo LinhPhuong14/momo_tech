@@ -1,0 +1,21 @@
+{
+  "name": "Ví Nhỏ — Trợ lý ngân sách",
+  "short_name": "Ví Nhỏ",
+  "description": "Quản lý chi tiêu theo danh mục. Trợ lý Ví báo tình trạng ngân sách bằng nét mặt.",
+  "lang": "vi",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F4F6",
+  "theme_color": "#A50064",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Thêm khoản chi", "url": "/dashboard?add=1" },
+    { "name": "Hỏi trợ lý", "url": "/chat" }
+  ]
+}

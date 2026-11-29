@@ -177,6 +177,43 @@ textarea {
     linear-gradient(165deg, #b5006d 0%, #a50064 48%, #6b0040 100%);
 }
 
+/* Quầng sáng sau Ví khi Ví đứng trên dải magenta: thân Ví cùng tông với nền nên cần một vùng sáng để tách hình.
+   Lõi trắng ấm, viền ngả vàng khoá, tan hẳn trước mép để không thành hình tròn cứng; thở chậm theo nhịp calm. */
+.vi-halo {
+  position: relative;
+  display: block;
+  isolation: isolate;
+}
+.vi-halo > svg {
+  display: block;
+}
+.vi-halo::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: 175%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 244, 250, 0.82) 42%,
+    rgba(255, 226, 170, 0.4) 64%,
+    rgba(255, 193, 77, 0.12) 82%,
+    rgba(255, 193, 77, 0) 100%
+  );
+  filter: blur(4px);
+  animation: vi-halo 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes vi-halo {
+  0%, 100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+}
+
 /* Đổi màn: nội dung trồi nhẹ lên, đủ để thấy đã sang màn mới mà không bắt chờ */
 .page-in {
   animation: page-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;

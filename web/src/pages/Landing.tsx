@@ -3,6 +3,7 @@ import { formatVND, moodOf, type CategoryBudgetView, type Mood } from '@app/shar
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
 import { APP_NAME, CategoryRow, Wordmark } from '../components/Budget';
+import { getSession } from '../session';
 import { Link } from '../router';
 
 // ───────── Dữ liệu minh họa cho preview (không phải số liệu người dùng thật) ─────────
@@ -74,14 +75,30 @@ export function Landing() {
   );
 }
 
-function PrimaryCta({ children = 'Dùng thử demo', className = '' }: { children?: React.ReactNode; className?: string }) {
+/** Đã đăng nhập → mở app; chưa → đăng ký (luồng chính của sản phẩm). Demo là lựa chọn phụ. */
+const signedIn = () => getSession() !== null;
+const startHref = () => (signedIn() ? '/dashboard' : '/auth?tab=register');
+const startLabel = () => (signedIn() ? 'Mở ứng dụng' : 'Tạo tài khoản');
+
+function PrimaryCta({ children, className = '' }: { children?: React.ReactNode; className?: string }) {
+  return (
+    <Link
+      href={startHref()}
+      className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-well bg-primary px-5 text-[15px] font-bold text-white shadow-cta transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-accent active:translate-y-0 ${className}`}
+    >
+      {children ?? startLabel()}
+      <Icon name="arrow-right" size={18} />
+    </Link>
+  );
+}
+
+function DemoLink({ className = '', children = 'Dùng thử demo' }: { className?: string; children?: React.ReactNode }) {
   return (
     <Link
       href="/demo"
-      className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-well bg-primary px-5 text-[15px] font-bold text-white shadow-cta transition-[transform,background-color] duration-200 hover:-translate-y-px hover:bg-accent active:translate-y-0 ${className}`}
+      className={`inline-flex min-h-[44px] items-center justify-center rounded-well border border-line bg-white px-5 text-[15px] font-bold text-heading transition-colors hover:border-primary/40 hover:text-primary ${className}`}
     >
       {children}
-      <Icon name="arrow-right" size={18} />
     </Link>
   );
 }
@@ -126,10 +143,12 @@ function Header() {
           </ul>
         </nav>
         <div className="flex items-center gap-2">
-          <Link href="/auth" className="hidden min-h-[40px] items-center rounded-well px-3 text-[14px] font-bold text-heading transition-colors hover:text-primary sm:inline-flex">
-            Đăng nhập
-          </Link>
-          <PrimaryCta className="hidden !min-h-[40px] !px-4 !text-[14px] sm:inline-flex">Dùng thử demo</PrimaryCta>
+          {!signedIn() && (
+            <Link href="/auth" className="hidden min-h-[40px] items-center rounded-well px-3 text-[14px] font-bold text-heading transition-colors hover:text-primary sm:inline-flex">
+              Đăng nhập
+            </Link>
+          )}
+          <PrimaryCta className="hidden !min-h-[40px] !px-4 !text-[14px] sm:inline-flex" />
           <button
             className="grid h-10 w-10 place-items-center rounded-well text-heading hover:bg-well md:hidden"
             aria-label={open ? 'Đóng menu' : 'Mở menu'}
@@ -151,9 +170,16 @@ function Header() {
                 </a>
               </li>
             ))}
+            {!signedIn() && (
+              <li>
+                <Link href="/auth" className="block py-3 text-heading">
+                  Đăng nhập
+                </Link>
+              </li>
+            )}
             <li>
-              <Link href="/auth" className="block py-3 text-heading">
-                Đăng nhập
+              <Link href="/demo" className="block py-3 text-heading">
+                Dùng thử demo
               </Link>
             </li>
           </ul>
@@ -180,19 +206,12 @@ function Hero() {
           một câu ngắn, rồi gợi ý cách cân lại khi bạn lỡ chi quá tay.
         </p>
         <div className="mt-6 grid grid-cols-2 gap-2 sm:mt-8 sm:flex sm:items-center sm:justify-center sm:gap-3">
-          <PrimaryCta className="w-full !px-3 sm:w-auto sm:!px-5">
-            <span className="sm:hidden">Dùng thử</span>
-            <span className="hidden sm:inline">Dùng thử demo</span>
-          </PrimaryCta>
-          <a
-            href="#xem-vi"
-            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-well border border-line bg-white px-3 text-[15px] font-bold text-heading transition-colors hover:border-primary/40 hover:text-primary sm:w-auto sm:px-5"
-          >
-            <span className="sm:hidden">Xem Ví</span>
-            <span className="hidden sm:inline">Xem 4 trạng thái của Ví</span>
-          </a>
+          <PrimaryCta className="w-full !px-3 sm:w-auto sm:!px-5" />
+          <DemoLink className="w-full !px-3 sm:w-auto sm:!px-5" />
         </div>
-        <p className="mt-4 hidden text-[14px] text-body sm:block">Không cần đăng ký. Có sẵn 2 tài khoản mẫu để trải nghiệm.</p>
+        <p className="mt-4 text-[14px] text-body">
+          {signedIn() ? 'Bạn đang đăng nhập. Mở ứng dụng để xem ngân sách hôm nay.' : 'Đăng ký bằng email, hoặc dùng thử ngay với 2 tài khoản mẫu.'}
+        </p>
         <MoodPreview />
       </div>
     </section>
@@ -543,16 +562,21 @@ function FinalCta() {
         <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-accent/60 blur-3xl" />
         <div className="relative flex flex-col items-start gap-8 md:flex-row md:items-center md:justify-between">
           <div>
-            <h2 className="text-balance max-w-[16ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">Gặp Ví trong 30 giây</h2>
+            <h2 className="text-balance max-w-[16ch] text-[clamp(2rem,3.75vw,3.2rem)] font-bold leading-[1.08] tracking-[-0.035em]">Để Ví canh ngân sách cùng bạn</h2>
             <p className="mt-3 max-w-[46ch] text-[17px] leading-[1.6] text-white/85">
-              Thêm khoản chi 390.000đ vào Ăn uống, xem Ví đổi nét mặt, rồi cân lại ngân sách chỉ với một chạm.
+              Đặt hạn mức cho từng danh mục, ghi khoản chi mỗi ngày, và để Ví báo trước khi bạn sắp chi quá tay.
             </p>
-            <Link
-              href="/demo"
-              className="mt-7 inline-flex min-h-[48px] items-center gap-2 rounded-well bg-white px-6 text-[16px] font-bold text-primary shadow-lift transition-transform duration-200 hover:-translate-y-px"
-            >
-              Dùng thử demo <Icon name="arrow-right" size={18} />
-            </Link>
+            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <Link
+                href={startHref()}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-well bg-white px-6 text-[16px] font-bold text-primary shadow-lift transition-transform duration-200 hover:-translate-y-px"
+              >
+                {startLabel()} <Icon name="arrow-right" size={18} />
+              </Link>
+              <Link href="/demo" className="inline-flex min-h-[44px] items-center text-[15px] font-bold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white">
+                Hoặc thử demo trong 30 giây
+              </Link>
+            </div>
           </div>
           <Vi mood="celebrate" size={168} className="self-center" />
         </div>
@@ -571,6 +595,11 @@ function Footer() {
         </div>
         <nav aria-label="Chân trang">
           <ul className="flex flex-wrap gap-5 font-semibold">
+            <li>
+              <Link href={startHref()} className="hover:text-primary">
+                {startLabel()}
+              </Link>
+            </li>
             <li>
               <Link href="/demo" className="hover:text-primary">
                 Dùng thử demo

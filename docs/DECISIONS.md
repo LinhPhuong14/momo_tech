@@ -138,4 +138,15 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
   **Lý do:** khoảnh khắc đáng kể nhất là lúc thêm một khoản chi: thấy số tiền còn lại tụt đúng bằng khoản vừa chi cùng lúc Ví đổi nét mặt giúp hiểu nguyên nhân và kết quả mà không cần đọc bảng; các hiệu ứng còn lại ngắn để không bắt người dùng chờ.
 - **Phương án:** rà lại toàn app: chưa đặt ngân sách thì Ví nói "Chưa có ngân sách tháng này. Đặt hạn mức để mình canh giúp nhé!" thay cho "Mọi thứ vẫn xanh"; màn Streak không hiện "còn N ngày tới mốc" khi chưa có mục tiêu ngày; ô nhập chỉ có một kiểu focus (viền magenta) thay vì viền cộng khung; card gợi ý trong chat chuyển sang token của hệ thống, chữ tối thiểu 11.5px.
   **Lý do:** người dùng mới không nên được trấn an về một ngân sách chưa tồn tại, và các chi tiết lệch hệ thống làm app trông chưa xong.
+- **Phương án:** màn gốc của tab (Streak, Gợi ý) dùng tiêu đề lớn trên nền canvas; mức ưu tiên trong form ngân sách là nút chọn 3 mức thay cho ô select; thanh điều hướng dưới có bóng mờ hướng lên; số "Ngân sách còn lại" ở màn Gợi ý nằm trong một dải riêng.
+  **Lý do:** tiêu đề lớn giúp phân biệt màn gốc với màn tập trung có nút quay lại; thấy cả 3 mức ưu tiên cùng lúc thì hiểu ngay mục nào sẽ bị lấy bớt trước, không phải mở danh sách.
+
+## 2026-11-29 · Từ kịch bản demo sang MVP dùng thật
+
+- **Phương án:** nút chính của landing (đầu trang, hero, cuối trang) dẫn tới đăng ký (`/auth?tab=register`), hoặc "Mở ứng dụng" khi đã đăng nhập; demo thành lựa chọn phụ.
+  **Lý do:** người dùng thật đi theo FLOW 1 (đăng ký → onboarding → Tổng quan); demo vẫn giữ cho giám khảo nhưng không còn là con đường mặc định.
+- **Phương án:** màn `/settings/account`: đổi tên, đổi mật khẩu (cần mật khẩu hiện tại), xoá tài khoản cùng toàn bộ dữ liệu (cần mật khẩu). API `GET/PATCH/DELETE /api/me`, `POST /api/me/password`; tài khoản demo chỉ đổi tên và khôi phục dữ liệu mẫu.
+  **Lý do:** sản phẩm có tài khoản thật thì người dùng phải tự quản được mật khẩu và quyền xoá dữ liệu của mình.
+- **Phương án:** dải "Mất kết nối mạng. Kiểm tra Wi-Fi và thử lại." khi trình duyệt offline, có mạng lại thì tự tải lại số liệu (Phụ lục B); trang 404 riêng; manifest PWA (tên, màu, icon 192/512, lối tắt Thêm khoản chi và Hỏi trợ lý), chưa có service worker.
+  **Lý do:** đủ để cài app lên màn hình chính và không im lặng khi mất mạng; service worker và cache offline để sau vì dễ làm số liệu cũ hiện sai.
 

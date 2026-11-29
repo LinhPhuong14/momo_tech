@@ -6,6 +6,7 @@ import { APP_NAME } from './components/Budget';
 import { DemoApp } from './demo/DemoApp';
 import { AuthPage } from './pages/AuthPage';
 import { Landing } from './pages/Landing';
+import { NotFound } from './pages/NotFound';
 import { Redirect, useLocation } from './router';
 import { getSession } from './session';
 import './fonts.css';
@@ -26,7 +27,9 @@ function App() {
         ? `Đăng nhập — ${APP_NAME}`
         : path.startsWith('/demo')
           ? 'Demo — Ví Nhỏ'
-          : 'Ví Nhỏ — trợ lý ngân sách có tâm trạng';
+          : path === '/' || path === ''
+            ? 'Ví Nhỏ — trợ lý ngân sách có tâm trạng'
+            : `Không tìm thấy trang — ${APP_NAME}`;
   }, [path, route]);
 
   if (path === '/auth') return <AuthPage />;
@@ -34,8 +37,9 @@ function App() {
     if (!getSession()) return <Redirect to={`/auth?redirect=${encodeURIComponent(path + search)}`} />;
     return <AppShell path={path} />;
   }
-  if (path.startsWith('/demo')) return <DemoApp />;
-  return <Landing />;
+  if (path === '/demo' || path.startsWith('/demo/')) return <DemoApp />;
+  if (path === '/' || path === '') return <Landing />;
+  return <NotFound />;
 }
 
 createRoot(document.getElementById('root')!).render(

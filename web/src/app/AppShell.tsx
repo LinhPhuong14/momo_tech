@@ -20,11 +20,12 @@ import { Dashboard } from '../pages/Dashboard';
 import { Onboarding } from '../pages/Onboarding';
 import { Reallocation } from '../pages/Reallocation';
 import { Settings } from '../pages/Settings';
+import { Account } from '../pages/Account';
 import { Streak } from '../pages/Streak';
 import { Suggestions } from '../pages/Suggestions';
 import { Transactions } from '../pages/Transactions';
 import { Link, navigate, useLocation } from '../router';
-import { clearSession, getSession } from '../session';
+import { clearSession, getSession, updateSessionUser, type SessionUser } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
 import { viewMonthOf } from './month';
 import { reallocationHref } from './links';
@@ -36,7 +37,7 @@ type Sheet = { kind: 'add' } | null;
 export function AppShell({ path }: { path: string }) {
   const route = APP_ROUTES[path]!;
   const { query } = useLocation();
-  const [user] = useState(() => getSession()?.user ?? null);
+  const [user, setUser] = useState(() => getSession()?.user ?? null);
   const [dash, setDash] = useState<DashboardResponse | null>(null);
   const [streak, setStreak] = useState<StreakResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +71,30 @@ export function AppShell({ path }: { path: string }) {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // Lối tắt "Thêm khoản chi" của app cài trên màn hình chính (manifest): /dashboard?add=1 mở thẳng sheet thêm chi.
+  useEffect(() => {
+    if (path === '/dashboard' && query.get('add') === '1' && dash) {
+      setSheet({ kind: 'add' });
+      navigate('/dashboard', { replace: true });
+    }
+  }, [path, query, dash]);
+
+  // Phụ lục B: mất mạng → dải báo cố định; có mạng lại → tải lại số liệu.
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const up = () => {
+      setOnline(true);
+      void refresh();
+    };
+    const down = () => setOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => {
+      window.removeEventListener('online', up);
+      window.removeEventListener('offline', down);
+    };
   }, [refresh]);
 
   // Token hết hạn hoặc bị từ chối giữa chừng → xoá phiên, quay lại đúng màn sau khi đăng nhập lại.
@@ -112,11 +137,21 @@ export function AppShell({ path }: { path: string }) {
   );
 
   const viewingNow = !dash || viewMonthOf(query.get('month'), dash.month) === dash.month;
-  const state: AppState = { user, dash, error, mood, streak, updateStreak: setStreak, refresh, toast, flash, openAdd: () => setSheet({ kind: 'add' }), logout };
+  const updateUser = useCallback((u: SessionUser) => {
+    setUser(u);
+    updateSessionUser(u);
+  }, []);
+
+  const state: AppState = { user, updateUser, dash, error, mood, streak, updateStreak: setStreak, refresh, toast, flash, openAdd: () => setSheet({ kind: 'add' }), logout };
 
   return (
     <AppContext.Provider value={state}>
       <div className="relative mx-auto flex h-[100dvh] w-full max-w-[480px] flex-col overflow-hidden bg-canvas md:border-x md:border-line">
+        {!online && (
+          <p role="status" className="flex items-center justify-center gap-2 bg-heading px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-[13px] font-semibold text-white">
+            <Icon name="wifi" size={16} className="text-gold" /> Mất kết nối mạng. Kiểm tra Wi-Fi và thử lại.
+          </p>
+        )}
         <div key={path} className="page-in relative min-h-0 flex-1">
           <Page path={path} />
         </div>
@@ -175,6 +210,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <Transactions />;
     case '/settings':
       return <Settings />;
+    case '/settings/account':
+      return <Account />;
     default:
       return <Dashboard />; // mọi route trong APP_ROUTES đều có màn; nhánh này không chạy tới
   }
@@ -226,7 +263,7 @@ function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void;
     </Link>
   );
   return (
-    <nav aria-label="Điều hướng app" className="relative flex items-end border-t border-line bg-white px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+    <nav aria-label="Điều hướng app" className="relative z-10 flex items-end border-t border-line/60 bg-white px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_-18px_rgba(107,0,64,0.28)]">
       {tab(TABS[0])}
       {tab(TABS[1])}
       <div className="flex flex-1 justify-center">

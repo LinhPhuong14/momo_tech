@@ -131,7 +131,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                     </button>
                   )}
                 </div>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   <div
                     className={`flex min-w-0 flex-1 items-baseline gap-1 rounded-well border bg-canvas px-3 transition-colors ${
                       bad ? 'border-danger' : 'border-line focus-within:border-primary'
@@ -154,18 +154,27 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                     />
                     <span className="text-[15px] font-bold text-body">đ</span>
                   </div>
-                  <select
-                    value={r.priority}
-                    onChange={(e) => update(i, { priority: Number(e.target.value) as Priority })}
-                    aria-label={`Mức ưu tiên của ${r.label}`}
-                    className="min-h-[44px] shrink-0 rounded-well border border-line bg-white px-2 text-[16px] font-semibold text-heading outline-none focus:border-primary"
-                  >
+                  {/* Mức ưu tiên hiện cả 3 lựa chọn thay cho select: thấy ngay mục nào sẽ bị lấy bớt trước khi vượt */}
+                  <div role="radiogroup" aria-label={`Mức ưu tiên của ${r.label}`} className="flex shrink-0 rounded-well bg-well p-1">
                     {PRIORITIES.map((p) => (
-                      <option key={p} value={p}>
-                        Ưu tiên: {PRIORITY_LABELS[p]}
-                      </option>
+                      <label
+                        key={p}
+                        className={`press flex min-h-[36px] cursor-pointer items-center rounded-[9px] px-2.5 text-[13px] font-bold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                          r.priority === p ? 'bg-white text-primary shadow-panel' : 'text-body hover:text-heading'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name={`prio-${id}`}
+                          value={p}
+                          checked={r.priority === p}
+                          onChange={() => update(i, { priority: p })}
+                          className="sr-only"
+                        />
+                        {PRIORITY_LABELS[p]}
+                      </label>
                     ))}
-                  </select>
+                  </div>
                 </div>
                 {bad && (
                   <p id={`${id}-err`} className="mt-1 text-[13px] font-semibold text-danger">
