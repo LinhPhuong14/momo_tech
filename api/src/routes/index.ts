@@ -31,6 +31,7 @@ import { challengeRouter } from './challenge';
 import { wrappedRouter } from './wrapped';
 import { groupRouter } from './group';
 import { banksRouter } from './banks';
+import { transfersRouter } from './transfers';
 import { ttsRouter } from './tts';
 import type { TtsService } from '../external/tts';
 import type pino from 'pino';
@@ -700,6 +701,7 @@ export function buildRouter(d: Deps): Router {
   r.use(wrappedRouter(d.repo, auth, d.llm));
   r.use(groupRouter(d.repo, auth));
   r.use(banksRouter(d.repo, auth, d.cfg.JWT_SECRET));
+  r.use(transfersRouter(d.repo, auth));
   r.use(ttsRouter(d.tts ?? null, auth, d.log));
 
   return r;

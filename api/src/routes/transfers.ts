@@ -1,0 +1,195 @@
+import { Router, type RequestHandler } from 'express';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
+import {
+  CATEGORY_LABELS,
+  DEFAULT_CATEGORY_KEYS,
+  INCOME_LABELS,
+  isDefaultCategory,
+  isIncomeLabel,
+  type CategoryKey,
+  type RecentRecipient,
+  type TransferCreateResponse,
+  type TransferLabelKey,
+  type TransfersRecentResponse,
+  type TransferSuggestResponse,
+  type TransferView,
+} from '@app/shared';
+import type { Repo, TransactionRow } from '../data/types';
+import { addDays, cycleOf, todayVN } from '../lib/time';
+import { HttpError, userIdOf } from '../middleware/auth';
+import { buildCategoryViews } from '../services/budget';
+import { BANKS, bankOf } from '../services/bankLink';
+import { labelText, suggestLabel } from '../services/labelSuggest';
+import { evaluateAlert } from '../services/reallocation';
+
+/**
+ * Chuyển / nhận tiền MÔ PHỎNG (không có tiền thật đi đâu): gợi ý nhãn trước khi xác nhận, ghi vào sổ khi xác nhận.
+ * Người nhận lưu ở cột merchant dạng "TÊN · Ngân hàng •••• 1234" (chỉ 4 số cuối), nên lần sau gợi ý khớp được lịch sử.
+ * Khoản thu ghi isIncome = true với nhãn thu (income_*), không tính vào ngân sách chi.
+ */
+const HISTORY_DAYS = 180;
+const Money = z.number().int().positive().max(500_000_000);
+const LabelZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+|income_(salary|repay|refund|gift|other))$/);
+const Body = z.object({
+  direction: z.enum(['out', 'in']),
+  counterparty: z.object({
+    name: z.string().trim().min(1, 'Nhập tên người nhận.').max(60),
+    bankCode: z.string().max(16),
+    account: z.string().trim().regex(/^\d{4,19}$/, 'Số tài khoản gồm 4 đến 19 chữ số.'),
+  }),
+  amount: Money,
+  note: z.string().trim().max(120).optional().default(''),
+  at: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .optional(),
+});
+const KEY_RE = /^(.*) · (.+) •••• (\d{4})$/;
+
+function nowHHMM(): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+}
+
+export function transfersRouter(repo: Repo, auth: RequestHandler): Router {
+  const r = Router();
+  const limiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: 60,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
+    message: { error: { code: 'rate_limited', message: 'Thao tác hơi nhiều, đợi vài phút nhé.' } },
+  });
+
+  async function context(userId: string, b: z.infer<typeof Body>) {
+    const bank = bankOf(b.counterparty.bankCode);
+    if (!bank) throw new HttpError(400, 'unknown_bank', 'Ngân hàng chưa hỗ trợ.');
+    const today = todayVN();
+    const payday = await repo.getPayday(userId);
+    const cycle = cycleOf(payday);
+    const [budgets, history] = await Promise.all([repo.listBudgets(userId, cycle.of(today)), repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)]);
+    const categories = [
+      ...DEFAULT_CATEGORY_KEYS.map((key) => ({ key: key as CategoryKey, label: budgets.find((x) => x.key === key)?.label ?? CATEGORY_LABELS[key] })),
+      ...budgets.filter((x) => !isDefaultCategory(x.key)).map((x) => ({ key: x.key, label: x.label })),
+    ];
+    const name = b.counterparty.name.toUpperCase();
+    const counterpartyKey = `${name} · ${bank.shortName} •••• ${b.counterparty.account.slice(-4)}`;
+    return { today, payday, cycle, categories, history, name, counterpartyKey, time: b.at ?? nowHHMM() };
+  }
+
+  const view = (t: TransactionRow, categories: { key: CategoryKey; label: string }[]): TransferView => ({
+    id: t.id,
+    direction: t.isIncome ? 'in' : 'out',
+    amount: t.amount,
+    counterpartyKey: t.merchant ?? '',
+    label: t.category as TransferLabelKey,
+    labelText: labelText(t.category as TransferLabelKey, categories),
+    date: t.date,
+    note: t.description,
+  });
+
+  r.post('/transfers/suggest', auth, limiter, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = Body.parse(req.body);
+    const c = await context(userId, b);
+    const suggestion = suggestLabel({
+      direction: b.direction,
+      name: c.name,
+      counterpartyKey: c.counterpartyKey,
+      amount: b.amount,
+      note: b.note,
+      time: c.time,
+      today: c.today,
+      payday: c.payday,
+      categories: c.categories,
+      history: c.history,
+    });
+    const past = c.history.filter((t) => t.merchant === c.counterpartyKey && (b.direction === 'in') === t.isIncome).sort((a, z2) => z2.date.localeCompare(a.date));
+    const body: TransferSuggestResponse = {
+      suggestion,
+      options:
+        b.direction === 'out'
+          ? c.categories.map((x) => ({ label: x.key, labelText: x.label }))
+          : (Object.entries(INCOME_LABELS) as [TransferLabelKey, string][]).map(([label, labelText]) => ({ label, labelText })),
+      counterpartyKey: c.counterpartyKey,
+      history: past[0] ? { count: past.length, lastDate: past[0].date, lastLabel: labelText(past[0].category as TransferLabelKey, c.categories) } : null,
+    };
+    res.json(body);
+  });
+
+  r.post('/transfers', auth, limiter, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = Body.extend({ label: LabelZ, suggested_label: LabelZ.optional() }).parse(req.body);
+    const c = await context(userId, b);
+    const income = b.direction === 'in';
+    if (income !== isIncomeLabel(b.label as TransferLabelKey)) throw new HttpError(400, 'invalid_label', income ? 'Khoản nhận cần nhãn thu.' : 'Khoản chuyển cần danh mục chi.');
+    if (!income && !c.categories.some((x) => x.key === b.label)) throw new HttpError(400, 'invalid_label', 'Danh mục không tồn tại.');
+    const tx = await repo.addTransaction({
+      userId,
+      amount: b.amount,
+      category: b.label as CategoryKey,
+      merchant: c.counterpartyKey,
+      date: c.today,
+      description: b.note || null,
+      isIncome: income,
+    });
+    if (b.suggested_label) req.log?.info({ labelSuggestion: { accepted: b.suggested_label === b.label, direction: b.direction } }, 'label_suggestion');
+    // Cảnh báo ngân sách như khi ghi chi thường.
+    let alert: TransferCreateResponse['alert'] = null;
+    if (!income) {
+      const month = c.cycle.of(c.today);
+      const [budgets, txns, alerts] = await Promise.all([repo.listBudgets(userId, month), repo.listTransactions(userId, c.cycle.start(month), c.today), repo.listAlerts(userId, month)]);
+      const v = buildCategoryViews(budgets, txns, alerts).find((x) => x.key === tx.category);
+      const hit = v ? evaluateAlert(v, month, alerts) : null;
+      if (hit) {
+        await repo.addAlert({ ...hit.event, userId, createdAt: new Date().toISOString() });
+        alert = hit.alert;
+      }
+    }
+    const t = labelText(b.label as TransferLabelKey, c.categories);
+    const remembered =
+      b.suggested_label && b.suggested_label !== b.label ? `Ví sẽ nhớ: lần sau ${income ? 'nhận từ' : 'chuyển cho'} ${c.name} sẽ gợi ý ${t}.` : null;
+    const body: TransferCreateResponse = { transfer: view(tx, c.categories), alert, remembered };
+    res.status(201).json(body);
+  });
+
+  r.get('/transfers/recent', auth, async (_req, res) => {
+    const userId = userIdOf(res);
+    const today = todayVN();
+    const cycle = cycleOf(await repo.getPayday(userId));
+    const [budgets, history] = await Promise.all([repo.listBudgets(userId, cycle.of(today)), repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)]);
+    const categories = [
+      ...DEFAULT_CATEGORY_KEYS.map((key) => ({ key: key as CategoryKey, label: budgets.find((x) => x.key === key)?.label ?? CATEGORY_LABELS[key] })),
+      ...budgets.filter((x) => !isDefaultCategory(x.key)).map((x) => ({ key: x.key, label: x.label })),
+    ];
+    const transfers = history.filter((t) => t.merchant && KEY_RE.test(t.merchant)).sort((a, z2) => z2.date.localeCompare(a.date));
+    const byKey = new Map<string, RecentRecipient>();
+    for (const t of transfers) {
+      if (t.isIncome) continue;
+      const m = KEY_RE.exec(t.merchant!)!;
+      const cur = byKey.get(t.merchant!);
+      if (cur) cur.count++;
+      else {
+        const bank = BANKS.find((x) => x.shortName === m[2]);
+        byKey.set(t.merchant!, {
+          counterpartyKey: t.merchant!,
+          name: m[1]!,
+          bankCode: bank?.code ?? 'VCB',
+          bankShort: m[2]!,
+          last4: m[3]!,
+          count: 1,
+          lastLabel: t.category as TransferLabelKey,
+          lastLabelText: labelText(t.category as TransferLabelKey, categories),
+        });
+      }
+    }
+    const body: TransfersRecentResponse = {
+      recipients: [...byKey.values()].slice(0, 8),
+      recent: transfers.slice(0, 10).map((t) => view(t, categories)),
+    };
+    res.json(body);
+  });
+
+  return r;
+}

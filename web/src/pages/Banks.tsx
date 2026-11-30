@@ -5,6 +5,7 @@ import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
+import { navigate } from '../router';
 
 /**
  * /banks: liên kết tài khoản ngân hàng (BẢN MÔ PHỎNG). Luồng như thật: chọn ngân hàng → số tài khoản + tên chủ tài khoản →
@@ -195,6 +196,12 @@ export function Banks() {
             </button>
           )}
         </div>
+        <button
+          onClick={() => navigate('/transfer')}
+          className="press inline-flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-well border border-line bg-white text-[15px] font-bold text-heading hover:border-primary/40 hover:text-primary"
+        >
+          <Icon name="transfer" size={18} /> Chuyển tiền (mô phỏng)
+        </button>
         {full && <p className="text-[12.5px] text-body">Đã đủ {data.maxLinks} tài khoản. Huỷ một liên kết để thêm tài khoản khác.</p>}
 
         <section className="rounded-panel bg-well p-4" aria-labelledby="sim-note">

@@ -934,3 +934,101 @@ export interface BankLinkConfirmRequest {
   pendingId: string;
   otp: string;
 }
+
+// ───────── Chuyển khoản (demo) và gợi ý nhãn ─────────
+/**
+ * Luồng chuyển / nhận tiền MÔ PHỎNG để thấy khoản thu chi mới được ghi và xếp nhãn ra sao. Không chuyển tiền thật.
+ * Khoản chi gắn danh mục ngân sách; khoản thu gắn nhãn thu (không tính vào ngân sách chi).
+ */
+export const INCOME_LABELS = {
+  income_salary: 'Lương, thưởng',
+  income_repay: 'Được trả lại / chia tiền',
+  income_refund: 'Hoàn tiền',
+  income_gift: 'Quà, lì xì',
+  income_other: 'Thu khác',
+} as const;
+export type IncomeLabelKey = keyof typeof INCOME_LABELS;
+export type TransferLabelKey = CategoryKey | IncomeLabelKey;
+export const isIncomeLabel = (k: string): k is IncomeLabelKey => k in INCOME_LABELS;
+
+export type TransferDirection = 'out' | 'in';
+export interface TransferCounterparty {
+  /** Tên chủ tài khoản (viết hoa, không dấu như trên ngân hàng). */
+  name: string;
+  bankCode: string;
+  /** 4 đến 19 chữ số; máy chủ chỉ giữ 4 số cuối. */
+  account: string;
+}
+export interface TransferSuggestRequest {
+  direction: TransferDirection;
+  counterparty: TransferCounterparty;
+  amount: number;
+  note?: string;
+  /** Giờ giao dịch 'HH:MM' để thử các khung giờ (demo); bỏ trống = giờ hiện tại (VN). */
+  at?: string;
+}
+/** Một dấu hiệu dẫn tới gợi ý, kèm lý do đọc được. */
+export type LabelSignalKind = 'counterparty' | 'note' | 'name' | 'time' | 'recurring' | 'payday' | 'split' | 'llm' | 'default';
+export interface LabelSignal {
+  kind: LabelSignalKind;
+  label: TransferLabelKey;
+  labelText: string;
+  weight: number;
+  reason: string;
+}
+export interface LabelSuggestion {
+  label: TransferLabelKey;
+  labelText: string;
+  confidence: 'high' | 'medium' | 'low';
+  /** Phần điểm của nhãn được chọn trên tổng điểm (0..1). */
+  score: number;
+  signals: LabelSignal[];
+  alternatives: { label: TransferLabelKey; labelText: string; score: number }[];
+  /** true khi đã từng gán nhãn cho người này (gợi ý học từ lựa chọn trước). */
+  learned: boolean;
+}
+export interface TransferSuggestResponse {
+  suggestion: LabelSuggestion;
+  /** Nhãn chọn được cho chiều này (danh mục chi, hoặc nhãn thu). */
+  options: { label: TransferLabelKey; labelText: string }[];
+  /** Tên hiển thị của người nhận / người gửi, vd "TRAN THI MAI · Vietcombank •••• 1234". */
+  counterpartyKey: string;
+  history: { count: number; lastDate: string; lastLabel: string } | null;
+}
+export interface TransferCreateRequest extends TransferSuggestRequest {
+  label: TransferLabelKey;
+  /** Nhãn Ví đã gợi ý, để đo tỉ lệ giữ nguyên (không lưu). */
+  suggested_label?: TransferLabelKey;
+}
+export interface TransferView {
+  id: string;
+  direction: TransferDirection;
+  amount: number;
+  counterpartyKey: string;
+  label: TransferLabelKey;
+  labelText: string;
+  date: string;
+  note: string | null;
+}
+export interface TransferCreateResponse {
+  transfer: TransferView;
+  /** Khoản chi chạm 90% / vượt ngân sách danh mục. */
+  alert: BudgetAlert | null;
+  /** Câu xác nhận "Ví sẽ nhớ…" khi người dùng đổi nhãn khác gợi ý. */
+  remembered: string | null;
+}
+export interface RecentRecipient {
+  counterpartyKey: string;
+  name: string;
+  bankCode: string;
+  bankShort: string;
+  last4: string;
+  count: number;
+  lastLabel: TransferLabelKey;
+  lastLabelText: string;
+}
+/** GET /api/transfers/recent */
+export interface TransfersRecentResponse {
+  recipients: RecentRecipient[];
+  recent: TransferView[];
+}

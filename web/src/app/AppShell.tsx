@@ -30,6 +30,7 @@ import { Wrapped } from '../pages/Wrapped';
 import { Group } from '../pages/Group';
 import { Simulate } from '../pages/Simulate';
 import { Banks } from '../pages/Banks';
+import { Transfer } from '../pages/Transfer';
 import { Link, navigate, useLocation } from '../router';
 import { clearSession, getSession, updateSessionUser, type SessionUser } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
@@ -246,6 +247,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <Simulate />;
     case '/banks':
       return <Banks />;
+    case '/transfer':
+      return <Transfer />;
     default:
       return <Dashboard />; // mọi route trong APP_ROUTES đều có màn; nhánh này không chạy tới
   }

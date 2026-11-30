@@ -23,6 +23,7 @@ export const APP_ROUTES: Record<string, AppRoute> = {
   '/group': { title: 'Chuỗi chung', chrome: 'bare' },
   '/simulate': { title: 'Mô phỏng tới cuối kỳ', chrome: 'bare' },
   '/banks': { title: 'Liên kết ngân hàng', chrome: 'bare' },
+  '/transfer': { title: 'Chuyển tiền', chrome: 'bare' },
 };
 
 export const HOME_ROUTE = '/dashboard';

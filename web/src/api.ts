@@ -38,6 +38,11 @@ import type {
   BankLinkStartResponse,
   BankLinkConfirmRequest,
   LinkedBank,
+  TransferSuggestRequest,
+  TransferSuggestResponse,
+  TransferCreateRequest,
+  TransferCreateResponse,
+  TransfersRecentResponse,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
@@ -250,6 +255,9 @@ export const api = {
   bankLinkStart: (b: BankLinkStartRequest) => call<BankLinkStartResponse>('/banks/link/start', post(b)),
   bankLinkConfirm: (b: BankLinkConfirmRequest) => call<LinkedBank>('/banks/link/confirm', post(b)),
   bankUnlink: (id: string) => call<void>(`/banks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  transferSuggest: (b: TransferSuggestRequest) => call<TransferSuggestResponse>('/transfers/suggest', post(b)),
+  transfer: (b: TransferCreateRequest) => call<TransferCreateResponse>('/transfers', post(b)),
+  transfersRecent: () => call<TransfersRecentResponse>('/transfers/recent'),
   tts,
   categorize: (merchant: string, description: string) =>
     call<CategorizeResponse>(`/categorize?${new URLSearchParams({ ...(merchant ? { merchant } : {}), ...(description ? { description } : {}) })}`),

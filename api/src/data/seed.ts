@@ -167,7 +167,7 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
 
   // demo1: thêm 2 tháng cũ hơn có nhịp chi rõ (cuối tuần, sau lương, hoá đơn đúng ngày) cho mô phỏng cuối kỳ học.
   const older = template === 'demo1' ? [addMonths(prev, -2), addMonths(prev, -1)] : [];
-  const olderTx = older.length > 0 ? patternedHistory(`${older[0]}-01`, addDays(prevFirst, -1)) : [];
+  const olderTx = older.length > 0 ? [...patternedHistory(`${older[0]}-01`, addDays(prevFirst, -1)), ...transferHistory(`${older[0]}-01`, addDays(prevFirst, -1))] : [];
 
   return {
     user,
@@ -234,6 +234,29 @@ function demo2History(prevFirst: string, today: string, storyStart: string): Omi
       tx(20_000, 'transport', 'Grab', d);
       tx(15_000, 'entertainment', 'Trà sữa', d);
     }
+  }
+  return out;
+}
+
+/**
+ * Chuyển khoản mẫu cho luồng chuyển tiền (demo1, 2 tháng cũ): người nhận lưu dạng "TÊN · Ngân hàng •••• 4 số cuối" và đã có
+ * nhãn, để gợi ý nhãn có lịch sử mà học: góp cơm trưa với đồng nghiệp (Ăn uống), tiền phòng đầu tháng (Hóa đơn), đá bóng
+ * cuối tuần (Giải trí), mua đồ của người quen (Mua sắm), lương về ngày 1 (khoản thu).
+ */
+export function transferHistory(from: string, to: string): Omit<TransactionRow, 'id' | 'userId'>[] {
+  const out: Omit<TransactionRow, 'id' | 'userId'>[] = [];
+  const tx = (amount: number, category: string, merchant: string, date: string, description: string, isIncome = false) =>
+    out.push({ amount, category: category as CategoryKey, merchant, date, description, isIncome });
+  let sat = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
+    const dom = Number(d.slice(8, 10));
+    const mm = Number(d.slice(5, 7));
+    if (wd === 2 || wd === 4) tx(45_000, 'food', 'TRAN THI MAI · Vietcombank •••• 1234', d, 'Gop com trua');
+    if (wd === 6 && sat++ % 2 === 0) tx(120_000, 'entertainment', 'NGUYEN VAN NAM · Techcombank •••• 8899', d, 'Da bong');
+    if (dom === 3) tx(2_500_000, 'bills', 'LE VAN HUNG · BIDV •••• 4567', d, `Tien phong thang ${mm}`);
+    if (dom === 18) tx(350_000, 'shopping', 'HOANG MY · ACB •••• 3344', d, 'Mua ao');
+    if (dom === 1) tx(15_000_000, 'income_salary', 'CONG TY TNHH SAO VIET · ACB •••• 2468', d, `Luong thang ${mm}`, true);
   }
   return out;
 }
