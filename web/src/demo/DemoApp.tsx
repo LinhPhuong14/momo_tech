@@ -145,7 +145,7 @@ function Phone() {
           />
         </div>
         <div className={tab === 'chat' ? 'h-full' : 'hidden'}>
-          <ChatPage key={account} embedded mood={mood.mood} send={(m, s) => client.chat(m, s)} />
+          <ChatPage key={account} embedded mood={mood.mood} send={(m, s, p) => client.chat(m, s, p)} onBudgetChanged={() => void refresh()} />
         </div>
       </div>
       <BottomNav tab={tab} onTab={(t) => { clearToasts(); setTab(t); }} onAdd={() => setSheet({ kind: 'add' })} />

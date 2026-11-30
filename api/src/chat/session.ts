@@ -36,6 +36,11 @@ export class SessionStore {
 
   record(s: Session, user: string, assistant: string): void {
     s.turns += 1;
+    this.note(s, user, assistant);
+  }
+
+  /** Ghi vào lịch sử mà không tính lượt (ví dụ người dùng bấm Xác nhận trên thẻ). */
+  note(s: Session, user: string, assistant: string): void {
     s.history.push({ role: 'user', content: user }, { role: 'assistant', content: assistant });
     if (s.history.length > 12) s.history.splice(0, s.history.length - 12);
     s.updatedAt = Date.now();

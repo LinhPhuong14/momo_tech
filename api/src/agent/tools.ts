@@ -4,6 +4,7 @@ import {
   isFixedCost,
   PET_SHOP,
   PRIORITY_LABELS,
+  type BudgetChangeProposal,
   type ChatIntent,
   type DefaultCategoryKey,
   type RecommendationCard,
@@ -22,6 +23,7 @@ import { ExternalError } from '../external/http';
 import { extractMoneyAmounts } from '../lib/money';
 import { addDays, formatTimeVN, previousMonth, weekStartOf } from '../lib/time';
 import { buildCategoryViews } from '../services/budget';
+import { BudgetChangeError, MAX_CHANGES, planBudgetChange, proposalReply } from '../services/budgetChange';
 import { frequencyVsTicket, weekdayBreakdown } from '../services/analysis';
 import { forecastCategories } from '../services/insights';
 import { dailySpend } from '../services/challenge';
@@ -34,7 +36,8 @@ import { computeStreak, lookbackDays, lookbackMonths, nextMilestone } from '../s
  * Bộ tool của trợ lý. Nguyên tắc (ADR-003):
  * - Mọi con số do CODE tính ở đây; model chỉ chọn tool và diễn đạt lại.
  * - Tool chỉ ĐỌC dữ liệu của chính user đang đăng nhập (userId lấy từ JWT, không bao giờ từ model).
- *   Thao tác ghi (thêm giao dịch, áp dụng tái phân bổ) vẫn do người dùng bấm trong app.
+ *   Thao tác ghi (thêm giao dịch, áp dụng tái phân bổ) vẫn do người dùng bấm trong app. Riêng đổi hạn mức:
+ *   propose_budget_change chỉ SOẠN đề xuất; ghi khi người dùng bấm Xác nhận hoặc trả lời đồng ý (code xử lý, không qua model).
  * - Không trả merchant/mô tả giao dịch cho model (BRIEF mục 4: không gửi merchant tới LLM).
  * - Mỗi kết quả khai báo `amounts`: các số tiền model được phép nhắc lại (number guard).
  */
@@ -55,7 +58,7 @@ export interface ToolOutcome {
   /** Số tiền model được phép nói lại. */
   amounts: number[];
   /** Tool kết thúc lượt chat bằng câu trả lời tất định (không cần model diễn đạt). */
-  final?: { reply: string; cards: RecommendationCard[] | null; intent: ChatIntent };
+  final?: { reply: string; cards: RecommendationCard[] | null; intent: ChatIntent; budgetChange?: BudgetChangeProposal };
   /** Dữ liệu bên ngoài: số lấy từ đây chỉ được nói kèm tên một trong các nguồn. */
   external?: { sources: string[]; amounts: number[] };
 }
@@ -270,7 +273,7 @@ const simulateBudgetChange: AgentTool<{ category: string; new_limit: number }> =
   name: 'simulate_budget_change',
   kind: 'finance',
   description:
-    'Tính thử: nếu đặt hạn mức MỚI cho một danh mục (giả sử ngân sách là X) thì còn lại/vượt bao nhiêu và mỗi ngày tiêu được bao nhiêu. Dùng cho câu GIẢ ĐỊNH "giả sử ngân sách ăn uống là 3 triệu", "nếu tăng lên X thì sao". Người dùng RA LỆNH đặt/đổi ngân sách ("đặt lại…", "đổi thành…") thì dùng how_to_in_app, không dùng tool này.',
+    'Tính thử: nếu đặt hạn mức MỚI cho một danh mục (giả sử ngân sách là X) thì còn lại/vượt bao nhiêu và mỗi ngày tiêu được bao nhiêu. Dùng cho câu GIẢ ĐỊNH "giả sử ngân sách ăn uống là 3 triệu", "nếu tăng lên X thì sao". Người dùng RA LỆNH đặt/đổi ngân sách ("đặt lại…", "đổi thành…") thì dùng propose_budget_change, không dùng tool này.',
   schema: z.object({ category: categoryArg, new_limit: amountArg }).strict(),
   run({ category, new_limit }, { ctx }) {
     const c = resolveCategory(ctx, category);
@@ -285,7 +288,7 @@ const simulateBudgetChange: AgentTool<{ category: string; new_limit: number }> =
         da_chi: money(c.spent),
         ...(after < 0 ? { se_vuot: money(-after) } : { con_lai_neu_doi: money(after), moi_ngay_neu_doi: money(perDay) }),
         so_ngay_con_lai: ctx.daysLeft,
-        ghi_chu: 'Chỉ là tính thử; muốn đổi thật thì người dùng sửa trong Thiết lập ngân sách.',
+        ghi_chu: 'Chỉ là tính thử; người dùng muốn đổi thật thì nói lệnh đổi, trợ lý soạn bản xem trước để họ xác nhận.',
       }),
     };
   },
@@ -295,7 +298,7 @@ const suggestReallocationTool: AgentTool<{ category: string }> = {
   name: 'suggest_reallocation',
   kind: 'finance',
   description:
-    'Gợi ý chuyển ngân sách từ danh mục còn dư sang danh mục đang VƯỢT (tối đa 3 phương án, ưu tiên thấp trước). Chỉ gợi ý; người dùng tự bấm áp dụng trong app. Người dùng RA LỆNH chuyển tiền ngay ("chuyển giúp mình…") thì dùng how_to_in_app.',
+    'Gợi ý chuyển ngân sách từ danh mục còn dư sang danh mục đang VƯỢT (tối đa 3 phương án, ưu tiên thấp trước). Chỉ gợi ý. Người dùng RA LỆNH chuyển ngay ("chuyển giúp mình 200k từ X sang Y") thì dùng propose_budget_change.',
   schema: z.object({ category: categoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const c = resolveCategory(ctx, category);
@@ -319,7 +322,7 @@ const suggestReallocationTool: AgentTool<{ category: string }> = {
           chuyen: money(s.transferAmount),
           nguon_con_lai_sau: money(s.fromRemainingAfter),
         })),
-        ghi_chu: 'Người dùng bấm "Áp dụng" trên thẻ cảnh báo để chuyển.',
+        ghi_chu: 'Người dùng bấm "Áp dụng" trên thẻ cảnh báo, hoặc bảo trợ lý chuyển (trợ lý soạn bản xem trước để xác nhận).',
       }),
     };
   },
@@ -548,7 +551,7 @@ const planSavingsGoal: AgentTool<{ amount: number; months: number }> = {
           cat: o.cuts.map((x) => ({ danh_muc: x.label, bot: money(x.cut), han_muc_moi: money(x.newLimit) })),
           ghi_chu: o.note,
         })),
-        ghi_chu: 'Chỉ là tính thử. Muốn áp dụng, người dùng sửa hạn mức trong Thiết lập ngân sách.',
+        ghi_chu: 'Chỉ là tính thử. Muốn áp dụng phương án nào thì người dùng bảo trợ lý đổi hạn mức (có bản xem trước để xác nhận).',
       }),
     };
   },
@@ -832,12 +835,45 @@ const getGroupStatus: AgentTool<Record<string, never>> = {
   },
 };
 
-/** Thao tác ghi người dùng tự làm trong app; agent chỉ hướng dẫn (ADR-003: agent không ghi dữ liệu). */
+// ───────── Đổi hạn mức (soạn đề xuất, người dùng xác nhận mới ghi) ─────────
+
+const changeArg = z
+  .object({
+    category: categoryArg,
+    new_limit: amountArg.optional().describe('Hạn mức MỚI cả kỳ (VND), khi người dùng nói "đặt/đổi thành/lên/xuống X".'),
+    change: z
+      .number()
+      .int()
+      .min(-1_000_000_000)
+      .max(1_000_000_000)
+      .optional()
+      .describe('Số tiền cộng vào hạn mức hiện tại (VND); âm là bớt. Dùng khi người dùng nói "tăng/giảm/thêm/bớt X".'),
+  })
+  .strict();
+
+const proposeBudgetChange: AgentTool<{ changes: z.infer<typeof changeArg>[] }> = {
+  name: 'propose_budget_change',
+  kind: 'finance',
+  description: `Soạn đề xuất ĐỔI hạn mức kỳ này khi người dùng RA LỆNH đặt/đổi/tăng/giảm hạn mức một hay nhiều danh mục, hoặc chuyển hạn mức giữa hai danh mục ("đặt ngân sách ăn uống 3 triệu", "tăng giải trí thêm 200k", "chuyển 200k từ mua sắm sang ăn uống", "áp dụng phương án vừa rồi"). Mỗi thay đổi có ĐÚNG MỘT trong hai: new_limit (hạn mức mới) hoặc change (cộng thêm, âm là bớt). Chuyển giữa danh mục = 2 thay đổi: nguồn change âm, đích change dương cùng số tiền. Tối đa ${MAX_CHANGES} danh mục. Tool CHƯA ghi gì: hệ thống hiện bảng xem trước để người dùng xác nhận, và tự trả lời. Chỉ kỳ hiện tại; câu giả định ("nếu", "giả sử") dùng simulate_budget_change.`,
+  schema: z.object({ changes: z.array(changeArg).min(1).max(MAX_CHANGES) }).strict(),
+  run({ changes }, { ctx }) {
+    try {
+      const p = planBudgetChange(ctx, changes);
+      return { amounts: [], content: json({ ok: true }), final: { reply: proposalReply(p), cards: null, intent: 'financial_query', budgetChange: p } };
+    } catch (err) {
+      if (err instanceof BudgetChangeError) throw new ToolInputError(err.message);
+      throw err;
+    }
+  },
+};
+
+/** Thao tác ghi người dùng tự làm trong app; agent chỉ hướng dẫn (ADR-003). Đổi hạn mức thì dùng propose_budget_change. */
 export const APP_ACTION_REPLIES = {
   add_transaction: 'Trợ lý chỉ xem và gợi ý, chưa ghi giao dịch thay bạn được. Bạn bấm nút + ở giữa thanh dưới, nhập số tiền và chọn danh mục là xong nhé.',
   reallocate:
-    'Trợ lý chưa tự chuyển ngân sách được. Khi một danh mục vượt, bạn bấm "Xem gợi ý" trên thẻ cảnh báo rồi chọn "Áp dụng gợi ý này" để chuyển từ danh mục còn dư.',
-  edit_budget: 'Trợ lý chưa đổi ngân sách thay bạn được. Bạn bấm nút bánh răng ở góc trên Tổng quan, chọn "Ngân sách tháng này" để sửa hạn mức từng danh mục.',
+    'Bạn nói rõ số tiền và hai danh mục, ví dụ "Chuyển 200k từ mua sắm sang ăn uống", mình cho xem trước rồi bạn xác nhận. Hoặc khi một danh mục vượt, bấm "Xem gợi ý" trên thẻ cảnh báo rồi chọn "Áp dụng gợi ý này".',
+  edit_budget:
+    'Hạn mức kỳ này thì bạn nói với mình, ví dụ "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn xác nhận. Thêm danh mục, đổi mức ưu tiên hay đặt cho kỳ sau thì bạn vào Cài đặt → "Ngân sách tháng này".',
   edit_transaction: 'Trợ lý chưa sửa hay xoá giao dịch thay bạn được. Bạn vào Cài đặt (nút bánh răng trên Tổng quan) → "Lịch sử giao dịch" để sửa hoặc xoá khoản chi của tháng này.',
   import_csv: 'Trợ lý chưa nhập file thay bạn được. Bạn vào Cài đặt (nút bánh răng trên Tổng quan) → "Nhập giao dịch từ file CSV", xem trước rồi mới nhập.',
 } as const;
@@ -846,7 +882,7 @@ const howToInApp: AgentTool<{ action: keyof typeof APP_ACTION_REPLIES }> = {
   name: 'how_to_in_app',
   kind: 'guide',
   description:
-    'Gọi khi người dùng muốn trợ lý THỰC HIỆN thao tác ghi: thêm/ghi giao dịch (add_transaction), chuyển ngân sách giữa danh mục (reallocate), đặt lại/sửa hạn mức ngân sách (edit_budget), sửa/xoá giao dịch (edit_transaction), nhập giao dịch từ file (import_csv). Trợ lý không làm thay được; tool tự trả lời hướng dẫn bấm ở đâu trong app.',
+    'Gọi khi người dùng muốn trợ lý THỰC HIỆN thao tác ghi mà trợ lý không làm thay được: thêm/ghi giao dịch (add_transaction), sửa/xoá giao dịch (edit_transaction), nhập giao dịch từ file (import_csv), thêm danh mục mới / đổi mức ưu tiên / đặt ngân sách kỳ sau (edit_budget), muốn chuyển ngân sách nhưng chưa nói số tiền hay danh mục (reallocate). Đổi hạn mức kỳ này có đủ danh mục và số tiền thì dùng propose_budget_change. Tool tự trả lời hướng dẫn.',
   schema: z.object({ action: z.enum(['add_transaction', 'reallocate', 'edit_budget', 'edit_transaction', 'import_csv']) }).strict(),
   run({ action }) {
     return { amounts: [], content: json({ ok: true }), final: { reply: APP_ACTION_REPLIES[action], cards: null, intent: 'financial_query' } };
@@ -879,6 +915,7 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   frequencyVsTicketTool,
   breakdownByWeekday,
   planSavingsGoal,
+  proposeBudgetChange,
   getStreakStatus,
   getChallenge,
   getGroupStatus,

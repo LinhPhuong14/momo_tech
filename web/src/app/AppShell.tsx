@@ -216,12 +216,12 @@ export function AppShell({ path }: { path: string }) {
 }
 
 function Page({ path }: { path: string }): ReactNode {
-  const { mood } = useApp();
+  const { mood, refresh } = useApp();
   switch (path) {
     case '/dashboard':
       return <Dashboard />;
     case '/chat':
-      return <ChatPage embedded mood={mood?.mood ?? 'calm'} />;
+      return <ChatPage embedded mood={mood?.mood ?? 'calm'} onBudgetChanged={() => void refresh()} />;
     case '/budget/setup':
       return <BudgetSetup />;
     case '/onboarding':

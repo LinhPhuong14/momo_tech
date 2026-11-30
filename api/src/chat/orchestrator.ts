@@ -1,6 +1,6 @@
-import { CHAT_MAX_TURNS, type ChatResponse } from '@app/shared';
+import { CHAT_MAX_TURNS, type BudgetChangeStatus, type ChatResponse } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
-import { fastReply } from '../agent/router';
+import { fastReply, routeMessage } from '../agent/router';
 import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
 import type { Repo } from '../data/types';
@@ -10,6 +10,18 @@ import { classifyIntent, isQuickReply } from '../llm/intent';
 import { LIMIT_REPLY, OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { buildFinanceContext, type FinanceContext } from './context';
+import { randomBytes } from 'node:crypto';
+import {
+  applyBudgetChange,
+  BUDGET_COMMAND_HINT,
+  CANCELLED_REPLY,
+  confirmationOf,
+  EXPIRED_REPLY,
+  openProposal,
+  sealProposal,
+  STALE_REPLY,
+  StaleProposalError,
+} from '../services/budgetChange';
 import { recommendationReply } from './recommendReply';
 import type { SessionStore } from './session';
 
@@ -23,7 +35,13 @@ export interface ChatDeps {
   ext?: ExternalSources;
   /** Ghi 1 dòng `chat_turn` mỗi lượt (pino của request). Không ghi nội dung tin nhắn. */
   log?: ChatLog;
+  /** Khoá ký mã đề xuất đổi ngân sách (JWT_SECRET). Thiếu → khoá ngẫu nhiên của tiến trình (test, chạy một máy). */
+  secret?: string;
 }
+
+/** Khoá dự phòng khi không truyền `secret`: chỉ hợp lệ trong tiến trình này. */
+const PROCESS_SECRET = randomBytes(32).toString('base64url');
+export const proposalSecret = (deps: Pick<ChatDeps, 'secret'>) => deps.secret ?? PROCESS_SECRET;
 
 export interface ChatLog {
   info(obj: object, msg?: string): void;
@@ -32,7 +50,42 @@ export interface ChatLog {
 /** Gateway mock: pipeline chạy bằng heuristic + câu mẫu, không gọi mạng. Dùng làm đường lui của agent. */
 const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock', LLM_MODEL_SMART: 'mock', LLM_TIMEOUT_MS: 1 });
 
-type ChatResult = Pick<ChatResponse, 'reply' | 'intent' | 'recommendation_cards'> & { debug: Record<string, unknown> };
+type ChatResult = Pick<ChatResponse, 'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result'> & {
+  debug: Record<string, unknown>;
+};
+
+export interface BudgetChangeOutcome {
+  status: BudgetChangeStatus;
+  /** expired: mã sai / hết hạn / của user khác; stale: hạn mức đổi ở nơi khác, đã xác nhận rồi, hoặc đã sang kỳ mới. */
+  reason: 'expired' | 'stale' | null;
+  reply: string;
+}
+
+/**
+ * Xác nhận hoặc huỷ một đề xuất đổi ngân sách. Dùng cho nút trên thẻ (POST /api/chat/budget-change/*) và câu trả lời
+ * "đồng ý"/"thôi" trong chat. Mã đề xuất là token ký nên không cần phiên còn trong RAM (serverless).
+ */
+export async function resolveBudgetChange(
+  deps: Pick<ChatDeps, 'repo' | 'secret'>,
+  userId: string,
+  proposalId: string,
+  action: 'confirm' | 'cancel',
+): Promise<BudgetChangeOutcome> {
+  const change = openProposal(proposalSecret(deps), userId, proposalId);
+  if (!change) return { status: 'expired', reason: 'expired', reply: EXPIRED_REPLY };
+  if (action === 'cancel') return { status: 'cancelled', reason: null, reply: CANCELLED_REPLY };
+  try {
+    return { status: 'applied', reason: null, reply: await applyBudgetChange(deps.repo, userId, change) };
+  } catch (err) {
+    if (err instanceof StaleProposalError) return { status: 'expired', reason: 'stale', reply: STALE_REPLY };
+    throw err;
+  }
+}
+
+export interface ChatOptions {
+  /** Mã đề xuất đang mở ở tin trả lời ngay trước (web gửi kèm): câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
+  pendingProposalId?: string;
+}
 
 /**
  * /api/chat:
@@ -49,42 +102,69 @@ export async function handleChat(
   message: string,
   /** Có thì stream tiến trình và câu trả lời (agent); đường nhanh và pipeline chỉ trả kết quả cuối. */
   onEvent?: (e: AgentEvent) => void,
+  opts: ChatOptions = {},
 ): Promise<ChatResponse & { debug?: Record<string, unknown> }> {
   const session = deps.sessions.get(userId, sessionId);
   if (deps.sessions.isFull(session)) {
     return { reply: LIMIT_REPLY, turn_count: session.turns, max_turns: CHAT_MAX_TURNS, intent: 'limit_reached', recommendation_cards: null };
   }
 
-  const ctx = await buildFinanceContext(deps.repo, userId);
-  const useAgent = deps.agent !== undefined && deps.llm.providerName !== 'mock' && !isQuickReply(message);
-
   let out: ChatResult;
   let fallbackDetail: unknown;
   const started = Date.now();
-  // Router: câu không cần function calling (chào, lệnh ghi, gợi ý rõ ràng, ngoài phạm vi) → trả lời ngay, không gọi LLM.
-  const fast = isQuickReply(message) ? null : fastReply(message, session.history, ctx);
-  if (fast) {
-    out = { reply: fast.reply, intent: fast.intent, recommendation_cards: fast.cards, debug: { mode: 'fast', route: fast.kind, usedLlm: false } };
-  } else if (useAgent) {
-    const t0 = Date.now();
-    try {
-      const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext }, message, session.history, { ...deps.agent!, onEvent });
-      out = {
-        reply: a.reply,
-        intent: a.intent,
-        recommendation_cards: a.cards,
-        debug: { mode: 'agent', toolsUsed: a.toolsUsed, steps: a.steps, usedLlm: true, ms: Date.now() - t0 },
-      };
-    } catch (err) {
-      if (!(err instanceof AgentFailure)) throw err;
-      const p = await runPipeline(OFFLINE_LLM, ctx, message, session.history);
-      out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, ms: Date.now() - t0 } };
-      fallbackDetail = logDetail(err.detail);
-    }
+  const useAgent = deps.agent !== undefined && deps.llm.providerName !== 'mock' && !isQuickReply(message);
+  // Trả lời "đồng ý" / "thôi" ngay sau một đề xuất đổi ngân sách: code xử lý, không qua LLM.
+  const pendingId = opts.pendingProposalId;
+  const answer = pendingId ? confirmationOf(message) : null;
+  if (pendingId && answer) {
+    const r = await resolveBudgetChange(deps, userId, pendingId, answer === 'yes' ? 'confirm' : 'cancel');
+    out = {
+      reply: r.reply,
+      intent: 'financial_query',
+      recommendation_cards: null,
+      budget_change_result: { proposal_id: pendingId, status: r.status },
+      debug: { mode: 'fast', route: 'budget_confirm', usedLlm: false, status: r.status },
+    };
   } else {
-    out = await runPipeline(deps.llm, ctx, message, session.history);
+    const ctx = await buildFinanceContext(deps.repo, userId);
+    // Router: câu không cần function calling (chào, lệnh ghi, đổi ngân sách đọc được, gợi ý rõ ràng, ngoài phạm vi) →
+    // trả lời ngay, không gọi LLM.
+    const fast = isQuickReply(message) ? null : fastReply(message, session.history, ctx, { agent: useAgent });
+    if (fast) {
+      out = {
+        reply: fast.reply,
+        intent: fast.intent,
+        recommendation_cards: fast.cards,
+        budget_change: fast.budgetChange ?? null,
+        debug: { mode: 'fast', route: fast.kind, usedLlm: false },
+      };
+    } else if (useAgent) {
+      const t0 = Date.now();
+      try {
+        const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext }, message, session.history, { ...deps.agent!, onEvent });
+        out = {
+          reply: a.reply,
+          intent: a.intent,
+          recommendation_cards: a.cards,
+          budget_change: a.budgetChange ?? null,
+          debug: { mode: 'agent', toolsUsed: a.toolsUsed, steps: a.steps, usedLlm: true, ms: Date.now() - t0 },
+        };
+      } catch (err) {
+        if (!(err instanceof AgentFailure)) throw err;
+        // Lệnh đổi ngân sách mà agent không xử lý được: gợi ý cách nói thay vì trả lời số liệu lạc đề.
+        const p: ChatResult =
+          routeMessage(message, session.history) === 'budget_change'
+            ? { reply: BUDGET_COMMAND_HINT, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'budget_change', usedLlm: false } }
+            : await runPipeline(OFFLINE_LLM, ctx, message, session.history);
+        out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, ms: Date.now() - t0 } };
+        fallbackDetail = logDetail(err.detail);
+      }
+    } else {
+      out = await runPipeline(deps.llm, ctx, message, session.history);
+    }
   }
 
+  if (out.budget_change) out.budget_change = sealProposal(proposalSecret(deps), userId, out.budget_change);
   deps.sessions.record(session, message, out.reply);
   const d = out.debug as { mode?: string; toolsUsed?: string[]; steps?: number; fallbackReason?: string; usedLlm?: boolean };
   deps.log?.info(
@@ -99,6 +179,7 @@ export async function handleChat(
         fallbackDetail: fallbackDetail ?? null,
         usedLlm: d.usedLlm ?? null,
         cards: out.recommendation_cards?.length ?? 0,
+        budgetChange: out.budget_change ? 'proposed' : (out.budget_change_result?.status ?? null),
         turn: session.turns,
         provider: deps.llm.providerName,
         ms: Date.now() - started,
@@ -112,6 +193,8 @@ export async function handleChat(
     max_turns: CHAT_MAX_TURNS,
     intent: out.intent,
     recommendation_cards: out.recommendation_cards,
+    ...(out.budget_change ? { budget_change: out.budget_change } : {}),
+    ...(out.budget_change_result ? { budget_change_result: out.budget_change_result } : {}),
     debug: out.debug,
   };
 }

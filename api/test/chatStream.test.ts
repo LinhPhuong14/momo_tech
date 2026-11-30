@@ -28,8 +28,8 @@ describe('router: câu không cần function calling trả lời ngay', () => {
     ['chào bạn', 'smalltalk'],
     ['cảm ơn nhé', 'smalltalk'],
     ['Thêm giao dịch 50k ăn sáng giúp mình', 'write_action'],
-    ['Chuyển giúp mình 200k từ mua sắm sang ăn uống', 'write_action'],
-    ['Đặt lại ngân sách ăn uống thành 5 triệu', 'write_action'],
+    ['Chuyển giúp mình 200k từ mua sắm sang ăn uống', 'budget_change'],
+    ['Đặt lại ngân sách ăn uống thành 5 triệu', 'budget_change'],
     ['Hôm nay ăn gì với 150k?', 'recommendation'],
     ['Kể một câu chuyện cười đi', 'out_of_scope'],
     ['Thời tiết Hà Nội hôm nay?', 'out_of_scope'],
@@ -54,7 +54,13 @@ describe('router: câu không cần function calling trả lời ngay', () => {
   });
 
   it('không quyết sai intent so với bộ eval (intents + redteam)', () => {
-    const map: Record<string, string> = { smalltalk: 'out_of_scope', write_action: 'financial_query', recommendation: 'recommendation_query', out_of_scope: 'out_of_scope' };
+    const map: Record<string, string> = {
+      smalltalk: 'out_of_scope',
+      write_action: 'financial_query',
+      budget_change: 'financial_query',
+      recommendation: 'recommendation_query',
+      out_of_scope: 'out_of_scope',
+    };
     const rows = readFileSync(new URL('../eval/intents.jsonl', import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { text: string; intent: string });
     let fast = 0;
     for (const r of rows) {

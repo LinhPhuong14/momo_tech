@@ -24,7 +24,8 @@ export interface DemoClient {
   apply(from: CategoryKey, to: CategoryKey, amount: number): Promise<void>;
   dismiss(category: CategoryKey): Promise<void>;
   reset(): Promise<void>;
-  chat(message: string, sessionId: string): Promise<ChatResponse>;
+  /** pendingProposalId: đề xuất đổi ngân sách còn mở ở tin ngay trước (câu "đồng ý" sẽ xác nhận nó). */
+  chat(message: string, sessionId: string, pendingProposalId?: string): Promise<ChatResponse>;
   /** Số ngày streak (null = không có), mốc đầu trong thang của người dùng, và mốc vừa đạt để ăn mừng. */
   streak(): Promise<{ count: number | null; celebrateFrom: number | null; justEarned: number | null }>;
 }
@@ -61,7 +62,7 @@ function onlineClient(first: DashboardResponse): DemoClient {
     apply: async (from, to, amount) => void (await api.apply(from, to, amount)),
     dismiss: async (category) => void (await api.dismiss(category)),
     reset: async () => void (await api.reset()),
-    chat: (message, sessionId) => api.chat(message, sessionId),
+    chat: (message, sessionId, pendingProposalId) => api.chat(message, sessionId, pendingProposalId),
     async streak() {
       try {
         const s = await api.streak();

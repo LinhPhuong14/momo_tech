@@ -1,4 +1,4 @@
-import type { ChatIntent, RecommendationCard } from '@app/shared';
+import type { BudgetChangeProposal, ChatIntent, RecommendationCard } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
 import { MAX_WORDS } from '../llm/answer';
 import type { LlmGateway } from '../llm/gateway';
@@ -33,6 +33,8 @@ export interface AgentOutcome {
   intent: Exclude<ChatIntent, 'limit_reached'>;
   toolsUsed: string[];
   steps: number;
+  /** Đề xuất đổi hạn mức (propose_budget_change): chưa ghi, chờ người dùng xác nhận. */
+  budgetChange?: BudgetChangeProposal | null;
 }
 
 export type AgentFailureReason =
@@ -186,7 +188,14 @@ export async function runAgent(
           out.external.sources.forEach((src) => external.sources.add(src));
         }
         if (out.final) {
-          return { reply: out.final.reply, cards: out.final.cards, intent: out.final.intent as AgentOutcome['intent'], toolsUsed, steps: step };
+          return {
+            reply: out.final.reply,
+            cards: out.final.cards,
+            intent: out.final.intent as AgentOutcome['intent'],
+            toolsUsed,
+            steps: step,
+            budgetChange: out.final.budgetChange ?? null,
+          };
         }
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.content });
       }
@@ -251,7 +260,7 @@ function reviewReply(
   if (kinds.size === 0 && needsData) {
     return {
       reason: 'no_tool',
-      nudge: `${NUDGE_PREFIX} chưa tra dữ liệu. Hãy gọi tool phù hợp (how_to_in_app nếu người dùng muốn thêm/chuyển/sửa, decline_out_of_scope nếu ngoài phạm vi) rồi trả lời lại câu hỏi trước.`,
+      nudge: `${NUDGE_PREFIX} chưa tra dữ liệu. Hãy gọi tool phù hợp (propose_budget_change nếu người dùng muốn đổi/chuyển hạn mức, how_to_in_app nếu muốn thêm/sửa giao dịch, decline_out_of_scope nếu ngoài phạm vi) rồi trả lời lại câu hỏi trước.`,
     };
   }
   const guard = checkNumbers(reply, allowed);

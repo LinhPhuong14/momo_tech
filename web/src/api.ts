@@ -4,9 +4,11 @@ import type {
   GroupReasonCode,
   GroupResponse,
   WrappedResponse,
+  BudgetChangeActionResponse,
   BudgetResponse,
   BudgetUpsertRequest,
   CategoryKey,
+  ChatRequest,
   ChatResponse,
   CreateTransactionRequest,
   CreateTransactionResponse,
@@ -128,7 +130,12 @@ const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 
 export type ChatStreamEvent = { type: 'status'; text: string } | { type: 'delta'; text: string } | { type: 'reset' };
 
-async function chatStream(message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void): Promise<ChatResponse> {
+async function chatStream(
+  message: string,
+  session_id: string,
+  onEvent: (e: ChatStreamEvent) => void,
+  pending_proposal_id?: string,
+): Promise<ChatResponse> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30_000);
   const token = getSession()?.token;
@@ -138,7 +145,7 @@ async function chatStream(message: string, session_id: string, onEvent: (e: Chat
       method: 'POST',
       signal: ctrl.signal,
       headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ message, session_id }),
+      body: JSON.stringify({ message, session_id, ...(pending_proposal_id ? { pending_proposal_id } : {}) } satisfies ChatRequest),
     });
   } catch {
     clearTimeout(timer);
@@ -268,8 +275,12 @@ export const api = {
     call<{ ok: true }>('/reallocation/apply', post({ from_category, to_category, transfer_amount })),
   dismiss: (category: CategoryKey) => call<{ ok: true }>('/reallocation/dismiss', post({ category })),
   reset: () => call<{ ok: true }>('/demo/reset', { method: 'POST' }),
-  chat: (message: string, session_id: string) =>
-    call<ChatResponse>('/chat', post({ message, session_id }), 20_000),
+  chat: (message: string, session_id: string, pending_proposal_id?: string) =>
+    call<ChatResponse>('/chat', post({ message, session_id, ...(pending_proposal_id ? { pending_proposal_id } : {}) } satisfies ChatRequest), 20_000),
+  /** Bảng xem trước đổi ngân sách trong chat. 410: hết hạn / đã thay; 409: hạn mức đã đổi ở nơi khác. */
+  budgetChange: (action: 'confirm' | 'cancel', session_id: string, proposal_id: string) =>
+    call<BudgetChangeActionResponse>(`/chat/budget-change/${action}`, post({ session_id, proposal_id })),
   /** Bản stream (SSE): caption tiến trình và câu trả lời theo từng câu; trả về ChatResponse cuối (bản chuẩn). */
-  chatStream: (message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void) => chatStream(message, session_id, onEvent),
+  chatStream: (message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void, pending_proposal_id?: string) =>
+    chatStream(message, session_id, onEvent, pending_proposal_id),
 };

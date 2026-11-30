@@ -12,6 +12,7 @@ import {
   formatVND,
   parseTransactionsCsv,
   isDefaultCategory,
+  type BudgetChangeActionResponse,
   type BudgetResponse,
   type CreateTransactionResponse,
   type ImportTransactionsResponse,
@@ -34,7 +35,7 @@ import { ttsRouter } from './tts';
 import type { TtsService } from '../external/tts';
 import type pino from 'pino';
 import type { ExternalSources } from '../external';
-import { handleChat } from '../chat/orchestrator';
+import { handleChat, resolveBudgetChange } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
 import { EmailTakenError, type BudgetRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
@@ -624,13 +625,29 @@ export function buildRouter(d: Deps): Router {
     skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
     message: { error: { code: 'rate_limited', message: 'Bạn hỏi hơi nhiều, thử lại sau ít phút nhé.' } },
   });
+  /** Mã đề xuất đổi ngân sách: token ký (base64url.chữ ký). */
+  const ProposalId = z.string().min(1).max(2000).regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  const ChatBody = z.object({
+    message: z.string().trim().min(1).max(500),
+    session_id: z.string().min(1).max(100),
+    pending_proposal_id: ProposalId.optional(),
+  });
+  const chatDeps = (req: express.Request) => ({
+    repo: d.repo,
+    llm: d.llm,
+    sessions: d.sessions,
+    agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS } : undefined,
+    log: req.log,
+    ext: d.ext,
+    secret: d.cfg.JWT_SECRET,
+  });
   /**
    * Bản stream của /chat (Server-Sent Events): `status` (caption tiến trình khi gọi tool), `delta` (câu trả lời theo
    * từng câu đã qua number guard), `reset` (xoá phần đã hiện vì câu bị chặn, sẽ có câu khác), `done` (ChatResponse cuối,
    * luôn là bản chuẩn), `error`. Đường nhanh và pipeline chỉ gửi `done`.
    */
   r.post('/chat/stream', auth, chatLimiter, async (req, res) => {
-    const b = z.object({ message: z.string().trim().min(1).max(500), session_id: z.string().min(1).max(100) }).parse(req.body);
+    const b = ChatBody.parse(req.body);
     res.status(200).set({
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
@@ -640,20 +657,9 @@ export function buildRouter(d: Deps): Router {
     res.flushHeaders();
     const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     try {
-      const out = await handleChat(
-        {
-          repo: d.repo,
-          llm: d.llm,
-          sessions: d.sessions,
-          agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS } : undefined,
-          log: req.log,
-          ext: d.ext,
-        },
-        userIdOf(res),
-        b.session_id,
-        b.message,
-        (e) => send(e.type, e),
-      );
+      const out = await handleChat(chatDeps(req), userIdOf(res), b.session_id, b.message, (e) => send(e.type, e), {
+        pendingProposalId: b.pending_proposal_id,
+      });
       const { debug, ...body } = out;
       send('done', req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
     } catch (err) {
@@ -664,23 +670,31 @@ export function buildRouter(d: Deps): Router {
   });
 
   r.post('/chat', auth, chatLimiter, async (req, res) => {
-    const b = z.object({ message: z.string().trim().min(1).max(500), session_id: z.string().min(1).max(100) }).parse(req.body);
-    const out = await handleChat(
-      {
-        repo: d.repo,
-        llm: d.llm,
-        sessions: d.sessions,
-        agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS } : undefined,
-        log: req.log,
-        ext: d.ext,
-      },
-      userIdOf(res),
-      b.session_id,
-      b.message,
-    );
+    const b = ChatBody.parse(req.body);
+    const out = await handleChat(chatDeps(req), userIdOf(res), b.session_id, b.message, undefined, { pendingProposalId: b.pending_proposal_id });
     const { debug, ...body } = out;
     res.json(req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
   });
+
+  /**
+   * Bảng xem trước đổi ngân sách trong chat: nút "Xác nhận" / "Huỷ". Chỉ áp dụng đúng đề xuất đang chờ của phiên này
+   * (của chính user trong JWT). 410 khi hết hạn hoặc đã được thay; 409 khi hạn mức đã đổi ở nơi khác từ lúc đề xuất.
+   */
+  const BudgetChangeBody = z.object({ session_id: z.string().min(1).max(100), proposal_id: ProposalId });
+  for (const action of ['confirm', 'cancel'] as const) {
+    r.post(`/chat/budget-change/${action}`, auth, async (req, res) => {
+      const b = BudgetChangeBody.parse(req.body);
+      const userId = userIdOf(res);
+      const out = await resolveBudgetChange({ repo: d.repo, secret: d.cfg.JWT_SECRET }, userId, b.proposal_id, action);
+      req.log?.info({ budgetChange: { action, status: out.status, reason: out.reason } }, 'budget_change');
+      if (out.reason === 'expired') throw new HttpError(410, 'proposal_expired', out.reply);
+      if (out.reason === 'stale') throw new HttpError(409, 'stale_proposal', out.reply);
+      // Lịch sử chat trong RAM (có thể đã mất trên serverless): ghi để lượt sau trợ lý biết đã áp dụng.
+      d.sessions.note(d.sessions.get(userId, b.session_id), action === 'confirm' ? 'Xác nhận thay đổi ngân sách' : 'Huỷ thay đổi ngân sách', out.reply);
+      const body: BudgetChangeActionResponse = { proposal_id: b.proposal_id, status: out.status as BudgetChangeActionResponse['status'], reply: out.reply };
+      res.json(body);
+    });
+  }
 
   r.use(challengeRouter(d.repo, auth));
   r.use(wrappedRouter(d.repo, auth, d.llm));

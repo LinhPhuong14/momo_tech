@@ -129,7 +129,8 @@ docs/DECISIONS.md        quyết định sản phẩm và lý do
 | GET | `/api/streak` | US-05: số ngày liên tiếp, mục tiêu hôm nay, huy hiệu 7/14/30 (`just_earned` khi vừa đạt) |
 | GET | `/api/streak/history?days=30` | Heatmap: `met` / `missed` / `no_data` / `no_goal` từng ngày, ngày cuối là hôm nay |
 | PATCH | `/api/streak/goal` | `{daily_goal}` đặt mục tiêu ngày; `null` = dùng lại mức tự tính |
-| POST | `/api/chat` | US-04 + US-06 |
+| POST | `/api/chat` | US-04 + US-06. Lệnh đổi hạn mức ("Đặt ngân sách ăn uống 3 triệu", "Chuyển 200k từ mua sắm sang ăn uống") trả kèm `budget_change` (bản xem trước, chưa ghi). Gửi lại `pending_proposal_id` cùng câu "đồng ý"/"thôi" ở tin kế tiếp thì xác nhận/huỷ, kèm `budget_change_result` |
+| POST | `/api/chat/budget-change/confirm` · `/cancel` | `{session_id, proposal_id}` → `{status, reply}`. `proposal_id` là token ký HMAC tự chứa thay đổi, chỉ hợp lệ với user đã nhận nó (không lưu ở máy chủ, chạy được trên serverless). 410 `proposal_expired` (mã sai / quá 15 phút), 409 `stale_proposal` (hạn mức đã đổi ở nơi khác hoặc đã xác nhận rồi) |
 
 Chưa có, thuộc phần của Thắng: `GET /api/transactions`, push notification 20:00.
 

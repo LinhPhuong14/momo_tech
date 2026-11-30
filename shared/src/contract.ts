@@ -540,6 +540,8 @@ export type ChatIntent = 'financial_query' | 'recommendation_query' | 'out_of_sc
 export interface ChatRequest {
   message: string;
   session_id: string;
+  /** Mã đề xuất đổi ngân sách còn mở ở tin trả lời ngay trước: câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
+  pending_proposal_id?: string;
 }
 
 export interface ChatResponse {
@@ -548,6 +550,58 @@ export interface ChatResponse {
   max_turns: number;
   intent: ChatIntent;
   recommendation_cards: RecommendationCard[] | null;
+  /** Có khi trợ lý soạn đề xuất đổi hạn mức: web hiện bảng xem trước, chưa ghi gì cho tới khi người dùng xác nhận. */
+  budget_change?: BudgetChangeProposal | null;
+  /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho đề xuất ngay trước đó. */
+  budget_change_result?: { proposal_id: string; status: BudgetChangeStatus } | null;
+}
+
+/** Một danh mục trong đề xuất đổi ngân sách từ chat; mọi số do hệ thống tính. */
+export interface BudgetChangeItem {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  /** Hạn mức hiện tại; null = danh mục chưa đặt hạn mức. */
+  current: number | null;
+  proposed: number;
+  /** Đã chi kỳ này. */
+  spent: number;
+  /** proposed − spent; âm là vẫn vượt sau khi đổi. */
+  remaining_after: number;
+  /** Mỗi ngày còn tiêu được sau khi đổi (làm tròn xuống 1.000đ); 0 khi hết hoặc vượt. */
+  per_day_after: number;
+}
+/**
+ * Đề xuất đổi hạn mức kỳ này, soạn trong chat. Chỉ áp dụng khi người dùng bấm "Xác nhận"
+ * (POST /api/chat/budget-change/confirm) hoặc trả lời đồng ý ngay ở tin kế tiếp (gửi kèm `pending_proposal_id`).
+ * Hết hạn sau 15 phút; không áp dụng được nếu hạn mức đã bị đổi ở nơi khác (kể cả đã xác nhận rồi).
+ */
+export interface BudgetChangeProposal {
+  /** Token ký (tự chứa thay đổi và hạn dùng, chỉ hợp lệ với user này); gửi lại khi xác nhận / huỷ. */
+  id: string;
+  month: string;
+  /** "tháng 11/2026" hoặc "kỳ 05/11 → 04/12". */
+  period_label: string;
+  items: BudgetChangeItem[];
+  /** Tổng hạn mức mọi danh mục, trước và sau khi đổi. */
+  total_current: number;
+  total_proposed: number;
+  days_left: number;
+  /** Chuyển hạn mức giữa 2 danh mục (tổng không đổi): được ghi vào lịch sử tái phân bổ. */
+  transfer: boolean;
+  expires_at: string;
+}
+export type BudgetChangeStatus = 'applied' | 'cancelled' | 'expired';
+export interface BudgetChangeActionRequest {
+  session_id: string;
+  proposal_id: string;
+}
+/** POST /api/chat/budget-change/{confirm,cancel}. 410 `proposal_expired`: mã sai / hết hạn; 409 `stale_proposal`: hạn mức đã đổi từ lúc đề xuất. */
+export interface BudgetChangeActionResponse {
+  proposal_id: string;
+  status: Exclude<BudgetChangeStatus, 'expired'>;
+  /** Câu hiện trong chat. */
+  reply: string;
 }
 
 export const CHAT_MAX_TURNS = 20;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_MAX_TURNS, QUICK_REPLIES, type ChatResponse, type Mood, type RecommendationCard } from '@app/shared';
-import { api } from '../api';
+import { CHAT_MAX_TURNS, QUICK_REPLIES, type BudgetChangeProposal, type ChatResponse, type Mood, type RecommendationCard } from '@app/shared';
+import { api, ApiRequestError } from '../api';
+import { BudgetChangeCard, type ProposalState } from '../components/BudgetChangeCard';
 import { RecCarousel } from '../components/RecCards';
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
@@ -20,21 +21,40 @@ interface Msg {
   steps?: string[];
   /** Đang nhận câu trả lời (stream). */
   live?: boolean;
+  /** Đề xuất đổi ngân sách kèm theo câu trả lời: chờ người dùng xác nhận. */
+  proposal?: BudgetChangeProposal | null;
+  proposalState?: ProposalState;
+  proposalNote?: string | null;
+}
+
+const isOpen = (m: Msg) => !!m.proposal && (m.proposalState === 'pending' || m.proposalState === 'applying');
+
+/** Cập nhật các thẻ đề xuất theo câu trả lời mới: đã xác nhận/huỷ bằng lời, hoặc bị thay bằng đề xuất mới. */
+function settleProposals(ms: Msg[], r: ChatResponse): Msg[] {
+  const res = r.budget_change_result;
+  return ms.map((m) => {
+    if (!isOpen(m)) return m;
+    if (res && m.proposal!.id === res.proposal_id) return { ...m, proposalState: res.status, proposalNote: res.status === 'expired' ? r.reply : null };
+    if (r.budget_change && m.proposal!.id !== r.budget_change.id) return { ...m, proposalState: 'expired', proposalNote: 'Đã thay bằng đề xuất mới bên dưới' };
+    return m;
+  });
 }
 
 const GREETING = 'Xin chào! Tôi có thể tra cứu ngân sách và gợi ý chỗ chi tiêu phù hợp. Hỏi tôi nhé!';
 
 interface Props {
   /** Mặc định gọi API thật; demo truyền client có dự phòng. */
-  send?: (message: string, sessionId: string) => Promise<ChatResponse>;
+  send?: (message: string, sessionId: string, pendingProposalId?: string) => Promise<ChatResponse>;
   /** Nét mặt của Ví ở đầu khung chat (theo ngân sách hiện tại). */
   mood?: Mood;
   /** true: lấp đầy khung cha (demo); false: chiếm cả màn hình (route /chat). */
   embedded?: boolean;
+  /** Sau khi một thay đổi ngân sách được áp dụng (tải lại Tổng quan). */
+  onBudgetChanged?: () => void;
 }
 
 /** T34: màn chat (US-06). */
-export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
+export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChanged }: Props) {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [msgs, setMsgs] = useState<Msg[]>([{ role: 'bot', text: GREETING }]);
   const [input, setInput] = useState('');
@@ -77,6 +97,9 @@ export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
     const t = text.trim();
     if (!t || busy || full) return;
     setInput('');
+    // Đề xuất còn mở ở tin trả lời cuối: gửi kèm để "đồng ý"/"thôi" xác nhận hoặc huỷ đúng nó.
+    const lastReply = [...msgs].reverse().find((x) => x.role === 'bot' && !x.failed);
+    const pendingId = lastReply && lastReply.proposalState === 'pending' ? lastReply.proposal?.id : undefined;
     setMsgs((m) => (retry ? m.filter((x) => x.failed !== t) : m).concat({ role: 'user', text: t }));
     setBusy(true);
     // Tin trả lời đang dựng (stream): cập nhật tin cuối cùng của bot.
@@ -87,23 +110,32 @@ export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
       });
     try {
       let r: ChatResponse;
+      const proposal = (r: ChatResponse): Partial<Msg> =>
+        r.budget_change ? { proposal: r.budget_change, proposalState: 'pending', proposalNote: null } : {};
       if (send) {
-        r = await send(t, sessionId);
-        setMsgs((m) => [...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards }]);
+        r = await send(t, sessionId, pendingId);
+        setMsgs((m) => settleProposals([...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards, ...proposal(r) }], r));
       } else {
         setMsgs((m) => [...m, { role: 'bot', text: '', steps: [], live: true }]);
         try {
-          r = await api.chatStream(t, sessionId, (e) => {
-            if (e.type === 'status') patchLive((m) => ({ ...m, steps: [...(m.steps ?? []), e.text] }));
-            else if (e.type === 'delta') patchLive((m) => ({ ...m, text: m.text + e.text }));
-            else patchLive((m) => ({ ...m, text: '' }));
-          });
+          r = await api.chatStream(
+            t,
+            sessionId,
+            (e) => {
+              if (e.type === 'status') patchLive((m) => ({ ...m, steps: [...(m.steps ?? []), e.text] }));
+              else if (e.type === 'delta') patchLive((m) => ({ ...m, text: m.text + e.text }));
+              else patchLive((m) => ({ ...m, text: '' }));
+            },
+            pendingId,
+          );
         } catch (err) {
           setMsgs((ms) => ms.filter((m) => !m.live));
           throw err;
         }
-        patchLive((m) => ({ ...m, text: r.reply, cards: r.recommendation_cards, live: false }));
+        patchLive((m) => ({ ...m, text: r.reply, cards: r.recommendation_cards, ...proposal(r), live: false }));
+        setMsgs((ms) => settleProposals(ms, r));
       }
+      if (r.budget_change_result?.status === 'applied') onBudgetChanged?.();
       setTurns(r.intent === 'limit_reached' ? CHAT_MAX_TURNS : r.turn_count);
       if (avatarRef.current || readAloud) speak(r.reply);
     } catch (e) {
@@ -112,6 +144,40 @@ export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
       setBusy(false);
     }
   }
+
+  const patchProposal = (id: string, patch: Partial<Msg>) =>
+    setMsgs((ms) => ms.map((m) => (m.proposal?.id === id ? { ...m, ...patch } : m)));
+
+  /** Nút trên thẻ đề xuất: chỉ khi người dùng bấm thì API mới ghi. */
+  async function actOnProposal(p: BudgetChangeProposal, action: 'confirm' | 'cancel') {
+    patchProposal(p.id, { proposalState: 'applying', proposalNote: null });
+    try {
+      const r = await api.budgetChange(action, sessionId, p.id);
+      patchProposal(p.id, { proposalState: r.status });
+      setMsgs((m) => [...m, { role: 'bot', text: r.reply }]);
+      if (r.status === 'applied') onBudgetChanged?.();
+      if (avatarRef.current || readAloud) speak(r.reply);
+    } catch (e) {
+      if (e instanceof ApiRequestError && (e.status === 409 || e.status === 410)) {
+        patchProposal(p.id, { proposalState: 'expired', proposalNote: e.message });
+      } else {
+        patchProposal(p.id, { proposalState: 'pending' });
+        setMsgs((m) => [...m, { role: 'bot', text: `Chưa áp dụng được: ${(e as Error).message}. Bạn thử bấm lại nhé.` }]);
+      }
+    }
+  }
+
+  const proposalCard = (m: Msg) =>
+    m.proposal ? (
+      <BudgetChangeCard
+        proposal={m.proposal}
+        state={m.proposalState ?? 'pending'}
+        note={m.proposalNote}
+        canReply={m === lastBot}
+        onConfirm={() => void actOnProposal(m.proposal!, 'confirm')}
+        onCancel={() => void actOnProposal(m.proposal!, 'cancel')}
+      />
+    ) : null;
 
   return (
     <div className={`${embedded ? 'h-full' : 'h-screen-safe mx-auto max-w-md'} flex flex-col bg-canvas`}>
@@ -174,6 +240,11 @@ export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
               <RecCarousel cards={lastBot.cards} />
             </div>
           )}
+          {/* Thẻ đề xuất đang chờ (có thể không phải tin cuối: đã bấm Xác nhận thì có thêm câu báo). */}
+          {(() => {
+            const m = [...msgs].reverse().find((x) => x.proposal);
+            return m && (isOpen(m) || m === lastBot) ? <div className="flex justify-center px-3 pb-2">{proposalCard(m)}</div> : null;
+          })()}
           {(listen.error || (!canSpeakVi && listen.supported)) && (
             <p role="status" className="mx-4 mb-3 rounded-well bg-well px-3 py-2 text-center text-[12.5px] text-body">
               {listen.error ?? 'Máy này chưa có giọng đọc tiếng Việt, Ví sẽ trả lời bằng chữ.'}
@@ -222,6 +293,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
               </button>
             )}
             {m.cards && <RecCarousel cards={m.cards} />}
+            {proposalCard(m)}
             </div>
           </div>
         ))}

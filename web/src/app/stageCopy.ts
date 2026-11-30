@@ -22,6 +22,7 @@ export const STAGE_COPY: Record<string, StageCopy> = {
     tips: [
       { icon: 'chat', title: 'Hỏi tình hình', body: '"Ngân sách tháng này?" hoặc "Chi nhiều nhất ở đâu?"' },
       { icon: 'utensils', title: 'Hỏi gợi ý', body: '"Hôm nay ăn gì với 150k?" kèm thẻ lựa chọn vừa ngân sách.' },
+      { icon: 'edit', title: 'Đổi ngân sách', body: '"Tăng ngân sách giải trí thêm 200k": xem trước thay đổi, xác nhận rồi mới áp dụng.' },
     ],
   },
   '/streak': {

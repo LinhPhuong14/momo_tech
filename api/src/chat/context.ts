@@ -19,6 +19,8 @@ export interface FinanceContext {
   categories: {
     key: CategoryKey;
     label: string;
+    /** Tên icon của danh mục (để hiện thẻ trong chat); không gửi cho model. */
+    icon?: string;
     priority: Priority;
     limit: number | null;
     spent: number;
@@ -47,6 +49,7 @@ export async function buildFinanceContext(repo: Repo, userId: string, now = new 
   const categories = views.map((v) => ({
     key: v.key,
     label: v.label,
+    icon: v.icon,
     priority: v.priority,
     limit: v.limit,
     spent: v.spent,
