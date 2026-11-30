@@ -1,4 +1,4 @@
-import type { CategoryKey, Priority } from '@app/shared';
+import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import type { GroupRepo } from './groupTypes';
 
 export interface UserRow {
@@ -119,6 +119,26 @@ export interface Repo {
   /** Tạo user mới mang dữ liệu seed của mẫu, trả id. */
   cloneDemo(template: 'demo1' | 'demo2'): Promise<UserRow>;
 }
+
+/** Thử thách tuần: một dòng mỗi user mỗi tuần (Thứ Hai). */
+export interface ChallengeRow {
+  userId: string;
+  weekStart: string;
+  category: CategoryKey;
+  target: number;
+  status: ChallengeStatus;
+  swapped: boolean;
+}
+
+/** Lưu thử thách tuần (tách khỏi Repo chính để dễ cài song song). */
+export interface ChallengeRepo {
+  getChallenge(userId: string, weekStart: string): Promise<ChallengeRow | null>;
+  /** Tạo hoặc ghi đè theo (userId, weekStart). */
+  saveChallenge(row: ChallengeRow): Promise<void>;
+  /** Mới nhất trước. */
+  listChallenges(userId: string): Promise<ChallengeRow[]>;
+}
+export interface Repo extends ChallengeRepo {}
 export interface Repo {
   /** Chuỗi chung nhóm/cặp, thú nuôi, xu (xem groupTypes.ts). */
   readonly groups: GroupRepo;

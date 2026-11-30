@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import type { CategoryKey, Priority } from '@app/shared';
+import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
 import { PgGroupRepo } from './pgGroupRepo';
 import * as s from './schema';
@@ -240,6 +240,32 @@ export class PgRepo implements Repo {
     return this.loadSeed(template, `u_${template}_${randomUUID().slice(0, 8)}`);
   }
 
+  async getChallenge(userId: string, weekStart: string): Promise<ChallengeRow | null> {
+    const [r] = await this.db
+      .select()
+      .from(s.weeklyChallenges)
+      .where(and(eq(s.weeklyChallenges.userId, userId), eq(s.weeklyChallenges.weekStart, weekStart)));
+    return r ? toChallenge(r) : null;
+  }
+
+  async saveChallenge(row: ChallengeRow): Promise<void> {
+    await this.db
+      .insert(s.weeklyChallenges)
+      .values(row)
+      .onConflictDoUpdate({
+        target: [s.weeklyChallenges.userId, s.weeklyChallenges.weekStart],
+        set: { category: row.category, target: row.target, status: row.status, swapped: row.swapped },
+      });
+  }
+
+  async listChallenges(userId: string): Promise<ChallengeRow[]> {
+    const rows = await this.db.select().from(s.weeklyChallenges).where(eq(s.weeklyChallenges.userId, userId)).orderBy(desc(s.weeklyChallenges.weekStart));
+    return rows.map(toChallenge);
+  }
+}
+
+function toChallenge(r: typeof s.weeklyChallenges.$inferSelect): ChallengeRow {
+  return { userId: r.userId, weekStart: r.weekStart, category: r.category as CategoryKey, target: r.target, status: r.status as ChallengeStatus, swapped: r.swapped };
 }
 
 function toTx(r: typeof s.transactions.$inferSelect): TransactionRow {

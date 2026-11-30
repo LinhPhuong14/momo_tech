@@ -1,4 +1,5 @@
 import type {
+  ChallengeResponse,
   CreateGroupRequest,
   GroupReasonCode,
   GroupResponse,
@@ -122,6 +123,8 @@ export const api = {
   streakHistory: (days = 30) => call<StreakHistoryResponse>(`/streak/history?days=${days}`),
   setStreakGoal: (daily_goal: number | null) =>
     call<StreakResponse>('/streak/goal', { method: 'PATCH', body: JSON.stringify({ daily_goal }) }),
+  challenge: () => call<ChallengeResponse>('/challenge'),
+  challengeAction: (action: 'accept' | 'swap' | 'skip') => call<ChallengeResponse>(`/challenge/${action}`, { method: 'POST' }),
   group: () => call<GroupResponse>('/groups/me'),
   createGroup: (body: CreateGroupRequest) => call<GroupResponse>('/groups', post(body)),
   joinGroup: (code: string) => call<GroupResponse>('/groups/join', post({ code })),

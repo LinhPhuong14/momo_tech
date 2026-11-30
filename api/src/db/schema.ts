@@ -87,4 +87,18 @@ export const badges = pgTable(
   (t) => [uniqueIndex('badge_user_code').on(t.userId, t.code)],
 );
 
+/** Thử thách tuần: một dòng mỗi user mỗi tuần (week_start = Thứ Hai, giờ VN). */
+export const weeklyChallenges = pgTable(
+  'weekly_challenges',
+  {
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    weekStart: date('week_start', { mode: 'string' }).notNull(),
+    category: varchar('category', { length: 64 }).notNull(),
+    target: bigint('target', { mode: 'number' }).notNull(),
+    status: varchar('status', { length: 10 }).notNull(), // offered | active | skipped | won | lost
+    swapped: boolean('swapped').notNull().default(false),
+  },
+  (t) => [uniqueIndex('challenge_user_week').on(t.userId, t.weekStart)],
+);
+
 export * from './groupSchema';

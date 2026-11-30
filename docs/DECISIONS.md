@@ -164,3 +164,10 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
 - **Phương án:** ngọn lửa SVG ba lớp lay lệch pha (chip streak trên Tổng quan, `/demo`, đầu màn Streak); huy hiệu là mề đay vàng khoá có ruy băng magenta và số ngày khắc giữa, chưa đạt thì xám, viền đứt, có ổ khoá; thanh tiến từ mốc vừa qua tới mốc kế tiếp, mỗi ngày còn thiếu một vạch; ô hôm nay trên lịch chưa chi thì có vòng sáng thở; chạm mốc thì mề đay rơi vào giữa màn, tia sáng và pháo giấy toả một lần rồi tự tắt sau 2,6 giây, thay cho toast có emoji.
   **Lý do:** streak là phần thưởng duy nhất của app nên cần cảm giác "đạt được" rõ ràng; mọi hiệu ứng chỉ bằng SVG + CSS, không thêm thư viện, tắt khi bật giảm chuyển động, và không chặn thao tác của người dùng.
 
+
+## 2026-11-30 · Thử thách tuần
+
+- **Phương án:** mỗi tuần (Thứ Hai đến Chủ Nhật, giờ VN) hệ thống đề xuất một thử thách cho danh mục hay vượt nhất của từng người: xếp theo số tuần vượt phần hạn mức tuần trong 4 tuần trước (bỏ Hoá đơn và danh mục không có hạn mức), thiếu dữ liệu thì theo tỉ lệ chi tháng này. Trần = min(phần hạn mức tuần, trung vị chi tuần × k), k theo hồ sơ streak (steady 0,85 · building 0,9 · recovering 0,95), không dưới 70% trung vị, làm tròn xuống 10.000đ. Người dùng nhận, đổi danh mục một lần, hoặc bỏ qua.
+  **Lý do:** nối dài vòng tạo thói quen của streak bằng một mục tiêu cụ thể theo danh mục; mức lấy từ lịch sử của chính người đó nên vừa sức, và người hay vượt nhận mức nhẹ hơn như thang mốc streak.
+- **Phương án:** API `GET /api/challenge`, `POST /api/challenge/{accept,swap,skip}`; bảng `weekly_challenges` (migration 0004). Đề xuất được tạo khi đọc, tuần đã qua được chốt ở lần đọc kế tiếp (không cron). Huy hiệu `challenge_1/3/5/10` theo số tuần thắng, chỉ trao cho tuần đã kết thúc. Contract thêm `ChallengeResponse`, `WeeklyChallenge`, `CHALLENGE_MILESTONES`, không đổi field cũ.
+  **Lý do:** đúng ràng buộc không cron của Render free tier; chỉ chốt tuần đã đóng nên xoá giao dịch giữa tuần không lách được huy hiệu.

@@ -3,7 +3,7 @@ import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
 import { MemoryGroupRepo } from './memoryGroupRepo';
 import { buildSeed } from './seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
 
 /** Repo trong RAM: dev, test, và fallback khi chưa có Postgres. Mất dữ liệu khi restart. */
 export class MemoryRepo implements Repo {
@@ -15,6 +15,7 @@ export class MemoryRepo implements Repo {
   private goals = new Map<string, DailyGoal>();
   private badges = new Map<string, BadgeRow[]>();
   private paydays = new Map<string, number>();
+  private challenges = new Map<string, ChallengeRow[]>();
   readonly groups = new MemoryGroupRepo();
 
   constructor(seedDemo = true) {
@@ -42,6 +43,7 @@ export class MemoryRepo implements Repo {
     this.goals.delete(userId);
     this.badges.delete(userId);
     this.paydays.delete(userId);
+    this.challenges.delete(userId);
   }
 
   async getUser(id: string) {
@@ -194,5 +196,20 @@ export class MemoryRepo implements Repo {
 
   async cloneDemo(template: 'demo1' | 'demo2') {
     return this.loadSeed(template, `u_${template}_${randomUUID().slice(0, 8)}`);
+  }
+
+  async getChallenge(userId: string, weekStart: string) {
+    const row = (this.challenges.get(userId) ?? []).find((c) => c.weekStart === weekStart);
+    return row ? { ...row } : null;
+  }
+
+  async saveChallenge(row: ChallengeRow) {
+    const list = (this.challenges.get(row.userId) ?? []).filter((c) => c.weekStart !== row.weekStart);
+    list.push({ ...row });
+    this.challenges.set(row.userId, list);
+  }
+
+  async listChallenges(userId: string) {
+    return (this.challenges.get(userId) ?? []).map((c) => ({ ...c })).sort((a, b) => b.weekStart.localeCompare(a.weekStart));
   }
 }

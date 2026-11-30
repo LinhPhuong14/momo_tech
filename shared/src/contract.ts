@@ -532,3 +532,43 @@ export const QUICK_REPLIES = [
   'Ngân sách tháng này?',
   'Chi nhiều nhất ở đâu?',
 ] as const;
+
+// ───────── Thử thách tuần ─────────
+/** offered: vừa đề xuất, chờ nhận; active: đã nhận; skipped: bỏ qua (hoặc không nhận trước khi tuần kết thúc). */
+export type ChallengeStatus = 'offered' | 'active' | 'skipped' | 'won' | 'lost';
+export type ChallengeBadgeCode = `challenge_${number}`;
+/** Số tuần thắng để nhận huy hiệu thử thách (không cần liên tiếp). */
+export const CHALLENGE_MILESTONES = [1, 3, 5, 10] as const;
+export interface WeeklyChallenge {
+  /** Thứ Hai, YYYY-MM-DD. */
+  week_start: string;
+  /** Chủ Nhật. */
+  week_end: string;
+  category: CategoryKey;
+  label: string;
+  icon: string;
+  /** Trần chi của danh mục trong tuần, VND. */
+  target: number;
+  /** Đã chi danh mục này trong tuần, tính tới hôm nay. */
+  spent: number;
+  /** Chi theo từng ngày Thứ Hai → Chủ Nhật; ngày chưa tới là 0. */
+  daily: number[];
+  /** Số ngày còn lại tính cả hôm nay; 0 khi tuần đã kết thúc. */
+  days_left: number;
+  status: ChallengeStatus;
+  /** Còn được đổi danh mục (1 lần/tuần, chỉ khi chưa nhận) và còn danh mục khác để đổi. */
+  can_swap: boolean;
+  /** Câu giải thích vì sao chọn danh mục và mức này; số liệu do hệ thống tính. */
+  reason: string;
+}
+/** GET /api/challenge và các POST /api/challenge/{accept,swap,skip}. */
+export interface ChallengeResponse {
+  /** null khi chưa có danh mục nào đặt hạn mức. */
+  challenge: WeeklyChallenge | null;
+  /** Kết quả tuần trước (để báo thắng/thua một lần ở tuần mới); null nếu tuần trước không nhận thử thách. */
+  last_result: WeeklyChallenge | null;
+  won_total: number;
+  badges: { code: ChallengeBadgeCode; weeks: number; earned_at: string }[];
+  /** Huy hiệu vừa đạt ở lần gọi này. */
+  just_earned: ChallengeBadgeCode[];
+}

@@ -26,6 +26,7 @@ import {
   type TransactionView,
 } from '@app/shared';
 import type { Config } from '../config';
+import { challengeRouter } from './challenge';
 import { groupRouter } from './group';
 import type { ExternalSources } from '../external';
 import { handleChat } from '../chat/orchestrator';
@@ -632,6 +633,7 @@ export function buildRouter(d: Deps): Router {
     res.json(req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
   });
 
+  r.use(challengeRouter(d.repo, auth));
   r.use(groupRouter(d.repo, auth));
 
   return r;
