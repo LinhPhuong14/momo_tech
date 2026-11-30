@@ -193,3 +193,5 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
   **Lý do:** thưởng cho việc chi ít mà vẫn ghi chép đầy đủ; XP chỉ đến từ ngày giữ chuỗi để không "mua" được sự lớn lên của thú.
 - **Phương án:** API `/api/groups/*`, `/api/coins/gift`; 8 bảng mới (migration 0005); `Repo.groups` là một repo con riêng (MemoryGroupRepo, PgGroupRepo).
   **Lý do:** gom phần nhóm vào file riêng để không làm phình Repo chính, cả hai bản cài đặt chạy chung một bộ test.
+- **Phương án:** sheet thêm khoản chi cảnh báo ngay khi khoản sắp lưu làm mình vượt hạn mức chung lần đầu trong ngày (không tính Hoá đơn), nói rõ chuỗi chung sẽ đứt nếu không được duyệt, và cho chọn "Gửi nhóm xin miễn khi lưu" kèm lý do nhanh. Không chặn việc lưu; chế độ "Ghi bằng lời" (lưu nhiều khoản) chưa có cảnh báo này.
+  **Lý do:** nhắc đúng lúc sắp chi thay vì sau khi đã vượt; gộp xin miễn vào cùng thao tác để không phải mở thêm màn.

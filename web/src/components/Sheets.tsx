@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { formatVND, type CategoryBudgetView, type CategoryKey, type ParsedTransaction, type ReallocationSuggestResponse, type SimulateSpendResponse, type TransactionView } from '@app/shared';
+import { formatVND, isFixedCost, type CategoryBudgetView, type GroupReasonCode, type CategoryKey, type ParsedTransaction, type ReallocationSuggestResponse, type SimulateSpendResponse, type TransactionView } from '@app/shared';
 import { api, type TransactionExtra } from '../api';
 import { QuickCapture, SimResult } from './AssistSheet';
+import { GroupGuardNotice, useGroupGuard } from './GroupGuard';
 import { todayVN } from '../demo/time';
 import { Icon } from './Icon';
 import { Vi } from './Vi';
@@ -85,6 +86,11 @@ export function AddSheet({
   const minDate = periodStart ?? `${today.slice(0, 7)}-01`;
   const smart = assistant && !editing;
   const inputRef = useRef<HTMLInputElement>(null);
+  // Chuỗi chung: cảnh báo khi khoản này làm mình vượt hạn mức nhóm lần đầu trong ngày.
+  const guard = useGroupGuard(smart, today);
+  const [askEx, setAskEx] = useState(false);
+  const [exReason, setExReason] = useState<GroupReasonCode>('treat');
+  const crossing = !!guard && amount > 0 && date === today && !isFixedCost(category) && guard.spent <= guard.cap && guard.spent + amount > guard.cap;
   useEffect(() => {
     if (!editing && mode === 'form') inputRef.current?.focus({ preventScroll: true });
   }, [editing, mode]);
@@ -153,6 +159,7 @@ export function AddSheet({
                 }
               : {};
           try {
+            if (crossing && askEx && !guard!.requested && guard!.exceptionsLeft > 0) await api.requestException({ reason_code: exReason });
             await onSubmit(amount, category, extra);
           } catch (x) {
             setErr((x as Error).message);
@@ -244,6 +251,7 @@ export function AddSheet({
             </label>
           </div>
         )}
+        {crossing && <GroupGuardNotice g={guard!} amount={amount} ask={askEx} onAsk={setAskEx} reason={exReason} onReason={setExReason} />}
         {sim && <SimResult r={sim} />}
         {err && (
           <p role="alert" className="mt-3 text-[14px] font-semibold text-danger">
