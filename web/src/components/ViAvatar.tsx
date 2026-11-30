@@ -1,6 +1,7 @@
 import type { Mood } from '@app/shared';
 import { Icon } from './Icon';
 import { Vi } from './Vi';
+import { VoiceOrb } from './VoiceOrb';
 import './voice.css';
 
 export type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -24,6 +25,7 @@ export function ViAvatar({
   canListen,
   onMic,
   onStop,
+  status = null,
 }: {
   mood: Mood;
   state: VoiceState;
@@ -34,25 +36,20 @@ export function ViAvatar({
   canListen: boolean;
   onMic: () => void;
   onStop: () => void;
+  /** Bước đang chạy khi trợ lý tra số liệu (caption stream). */
+  status?: string | null;
 }) {
-  const active = state === 'listening' || state === 'speaking';
   return (
     <div className="flex flex-1 flex-col items-center justify-between overflow-y-auto px-5 py-6 text-center">
       <div className="flex w-full flex-1 flex-col items-center justify-center">
-        <div className={`relative grid h-56 w-56 place-items-center ${state === 'listening' ? 'text-danger' : 'text-primary'}`}>
-          {active && (
-            <span aria-hidden>
-              <span className="voice-ring" />
-              <span className="voice-ring" />
-              <span className="voice-ring" />
-            </span>
-          )}
-          <span className="vi-halo">
+        <div className="relative grid h-56 w-56 place-items-center">
+          <VoiceOrb state={state} size={300} />
+          <span className="vi-halo relative">
             <Vi mood={mood} size={188} labelled={false} activity={state === 'idle' ? null : state} />
           </span>
         </div>
         <p className="mt-4 text-[13px] font-semibold text-body" aria-live="polite">
-          {STATE_TEXT[state]}
+          {state === 'thinking' && status ? status : STATE_TEXT[state]}
         </p>
         <p className="num mt-3 min-h-[3.5rem] max-w-[320px] text-[17px] font-bold leading-snug text-heading" aria-live="polite">
           {state === 'listening' ? heard || '…' : caption}

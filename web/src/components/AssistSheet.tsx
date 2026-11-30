@@ -4,6 +4,7 @@ import { api, ApiRequestError } from '../api';
 import { Icon } from './Icon';
 import { VoucherList } from './VoucherCard';
 import { useListen } from '../voice/useSpeech';
+import { VoiceOrb } from './VoiceOrb';
 import './voice.css';
 
 /**
@@ -143,6 +144,8 @@ export function QuickCapture({
           {listen.listening ? 'Đang nghe, nói các khoản chi…' : 'Gõ hoặc nói như nói chuyện'}
         </label>
         {listen.supported && (
+          <span className="relative grid place-items-center">
+          {listen.listening && <VoiceOrb state="listening" size={96} />}
           <button
             type="button"
             onClick={() => (listen.listening ? listen.stop() : listen.start())}
@@ -150,11 +153,12 @@ export function QuickCapture({
             aria-pressed={listen.listening}
             aria-label={listen.listening ? 'Dừng nghe' : 'Nói khoản chi'}
             className={`press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[13px] font-bold disabled:opacity-50 ${
-              listen.listening ? 'mic-live bg-danger text-white' : 'bg-blush text-primary hover:bg-primary hover:text-white'
+              listen.listening ? 'relative bg-danger text-white' : 'relative bg-blush text-primary hover:bg-primary hover:text-white'
             }`}
           >
             <Icon name="mic" size={16} duo={false} /> {listen.listening ? 'Dừng' : 'Nói'}
           </button>
+          </span>
         )}
       </div>
       <textarea

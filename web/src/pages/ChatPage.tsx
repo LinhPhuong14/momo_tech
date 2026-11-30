@@ -5,6 +5,7 @@ import { RecCarousel } from '../components/RecCards';
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
 import { ViAvatar, type VoiceState } from '../components/ViAvatar';
+import { VoiceOrb } from '../components/VoiceOrb';
 import { useListen, useSpeak } from '../voice/useSpeech';
 
 const MODE_KEY = 'vi.chat.mode';
@@ -15,6 +16,10 @@ interface Msg {
   text: string;
   cards?: RecommendationCard[] | null;
   failed?: string; // tin user gửi lỗi → nút thử lại
+  /** Các bước xử lý (caption khi trợ lý tra số liệu), như phiên chat có tool. */
+  steps?: string[];
+  /** Đang nhận câu trả lời (stream). */
+  live?: boolean;
 }
 
 const GREETING = 'Xin chào! Tôi có thể tra cứu ngân sách và gợi ý chỗ chi tiêu phù hợp. Hỏi tôi nhé!';
@@ -29,7 +34,7 @@ interface Props {
 }
 
 /** T34: màn chat (US-06). */
-export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: Props) {
+export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [msgs, setMsgs] = useState<Msg[]>([{ role: 'bot', text: GREETING }]);
   const [input, setInput] = useState('');
@@ -38,7 +43,7 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
   const endRef = useRef<HTMLDivElement>(null);
   const full = turns >= CHAT_MAX_TURNS;
   // Chế độ avatar (Ví cỡ lớn, nói chuyện bằng giọng) và đọc câu trả lời; nhớ lựa chọn trên máy này.
-  const [avatar, setAvatar] = useState(() => !embedded && localStorage.getItem(MODE_KEY) === 'avatar');
+  const [avatar, setAvatar] = useState(() => !send && localStorage.getItem(MODE_KEY) === 'avatar');
   const [readAloud, setReadAloud] = useState(() => localStorage.getItem(VOICE_KEY) === 'on');
   const [heard, setHeard] = useState('');
   const { speak, cancel, speaking, supported: canSpeakVi } = useSpeak();
@@ -74,10 +79,32 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
     setInput('');
     setMsgs((m) => (retry ? m.filter((x) => x.failed !== t) : m).concat({ role: 'user', text: t }));
     setBusy(true);
+    // Tin trả lời đang dựng (stream): cập nhật tin cuối cùng của bot.
+    const patchLive = (f: (m: Msg) => Msg) =>
+      setMsgs((ms) => {
+        const i = ms.length - 1;
+        return i >= 0 && ms[i]!.live ? [...ms.slice(0, i), f(ms[i]!)] : ms;
+      });
     try {
-      const r = await send(t, sessionId);
+      let r: ChatResponse;
+      if (send) {
+        r = await send(t, sessionId);
+        setMsgs((m) => [...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards }]);
+      } else {
+        setMsgs((m) => [...m, { role: 'bot', text: '', steps: [], live: true }]);
+        try {
+          r = await api.chatStream(t, sessionId, (e) => {
+            if (e.type === 'status') patchLive((m) => ({ ...m, steps: [...(m.steps ?? []), e.text] }));
+            else if (e.type === 'delta') patchLive((m) => ({ ...m, text: m.text + e.text }));
+            else patchLive((m) => ({ ...m, text: '' }));
+          });
+        } catch (err) {
+          setMsgs((ms) => ms.filter((m) => !m.live));
+          throw err;
+        }
+        patchLive((m) => ({ ...m, text: r.reply, cards: r.recommendation_cards, live: false }));
+      }
       setTurns(r.intent === 'limit_reached' ? CHAT_MAX_TURNS : r.turn_count);
-      setMsgs((m) => [...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards }]);
       if (avatarRef.current || readAloud) speak(r.reply);
     } catch (e) {
       setMsgs((m) => [...m, { role: 'bot', text: `Chưa gửi được: ${(e as Error).message}.`, failed: t }]);
@@ -109,7 +136,7 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
             <Icon name={readAloud ? 'volume' : 'volume-off'} size={20} />
           </button>
         )}
-        {!embedded && (
+        {!send && (
           <button
             onClick={() => {
               cancel();
@@ -129,9 +156,10 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
           <ViAvatar
             mood={mood}
             state={voiceState}
-            caption={lastBot?.text ?? GREETING}
+            caption={lastBot?.text || (lastBot?.live ? '' : GREETING)}
             heard={heard}
             canListen={listen.supported && !full}
+            status={msgs.at(-1)?.live ? (msgs.at(-1)?.steps?.at(-1) ?? null) : null}
             onMic={() => {
               setHeard('');
               listen.start();
@@ -159,6 +187,8 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
           <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex items-end gap-1.5'}>
             {m.role === 'bot' && <Vi mood={mood} size={28} labelled={false} className="mb-0.5" />}
             <div className={m.role === 'bot' ? 'min-w-0 flex-1' : 'contents'}>
+            {m.steps && m.steps.length > 0 && <Steps steps={m.steps} live={!!m.live && !m.text} />}
+            {(m.role === 'user' || m.text || !m.live) && (
             <div
               className={
                 m.role === 'user'
@@ -167,7 +197,9 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
               }
             >
               {m.text}
+              {m.live && m.text && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-primary/60" aria-hidden />}
             </div>
+            )}
             {m.failed && (
               <button
                 onClick={() => submit(m.failed!, true)}
@@ -181,7 +213,7 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
             </div>
           </div>
         ))}
-        {busy && (
+        {busy && !msgs.at(-1)?.live && (
           <div className="flex w-14 justify-center gap-1 rounded-2xl rounded-bl-md border border-line bg-white px-3 py-3" aria-label="Trợ lý đang trả lời">
             {[0, 1, 2].map((d) => (
               <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-body" style={{ animationDelay: `${d * 120}ms` }} />
@@ -222,18 +254,21 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
         }}
       >
         {listen.supported && (
+          <span className="relative grid shrink-0 place-items-center">
+          {(listen.listening || speaking) && <VoiceOrb state={listen.listening ? 'listening' : 'speaking'} size={76} />}
           <button
             type="button"
             onClick={() => (listen.listening ? listen.stop() : listen.start())}
             disabled={busy || full}
             aria-label={listen.listening ? 'Dừng nghe' : 'Nói câu hỏi'}
             aria-pressed={listen.listening}
-            className={`press grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 ${
-              listen.listening ? 'mic-live bg-danger text-white' : 'bg-blush text-primary hover:bg-primary hover:text-white'
+            className={`press relative grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 ${
+              listen.listening ? 'bg-danger text-white' : 'bg-blush text-primary hover:bg-primary hover:text-white'
             }`}
           >
             <Icon name="mic" size={20} duo={false} />
           </button>
+          </span>
         )}
         <input
           value={input}
@@ -259,5 +294,39 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
       </>
       )}
     </div>
+  );
+}
+
+/**
+ * Caption tiến trình khi trợ lý tra số liệu (như phiên chat có tool): bước đang chạy có chấm nhấp nháy, bước xong có dấu
+ * tick. Trả lời xong thì thu gọn thành một dòng.
+ */
+function Steps({ steps, live }: { steps: string[]; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!live && !open) {
+    return (
+      <button onClick={() => setOpen(true)} className="mb-1 inline-flex items-center gap-1 rounded-full px-1 text-[12px] font-semibold text-body hover:text-heading">
+        <Icon name="check" size={13} duo={false} /> Đã tra {steps.length} bước <Icon name="chevron-down" size={13} duo={false} />
+      </button>
+    );
+  }
+  return (
+    <ol className="mb-1.5 space-y-0.5" aria-live="polite" aria-label="Các bước trợ lý đang làm">
+      {steps.map((s, i) => {
+        const current = live && i === steps.length - 1;
+        return (
+          <li key={i} className={`flex items-center gap-1.5 text-[12.5px] ${current ? 'font-semibold text-heading' : 'text-body'}`}>
+            {current ? (
+              <span className="grid h-3.5 w-3.5 place-items-center" aria-hidden>
+                <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
+              </span>
+            ) : (
+              <Icon name="check" size={14} duo={false} className="text-success" />
+            )}
+            {s}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

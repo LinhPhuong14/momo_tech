@@ -91,6 +91,56 @@ function keep(r: LoginResponse, persist: boolean) {
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
 
+export type ChatStreamEvent = { type: 'status'; text: string } | { type: 'delta'; text: string } | { type: 'reset' };
+
+async function chatStream(message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void): Promise<ChatResponse> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30_000);
+  const token = getSession()?.token;
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/api/chat/stream`, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ message, session_id }),
+    });
+  } catch {
+    clearTimeout(timer);
+    throw new NetworkError('Không kết nối được máy chủ');
+  }
+  try {
+    if (res.status === 401) onUnauthorized?.();
+    if (!res.ok || !res.body) {
+      const body = await res.json().catch(() => ({}));
+      if (res.status >= 500) throw new NetworkError(body?.error?.message ?? `Lỗi máy chủ ${res.status}`);
+      throw new ApiRequestError(body?.error?.message ?? `Lỗi ${res.status}`, res.status, body?.error?.fields);
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let i: number;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const block = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const event = /^event: (.+)$/m.exec(block)?.[1];
+        const data = /^data: (.*)$/m.exec(block)?.[1];
+        if (!event || data === undefined) continue;
+        const payload = JSON.parse(data);
+        if (event === 'done') return payload as ChatResponse;
+        if (event === 'error') throw new NetworkError(payload.message ?? 'Lỗi hệ thống');
+        if (event === 'status' || event === 'delta' || event === 'reset') onEvent(payload as ChatStreamEvent);
+      }
+    }
+    throw new NetworkError('Kết nối bị ngắt giữa chừng');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const api = {
   async demoLogin(account: 'demo1' | 'demo2', persist = false) {
     const r = await call<LoginResponse>('/auth/demo-login', post({ account }));
@@ -178,4 +228,6 @@ export const api = {
   reset: () => call<{ ok: true }>('/demo/reset', { method: 'POST' }),
   chat: (message: string, session_id: string) =>
     call<ChatResponse>('/chat', post({ message, session_id }), 20_000),
+  /** Bản stream (SSE): caption tiến trình và câu trả lời theo từng câu; trả về ChatResponse cuối (bản chuẩn). */
+  chatStream: (message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void) => chatStream(message, session_id, onEvent),
 };
