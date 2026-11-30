@@ -214,7 +214,7 @@ function Choice({
         strong ? 'border-primary/40' : 'border-line enabled:hover:border-primary/40'
       }`}
     >
-      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] ${strong ? 'bg-primary text-white' : 'bg-blush text-primary'}`}>
+      <span className={`tile-soft grid h-11 w-11 shrink-0 place-items-center rounded-[14px] ${strong ? 'bg-primary text-white' : 'bg-blush text-primary'}`}>
         <Icon name={icon} size={20} />
       </span>
       <span className="min-w-0 flex-1">

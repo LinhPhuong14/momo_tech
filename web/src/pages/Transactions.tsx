@@ -212,7 +212,7 @@ function Row({ t, onEdit }: { t: TransactionView; onEdit?: () => void }) {
   const sub = [t.merchant ? t.label : null, t.description].filter(Boolean).join(' · ');
   const body = (
     <>
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-well bg-well text-heading">
+      <span className="tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-well bg-well text-heading">
         <Icon name={t.icon} size={20} />
       </span>
       <span className="min-w-0 flex-1">

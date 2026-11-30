@@ -80,7 +80,7 @@ export function Settings() {
         </Link>
 
         <Group title="Ngân sách và chi tiêu">
-          <Item href="/budget/setup" icon="settings" label="Ngân sách tháng này" hint={dash ? `${periodLabel(dash.month, dash.period?.payday)} · ${formatVND(dash.totalLimit)}` : undefined} />
+          <Item href="/budget/setup" icon="settings" label="Ngân sách kỳ này" hint={dash ? `${periodLabel(dash.month, dash.period?.payday)} · ${formatVND(dash.totalLimit)}` : undefined} />
           <PaydayItem
             payday={dash?.period?.payday ?? 1}
             onChange={async (p) => {
@@ -93,7 +93,7 @@ export function Settings() {
               }
             }}
           />
-          <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Đề xuất ngân sách kỳ sau" hint="Dựa trên số đã chi và các lần tái phân bổ" />
+          <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Đề xuất ngân sách kỳ sau" hint="Theo số đã chi kỳ này" />
           <Item href="/transactions" icon="receipt" tone="neutral" label="Lịch sử giao dịch" hint="Xem, sửa hoặc xoá khoản chi" />
           <Item onClick={() => void openCsv()} icon="upload" tone="neutral" label="Nhập giao dịch từ file CSV" hint="Xem trước rồi mới nhập, có file mẫu" />
           <Item
@@ -139,20 +139,29 @@ export function Settings() {
   );
 }
 
-/** Ngày lương: kỳ ngân sách, mục tiêu ngày và streak tính từ ngày này (1 = tháng dương lịch). */
+/**
+ * Ngày lương: kỳ ngân sách, mục tiêu ngày và streak tính từ ngày này (1 = tháng dương lịch).
+ * Hàng giữ đúng nhịp của các hàng khác (icon, tên, gợi ý một dòng, giá trị bên phải). Ô chọn gốc của trình duyệt phủ
+ * trong suốt lên cả hàng, nên chạm đâu cũng mở bảng chọn của hệ điều hành và trình đọc màn hình vẫn đọc đúng nhãn.
+ */
 function PaydayItem({ payday, onChange }: { payday: number; onChange: (p: number) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
+  const value = payday === 1 ? 'Theo tháng' : `Ngày ${payday}`;
   return (
-    <li className="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-well ${TONE.gold}`}>
-        <Icon name="receipt" size={20} />
+    <li className="relative flex min-h-[60px] items-center gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-well/70 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent">
+      <span className={`tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-well ${TONE.gold}`}>
+        <Icon name="calendar" size={20} />
       </span>
-      <label htmlFor="payday" className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold text-heading">Ngày nhận lương</span>
-        <span className="block text-[12.5px] text-body">Ngân sách, mục tiêu ngày và streak tính theo kỳ lương</span>
-      </label>
+        <span className="block truncate text-[12.5px] text-body">Ngày bắt đầu kỳ ngân sách</span>
+      </span>
+      <span className={`num shrink-0 text-[14px] font-semibold ${busy ? 'text-body' : 'text-primary'}`} aria-hidden>
+        {busy ? 'Đang lưu…' : value}
+      </span>
+      <Icon name="chevron-down" size={18} className="-ml-1.5 shrink-0 text-body" />
       <select
-        id="payday"
+        aria-label="Ngày nhận lương: kỳ ngân sách, mục tiêu ngày và streak tính theo kỳ lương"
         value={payday}
         disabled={busy}
         onChange={async (e) => {
@@ -160,11 +169,11 @@ function PaydayItem({ payday, onChange }: { payday: number; onChange: (p: number
           await onChange(Number(e.target.value));
           setBusy(false);
         }}
-        className="num min-h-[40px] rounded-[10px] border border-line bg-canvas px-2 text-[14px] font-bold text-heading outline-none focus:border-primary disabled:opacity-60"
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0 disabled:cursor-wait"
       >
         {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
           <option key={d} value={d}>
-            {d === 1 ? 'Ngày 1 (theo tháng)' : `Ngày ${d}`}
+            {d === 1 ? 'Ngày 1 (theo tháng dương lịch)' : `Ngày ${d} hằng tháng`}
           </option>
         ))}
       </select>
@@ -189,7 +198,7 @@ const TONE = { blush: 'bg-blush text-primary', gold: 'bg-goldsoft text-goldink',
 function Item({ icon, label, hint, href, onClick, tone = 'blush' }: { icon: string; label: string; hint?: string; href?: string; onClick?: () => void; tone?: keyof typeof TONE }) {
   const body = (
     <>
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-well ${TONE[tone]}`}>
+      <span className={`tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-well ${TONE[tone]}`}>
         <Icon name={icon} size={20} />
       </span>
       <span className="min-w-0 flex-1">

@@ -41,12 +41,50 @@ const PATHS: Record<string, string> = {
   logout: 'M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9',
   upload: 'M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5',
   download: 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5',
+  calendar: 'M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-12ZM5 10h14M9 3.5v3M15 3.5v3M9 14h.01M12 14h.01M15 14h.01',
+};
+
+/**
+ * Lớp tô hai tông (duotone): mảng màu nhạt cùng màu nét, nằm dưới nét vẽ. Chỉ icon có hình khối mới có lớp này;
+ * icon chỉ có đường (cộng, mũi tên, chevron) giữ nét đơn cho gọn.
+ */
+const FILLS: Record<string, string> = {
+  utensils: 'M17 21V3c-2 1.5-3 4-3 7 0 2 1 3 3 3Z',
+  car: 'M4 16v-3.5L6 7.5A2 2 0 0 1 7.9 6h8.2a2 2 0 0 1 1.9 1.5l2 5V16Z',
+  'shopping-bag': 'M5 8h14l-1 12.2a1 1 0 0 1-1 .8H7a1 1 0 0 1-1-.8Z',
+  film: 'M4 5h16v14H4Z',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2Z',
+  home: 'M6 9.5 12 4.5l6 5V20h-4.5v-5h-3v5H6Z',
+  chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z',
+  shield: 'M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6Z',
+  users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6Z',
+  star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z',
+  tag: 'M3 12V4h8l10 10-8 8Z',
+  flame: 'M12 21c4 0 7-2.7 7-6.5 0-3-2-5.5-4-7.5 0 2.5-1.5 4-3 4 0-3-1.5-6-4-8 0 4-5 6.5-5 11.5C3 18.3 7 21 12 21Z',
+  send: 'M4 12 20 4l-6 16-3-7Z',
+  lock: 'M6 11h12v9H6Z',
+  trophy: 'M8 4h8v5a4 4 0 0 1-8 0Z',
+  paw: 'M12 13.5c-2.8 0-5 2.4-5 4.4 0 1.4 1.1 2.3 2.5 2.3.9 0 1.6-.5 2.5-.5s1.6.5 2.5.5c1.4 0 2.5-.9 2.5-2.3 0-2-2.2-4.4-5-4.4Z',
+  gift: 'M4 9h16v4H4ZM5.5 13h13v7h-13Z',
+  heart: 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z',
+  book: 'M6.5 4H19v14H6.5A1.5 1.5 0 0 0 5 19.5v-14A1.5 1.5 0 0 1 6.5 4Z',
+  coffee: 'M5 9h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5Z',
+  edit: 'M4 20h4L19 9l-4-4L4 16Z',
+  play: 'M8 5.5v13l10.5-6.5Z',
+  calendar: 'M6.5 5h11A1.5 1.5 0 0 1 19 6.5V10H5V6.5A1.5 1.5 0 0 1 6.5 5Z',
 };
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, size = 20, className = '', label }: { name: string; size?: number; className?: string; label?: string }) {
+/**
+ * `animate`: icon cử động nhẹ (mỗi icon một kiểu, xem `index.css` · Icon motion) khi phần tử cha có class `press`
+ * được rê chuột, đang được chọn (`aria-current`, `aria-selected`) hoặc vừa xuất hiện với `.ico-pop`. Mặc định bật;
+ * giảm chuyển động thì đứng yên. `duo = false` tắt lớp tô hai tông.
+ */
+export function Icon({ name, size = 20, className = '', label, duo = true }: { name: string; size?: number; className?: string; label?: string; duo?: boolean }) {
   const d = PATHS[name] ?? PATHS['more-horizontal'];
+  const fill = duo ? FILLS[name] : undefined;
   return (
     <svg
       viewBox="0 0 24 24"
@@ -57,12 +95,16 @@ export function Icon({ name, size = 20, className = '', label }: { name: string;
       strokeWidth={1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={`shrink-0 ${className}`}
+      data-icon={name}
+      className={`ico shrink-0 overflow-visible ${className}`}
       role={label ? 'img' : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      <path d={d} />
+      <g className="ico-g">
+        {fill && <path d={fill} fill="currentColor" fillOpacity={0.18} stroke="none" />}
+        <path d={d} />
+      </g>
     </svg>
   );
 }

@@ -73,7 +73,7 @@ export function ChallengeCard() {
         {c && c.status !== 'skipped' && (
           <div className={showResult ? 'mt-4 border-t border-line pt-4' : ''}>
             <div className="flex items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-goldsoft text-goldink">
+              <span className="tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-full bg-goldsoft text-goldink">
                 <Icon name="trophy" size={20} />
               </span>
               <div className="min-w-0 flex-1">
@@ -177,7 +177,7 @@ function Result({ r, onClose }: { r: WeeklyChallenge; onClose: () => void }) {
   const won = r.status === 'won';
   return (
     <div className="flex items-start gap-3" role="status">
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${won ? 'bg-mintsoft text-mintink' : 'bg-well text-body'}`}>
+      <span className={`tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-full ${won ? 'bg-mintsoft text-mintink' : 'bg-well text-body'}`}>
         <Icon name={won ? 'check' : 'flame'} size={20} />
       </span>
       <div className="min-w-0 flex-1">

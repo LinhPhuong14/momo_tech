@@ -35,7 +35,7 @@ export function CategoryRow({ c, onAction, actionLabel, index = 0 }: { c: Catego
         : `Còn ${formatVND(c.remaining ?? 0)}`;
   return (
     <div className="flex items-center gap-3 py-3">
-      <span className={`grid h-10 w-10 place-items-center rounded-well ${TILE[status]}`}>
+      <span className={`tile-soft grid h-10 w-10 place-items-center rounded-well ${TILE[status]}`}>
         <Icon name={c.icon} size={20} />
       </span>
       <div className="min-w-0 flex-1">
@@ -79,7 +79,7 @@ const ACTION_TONE: Record<ActionTone, string> = {
 export function QuickAction({ icon, label, onClick, strong = false, tone }: { icon: string; label: string; onClick: () => void; strong?: boolean; tone?: ActionTone }) {
   return (
     <button onClick={onClick} className="press group flex flex-col items-center gap-1.5 rounded-well px-1 py-1.5 text-center hover:bg-well">
-      <span className={`grid h-11 w-11 place-items-center rounded-[14px] transition-transform duration-200 ease-out group-hover:-translate-y-0.5 ${ACTION_TONE[tone ?? (strong ? 'primary' : 'blush')]}`}>
+      <span className={`tile-soft grid h-11 w-11 place-items-center rounded-[14px] transition-transform duration-200 ease-out group-hover:-translate-y-0.5 ${ACTION_TONE[tone ?? (strong ? 'primary' : 'blush')]}`}>
         <Icon name={icon} size={20} />
       </span>
       <span className="text-[11.5px] font-semibold leading-tight text-heading">{label}</span>

@@ -41,7 +41,7 @@ export function DeviceStage({ copy, children, frameClassName = '' }: { copy: Sta
       <div className="relative md:justify-self-center">
         <div aria-hidden className="device-glow pointer-events-none absolute -inset-x-28 -inset-y-20 hidden md:block" />
         <div
-          className={`relative mx-auto h-[100dvh] w-full overflow-hidden bg-canvas md:h-[min(844px,calc(100dvh-64px))] md:w-[390px] md:rounded-[46px] md:border-[10px] md:border-heading md:shadow-phone ${frameClassName}`}
+          className={`device-screen relative mx-auto h-[100dvh] w-full overflow-hidden bg-canvas md:h-[min(844px,calc(100dvh-64px))] md:w-[390px] md:rounded-[46px] md:border-[10px] md:border-heading md:shadow-phone ${frameClassName}`}
         >
           {children}
         </div>
@@ -51,7 +51,7 @@ export function DeviceStage({ copy, children, frameClassName = '' }: { copy: Sta
         <ul key={copy.title} className="stage-copy w-[290px] space-y-5">
           {copy.tips.map((t) => (
             <li key={t.title} className="flex gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-primary shadow-panel">
+              <span className="tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-primary shadow-panel">
                 <Icon name={t.icon} size={18} />
               </span>
               <span className="min-w-0 pt-0.5">
