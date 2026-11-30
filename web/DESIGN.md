@@ -189,8 +189,8 @@ Roughly 60 / 30 / 10: neutral canvas and white panels; magenta for the header ba
 
 ### Pastel Vibe (app, since 30/11/2026)
 The app after sign-in follows an airy pastel fintech reference (soft colour wash, white rounded cards, gradient pill chips, a floating pill dock), translated into the MoMo family; the palette never turns blue.
-1. **Ground.** The device frame (`.device-screen`) paints a pastel wash: pink top-left, peach top-right, milky below. Screens do not lay full-width white or canvas bars over it; headers are transparent.
-2. **Cards.** `rounded-panel bg-white shadow-panel`, no border (26px radius). Nested groups are `rounded-well bg-well` (16px), no border.
+1. **Ground.** The device frame (`.device-screen`) paints one clean vertical gradient (milky rose to off-white) with two very faint, very large magenta glows that exist only so glass cards have something to frost. No patchy multi-colour washes. Screens do not lay full-width white or canvas bars over it; headers are transparent.
+2. **Cards are frosted glass.** Components write `rounded-panel bg-white shadow-panel` (26px radius, no border class); inside the app frame a CSS rule turns them into glass: white at 78% to 60%, `backdrop-filter: blur(22px) saturate(1.6)`, a 1px white rim, a top highlight and a soft magenta shadow (solid white where backdrop-filter is unsupported). Nested groups are `rounded-well bg-well` (16px), no border.
 3. **Buttons are pills.** Solid action buttons (magenta, gradient, danger, dark) and the outlined buttons paired with them render as pills through one rule in `index.css`; components keep writing `rounded-well bg-primary` or `rounded-well border border-line bg-white min-h-[44px]`.
 4. **Chips.** Quick actions use `QuickAction` (`components/Budget.tsx`): a pill with a horizontal tint gradient (`chip-primary`, `chip-blush`, `chip-gold`, `chip-mint`) and the icon in a white circle; rows of chips scroll sideways. Filter chips are full pills.
 5. **Icons.** Thin 1.45 stroke with a 20% duotone fill; icon holders are white or tinted circles without hard borders. No emoji as icons.

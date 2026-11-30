@@ -173,19 +173,36 @@ textarea {
 
 /* Dải header (Tổng quan, Streak): magenta có chiều sâu thay cho nền phẳng: quầng orchid trên phải, ánh vàng khoá Ví dưới trái */
 /* ───── Vibe pastel (tham chiếu 30/11): nền loang màu, header sáng, chip viên thuốc chuyển sắc, dock nổi ───── */
+/* Nền app sạch: một dải chuyển màu duy nhất từ hồng sữa rất nhạt xuống trắng ngà, không mảng loang.
+   Hai quầng màu lớn, rất mờ, đứng yên phía sau chỉ để thẻ kính có thứ để làm mờ. */
 .device-screen {
   background:
-    radial-gradient(80% 32% at 0% 0%, rgba(255, 196, 228, 0.55) 0%, rgba(255, 196, 228, 0) 70%),
-    radial-gradient(70% 30% at 100% 6%, rgba(255, 214, 196, 0.45) 0%, rgba(255, 214, 196, 0) 70%),
-    linear-gradient(180deg, #fbf2f7 0%, #f9f4f7 45%, #f8f3f6 100%);
+    radial-gradient(120% 60% at 100% 0%, rgba(236, 72, 160, 0.10) 0%, rgba(236, 72, 160, 0) 60%),
+    radial-gradient(120% 60% at 0% 100%, rgba(236, 72, 160, 0.06) 0%, rgba(236, 72, 160, 0) 60%),
+    linear-gradient(180deg, #fbf5f8 0%, #f8f5f7 55%, #f6f4f6 100%);
 }
-/* Header Tổng quan: mây magenta loang ở góc phải trên, hồng phấn bên trái, chân trắng sữa */
+/* Header Tổng quan: một khối hồng pastel bo đáy, một quầng magenta mềm ở góc phải trên, chân tan vào nền */
 .wash-head {
   background:
-    radial-gradient(58% 70% at 100% 0%, rgba(232, 40, 150, 0.42) 0%, rgba(232, 40, 150, 0) 70%),
-    radial-gradient(60% 60% at 0% 0%, rgba(255, 186, 222, 0.9) 0%, rgba(255, 186, 222, 0) 72%),
-    radial-gradient(50% 50% at 80% 100%, rgba(255, 214, 190, 0.7) 0%, rgba(255, 214, 190, 0) 70%),
-    linear-gradient(180deg, #fde3f0 0%, #fbeaf3 60%, #f9eef4 100%);
+    radial-gradient(70% 90% at 100% 0%, rgba(226, 46, 146, 0.26) 0%, rgba(226, 46, 146, 0) 70%),
+    linear-gradient(180deg, #fbe4f0 0%, #fbedf4 70%, #f9f1f5 100%);
+}
+/* Thẻ kính mờ (glassmorphism): trắng trong 64%, làm mờ và tăng bão hoà phía sau, viền sáng mảnh 1px,
+   vệt sáng mép trên và bóng magenta rất mềm. Chỉ áp trong khung app, không đụng landing. */
+.device-screen .rounded-panel.bg-white {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.6) 100%);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 2px rgba(36, 9, 26, 0.03),
+    0 20px 44px -28px rgba(165, 0, 100, 0.3);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .device-screen .rounded-panel.bg-white {
+    background: #fff;
+  }
 }
 /* Chip thao tác: chuyển sắc ngang từ đậm sang nhạt như chip "Services" của tham chiếu */
 .chip-primary {
@@ -267,11 +284,9 @@ textarea {
   border-radius: 9999px;
   background: radial-gradient(
     closest-side,
-    rgba(255, 255, 255, 0.95) 0%,
-    rgba(255, 244, 250, 0.82) 42%,
-    rgba(255, 226, 170, 0.4) 64%,
-    rgba(255, 193, 77, 0.12) 82%,
-    rgba(255, 193, 77, 0) 100%
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(255, 245, 250, 0.6) 45%,
+    rgba(255, 240, 247, 0) 100%
   );
   filter: blur(4px);
   animation: vi-halo 4.2s ease-in-out infinite;
