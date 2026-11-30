@@ -33,6 +33,7 @@ import type {
   SimulateSpendResponse,
   SpendSimRequest,
   SpendSimResponse,
+  SimModel,
   BanksResponse,
   BankLinkStartRequest,
   BankLinkStartResponse,
@@ -257,6 +258,7 @@ export const api = {
   simulate: (amount: number, category: CategoryKey) => call<SimulateSpendResponse>('/simulate', post({ amount, category })),
   simulatePeriod: (planned: SpendSimRequest['planned'] = null, target: SpendSimRequest['target'] = 'current') =>
     call<SpendSimResponse>('/simulate/period', post({ planned, target })),
+  simulateModel: (target: 'current' | 'next' = 'current') => call<SimModel>('/simulate/model', post({ target })),
   banks: () => call<BanksResponse>('/banks'),
   bankLinkStart: (b: BankLinkStartRequest) => call<BankLinkStartResponse>('/banks/link/start', post(b)),
   bankLinkConfirm: (b: BankLinkConfirmRequest) => call<LinkedBank>('/banks/link/confirm', post(b)),

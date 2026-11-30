@@ -13,6 +13,7 @@ import {
   type ParseTransactionsResponse,
   type SimulateSpendResponse,
   type SpendSimResponse,
+  type SimModel,
 } from '@app/shared';
 import type { Config } from '../config';
 import type { Repo } from '../data/types';
@@ -26,7 +27,7 @@ import { categorize } from '../services/categorize';
 import { forecastCategories, paceAlert, periodState, pickInsight } from '../services/insights';
 import { proposeBudget, spentMap, type PeriodData } from '../services/planning';
 import { simulateSpend } from '../services/simulate';
-import { HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
+import { buildSimModel, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
 import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
 import { periodInfo } from '../services/period';
@@ -167,6 +168,20 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
       target: b.target,
       planned: b.planned ? { amount: b.planned.amount, category: b.planned.category as CategoryKey, date: b.planned.date } : null,
     });
+    res.json(body);
+  });
+
+  // Mô hình nhịp chi để web tự chạy mô phỏng theo kịch bản (đổi tức thì khi người dùng chỉnh, không gọi lại API).
+  r.post('/simulate/model', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ target: z.enum(['current', 'next']).default('current') }).parse(req.body ?? {});
+    const cycle = await cycleFor(userId);
+    const today = todayVN();
+    const cur = cycle.of(today);
+    const key = b.target === 'next' ? cycle.of(addDays(cycle.end(cur), 1)) : cur;
+    const [own, txns] = await Promise.all([d.repo.listBudgets(userId, key), d.repo.listTransactions(userId, addDays(today, -SIM_HISTORY_DAYS), today)]);
+    const budgets = own.length > 0 || key === cur ? own : await d.repo.listBudgets(userId, cur);
+    const body: SimModel = buildSimModel({ userId, today, cycle, budgets, txns, target: b.target });
     res.json(body);
   });
 

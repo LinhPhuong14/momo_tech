@@ -1,0 +1,335 @@
+import type { SpendPatternSummary, SpendSimCategory, SpendSimDay, SpendSimResponse } from './contract';
+import { formatVND } from './format';
+import { isFixedCost } from './mood';
+
+/**
+ * Bộ chạy mô phỏng chi tiêu theo nhịp (Monte Carlo), dùng chung cho API và web.
+ * API dựng `SimModel` từ lịch sử (services/spendSim.ts) một lần; web chạy `runSim` ngay trên máy mỗi khi người dùng chỉnh
+ * kịch bản, nên kết quả đổi tức thì. Kịch bản gốc và kịch bản chỉnh dùng CÙNG chuỗi số ngẫu nhiên (cùng seed, mỗi ngày
+ * rút cùng số lần), nên chênh lệch giữa hai bên chỉ do kịch bản, không do nhiễu.
+ */
+
+export const SIM_WEEKDAY_VI = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'] as const;
+
+export interface SimModel {
+  period: { start: string; end: string; today: string; daysLeft: number };
+  target: 'current' | 'next';
+  source: 'history' | 'default';
+  historyDays: number;
+  seed: number;
+  /** Mọi danh mục của kỳ (cả chi cố định), hạn mức gốc. */
+  categories: { key: string; label: string; icon: string; limit: number | null; fixed: boolean }[];
+  /** Ngày đã qua của kỳ (kỳ hiện tại): chi linh hoạt thực tế theo danh mục. */
+  past: { date: string; weekday: number; byCat: Record<string, number> }[];
+  /** Ngày tới: nhóm hồ sơ lịch sử để lấy mẫu, trọng số nhịp (mức chi thường gặp) và trọng số nhịp phổ biến. */
+  future: { date: string; weekday: number; phase: 0 | 1; pool: number[]; weight: number; dw: number }[];
+  /** Hồ sơ chi linh hoạt từng ngày lịch sử, theo danh mục. */
+  hist: Record<string, number>[];
+  trend: number;
+  /** Khi thiếu lịch sử: mức chi bình quân/ngày và tỉ trọng danh mục. */
+  fallback: { rate: number; shares: [string, number][] };
+  /** Trọng số nhịp của hôm nay và số đã chi hôm nay (cho "Hôm nay chi được"); null khi mô phỏng kỳ tới. */
+  today: { weight: number; spent: number } | null;
+  patterns: SpendPatternSummary;
+}
+
+export interface SimPlanned {
+  amount: number;
+  category: string;
+  date: string;
+  label?: string;
+}
+
+export interface SimScenario {
+  /** Hệ số theo danh mục: 0,8 = chi ít hơn 20%, 1,2 = nhiều hơn 20%. */
+  catScale?: Record<string, number>;
+  /** Hệ số chi cuối tuần (Thứ bảy, Chủ nhật). */
+  weekendScale?: number;
+  /** Số ngày không chi tiêu linh hoạt mỗi tuần (0..3), rơi vào các ngày thường ít chi nhất. */
+  noSpendDays?: number;
+  /** Đổi hạn mức theo danh mục (VND, có thể âm). */
+  limitDelta?: Record<string, number>;
+  /** Các khoản dự định chi. */
+  planned?: SimPlanned[];
+  /** Muốn để dành lại cuối kỳ (VND) trong ngân sách linh hoạt. */
+  savingsGoal?: number;
+}
+
+export interface SimScenarioExtra {
+  /** Ngân sách linh hoạt còn lại cuối kỳ theo trung vị (âm = vượt); null nếu chưa đặt ngân sách. */
+  endBalance: number | null;
+  /** Thứ được chọn làm ngày không chi (0 = Chủ nhật). */
+  noSpendWeekdays: number[];
+  plannedList: (SimPlanned & { label: string })[];
+  goal: { target: number; reachProb: number; cutPerDay: number } | null;
+}
+
+export type SimResult = SpendSimResponse & SimScenarioExtra;
+
+export const SIM_RUNS = 400;
+
+const round1k = (v: number) => Math.round(v / 1000) * 1000;
+const floor1k = (v: number) => Math.floor(v / 1000) * 1000;
+const mean = (xs: number[]) => (xs.length === 0 ? 0 : xs.reduce((s, x) => s + x, 0) / xs.length);
+const isWeekend = (wd: number) => wd === 0 || wd === 6;
+const pct = (p: number) => `${Math.round(p * 100)}%`;
+const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
+function quantile(sorted: number[], q: number): number {
+  if (sorted.length === 0) return 0;
+  const i = (sorted.length - 1) * q;
+  const lo = Math.floor(i);
+  const hi = Math.ceil(i);
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (i - lo);
+}
+
+/** mulberry32: PRNG có seed. */
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Thứ ngày thường (T2–T6) ít chi nhất theo nhịp, lấy `n` thứ. */
+export function quietWeekdays(m: SimModel, n: number): number[] {
+  if (n <= 0) return [];
+  const byWd = new Map<number, number[]>();
+  for (const f of m.future) if (!isWeekend(f.weekday)) byWd.set(f.weekday, [...(byWd.get(f.weekday) ?? []), f.weight]);
+  return [...byWd.entries()]
+    .map(([wd, ws]) => [wd, mean(ws)] as const)
+    .sort((a, b) => a[1] - b[1] || a[0] - b[0])
+    .slice(0, Math.min(3, n))
+    .map(([wd]) => wd)
+    .sort();
+}
+
+export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS): SimResult {
+  const scale = (k: string) => Math.max(0, s.catScale?.[k] ?? 1);
+  const wkScale = Math.max(0, s.weekendScale ?? 1);
+  const noSpend = new Set(quietWeekdays(m, s.noSpendDays ?? 0));
+  const labelOf = (k: string) => m.categories.find((c) => c.key === k)?.label ?? k;
+  const limitOf = (k: string) => {
+    const c = m.categories.find((x) => x.key === k);
+    if (!c || c.limit === null) return s.limitDelta?.[k] ? Math.max(0, s.limitDelta[k]!) : null;
+    return Math.max(0, c.limit + (s.limitDelta?.[k] ?? 0));
+  };
+  const flexCats = m.categories.filter((c) => !c.fixed && (limitOf(c.key) ?? 0) > 0);
+  const flexibleBudget = flexCats.length > 0 ? flexCats.reduce((t, c) => t + limitOf(c.key)!, 0) : null;
+
+  const first = m.future[0]?.date ?? '9999-12-31';
+  const planned = (s.planned ?? []).filter((p) => p.amount > 0 && p.date >= first && p.date <= m.period.end).map((p) => ({ ...p, label: p.label ?? labelOf(p.category) }));
+  const plannedFlex = planned.filter((p) => !isFixedCost(p.category));
+  const plannedOn = (date: string) => plannedFlex.filter((p) => p.date === date);
+
+  const spentByCat = new Map<string, number>();
+  for (const d of m.past) for (const [k, v] of Object.entries(d.byCat)) spentByCat.set(k, (spentByCat.get(k) ?? 0) + v);
+  const spentSoFar = [...spentByCat.values()].reduce((t, v) => t + v, 0);
+
+  const factorFor = (wd: number) => (noSpend.has(wd) ? 0 : isWeekend(wd) ? wkScale : 1);
+  // Tính sẵn ngoài vòng lặp: hồ sơ ngày dạng mảng, hệ số từng ngày, hệ số danh mục.
+  const histEntries = m.hist.map((h) => Object.entries(h));
+  const dayFactor = m.future.map((f) => factorFor(f.weekday) * m.trend);
+  const scaleCache = new Map<string, number>();
+  const sc = (k: string) => {
+    let v = scaleCache.get(k);
+    if (v === undefined) scaleCache.set(k, (v = scale(k)));
+    return v;
+  };
+  const plannedByDay = m.future.map((f) => plannedOn(f.date));
+  const random = rng(m.seed);
+  const n = m.future.length;
+  const dayTotals: number[][] = m.future.map(() => []);
+  const cumTotals: number[][] = m.future.map(() => []);
+  const endByCat = new Map<string, number[]>();
+  const endTotals: number[] = [];
+  const crossIdx: number[] = [];
+  for (let r = 0; r < runs; r++) {
+    let cum = spentSoFar;
+    const cat = new Map(spentByCat);
+    let crossed: number | null = flexibleBudget !== null && cum > flexibleBudget ? -1 : null;
+    for (let idx = 0; idx < n; idx++) {
+      const f = m.future[idx]!;
+      const fac = factorFor(f.weekday);
+      let dayTotal = 0;
+      if (m.source === 'history') {
+        const pick = histEntries[f.pool[Math.floor(random() * f.pool.length)]!] ?? [];
+        const dfac = dayFactor[idx]!;
+        for (const [k, v] of pick) {
+          const amt = round1k(v * dfac * sc(k));
+          if (!amt) continue;
+          cat.set(k, (cat.get(k) ?? 0) + amt);
+          dayTotal += amt;
+        }
+      } else {
+        // Luôn rút đủ 2 số để chuỗi ngẫu nhiên giống nhau giữa các kịch bản.
+        const u1 = random();
+        const u2 = random();
+        if (m.fallback.rate > 0 && u1 >= 0.25) {
+          const spend = (m.fallback.rate * f.dw * (0.4 + u2 * 1.2)) / 0.75;
+          for (const [k, share] of m.fallback.shares) {
+            const amt = round1k(spend * share * sc(k) * fac);
+            if (!amt) continue;
+            cat.set(k, (cat.get(k) ?? 0) + amt);
+            dayTotal += amt;
+          }
+        }
+      }
+      for (const p of plannedByDay[idx]!) {
+        cat.set(p.category, (cat.get(p.category) ?? 0) + p.amount);
+        dayTotal += p.amount;
+      }
+      cum += dayTotal;
+      dayTotals[idx]!.push(dayTotal);
+      cumTotals[idx]!.push(cum);
+      if (crossed === null && flexibleBudget !== null && cum > flexibleBudget) crossed = idx;
+    }
+    endTotals.push(cum);
+    for (const [k, v] of cat) {
+      const arr = endByCat.get(k);
+      if (arr) arr.push(v);
+      else endByCat.set(k, [v]);
+    }
+    if (crossed !== null) crossIdx.push(crossed);
+  }
+  for (const [k, arr] of endByCat) while (arr.length < runs) arr.push(spentByCat.get(k) ?? 0);
+  const sortNum = (xs: number[]) => [...xs].sort((a, b) => a - b);
+
+  // Mức nên chi: phần linh hoạt còn lại (trừ khoản dự định và phần muốn để dành) chia theo nhịp đã chỉnh.
+  const goal = Math.max(0, s.savingsGoal ?? 0);
+  const remainingFlex = flexibleBudget === null ? null : Math.max(0, flexibleBudget - spentSoFar - plannedFlex.reduce((t, p) => t + p.amount, 0) - goal);
+  const weights = m.future.map((f) => {
+    const fac = factorFor(f.weekday);
+    return fac === 0 ? 0 : Math.max(f.weight * fac, 1);
+  });
+  const wSum = weights.reduce((t, w) => t + w, 0);
+  const allowanceOf = (idx: number) => (remainingFlex === null || wSum === 0 ? null : floor1k((remainingFlex * weights[idx]!) / wSum));
+
+  const bills = m.patterns.recurring;
+  const billOn = (date: string) => bills.filter((b) => b.date === date).reduce((t, b) => t + b.amount, 0) + planned.filter((p) => isFixedCost(p.category) && p.date === date).reduce((t, p) => t + p.amount, 0);
+
+  const days: SpendSimDay[] = [];
+  let cumPast = 0;
+  for (const d of m.past) {
+    const total = Object.values(d.byCat).reduce((t, v) => t + v, 0);
+    cumPast += total;
+    days.push({ date: d.date, weekday: d.weekday, actual: total, expected: total, low: total, high: total, cumExpected: cumPast, cumLow: cumPast, cumHigh: cumPast, bills: 0, planned: 0, allowance: null });
+  }
+  m.future.forEach((f, idx) => {
+    const ds = sortNum(dayTotals[idx]!);
+    const cs = sortNum(cumTotals[idx]!);
+    days.push({
+      date: f.date,
+      weekday: f.weekday,
+      actual: null,
+      expected: round1k(quantile(ds, 0.5)),
+      low: round1k(quantile(ds, 0.1)),
+      high: round1k(quantile(ds, 0.9)),
+      cumExpected: round1k(quantile(cs, 0.5)),
+      cumLow: round1k(quantile(cs, 0.1)),
+      cumHigh: round1k(quantile(cs, 0.9)),
+      bills: billOn(f.date),
+      planned: plannedOn(f.date).reduce((t, p) => t + p.amount, 0),
+      allowance: allowanceOf(idx),
+    });
+  });
+
+  const endSorted = sortNum(endTotals);
+  const projected = round1k(quantile(endSorted, 0.5));
+  const overProb = flexibleBudget === null ? null : Math.round((endTotals.filter((v) => v > flexibleBudget).length / runs) * 100) / 100;
+  let overDate: string | null = null;
+  if (flexibleBudget !== null && crossIdx.length * 2 >= runs) {
+    const idx = sortNum(crossIdx)[Math.floor(crossIdx.length / 2)]!;
+    overDate = idx < 0 ? m.period.today : m.future[idx]!.date;
+  }
+
+  const keys = new Set<string>([...flexCats.map((c) => c.key), ...endByCat.keys()]);
+  const categories: SpendSimCategory[] = [...keys]
+    .filter((k) => !isFixedCost(k))
+    .map((k) => {
+      const arr = sortNum(endByCat.get(k) ?? new Array(runs).fill(spentByCat.get(k) ?? 0));
+      const c = m.categories.find((x) => x.key === k);
+      const limit = limitOf(k);
+      return {
+        key: k as SpendSimCategory['key'],
+        label: c?.label ?? k,
+        icon: c?.icon ?? 'tag',
+        limit,
+        spent: spentByCat.get(k) ?? 0,
+        projected: round1k(quantile(arr, 0.5)),
+        low: round1k(quantile(arr, 0.1)),
+        high: round1k(quantile(arr, 0.9)),
+        overProb: limit === null || limit <= 0 ? null : Math.round((arr.filter((v) => v > limit).length / runs) * 100) / 100,
+      };
+    })
+    .sort((a, b) => (b.overProb ?? -1) - (a.overProb ?? -1) || b.projected - a.projected);
+
+  const todayAllowance = (() => {
+    if (remainingFlex === null || !m.today) return null;
+    const fac = factorFor(Number(new Date(`${m.period.today}T00:00:00Z`).getUTCDay()));
+    const w = fac === 0 ? 0 : Math.max(m.today.weight * fac, 1);
+    const share = floor1k(((remainingFlex + m.today.spent) * w) / (wSum + w || 1));
+    return Math.max(0, share - m.today.spent);
+  })();
+  const avgAllow = (pick: (wd: number) => boolean) => {
+    const xs = m.future.map((f, idx) => (pick(f.weekday) && weights[idx]! > 0 ? allowanceOf(idx) : null)).filter((v): v is number => v !== null);
+    return xs.length === 0 ? null : floor1k(mean(xs));
+  };
+  const wd = avgAllow((d) => !isWeekend(d));
+  const we = avgAllow(isWeekend);
+
+  const p = m.patterns;
+  const highlights: string[] = [];
+  if (p.weekendRatio !== null && p.weekendRatio >= 1.2) highlights.push(`Một ngày cuối tuần bạn thường chi gấp ${String(p.weekendRatio).replace('.', ',')} lần ngày thường.`);
+  else if (p.weekendRatio !== null && p.weekendRatio <= 0.8) highlights.push('Bạn chi cuối tuần ít hơn ngày thường.');
+  if (p.paydayLift !== null && p.paydayLift >= 1.2) highlights.push(`3 ngày đầu kỳ (sau lương) bạn chi gấp ${String(p.paydayLift).replace('.', ',')} lần các ngày còn lại.`);
+  if (p.peakWeekday !== null) highlights.push(`${SIM_WEEKDAY_VI[p.peakWeekday]} là ngày bạn chi nhiều nhất, trung bình ${formatVND(p.weekdayAvg[p.peakWeekday]!)}.`);
+  if (bills[0]) highlights.push(`Khoản định kỳ sắp tới: ${bills[0].label} ${formatVND(bills[0].amount)} ngày ${ddmm(bills[0].date)}.`);
+  if (m.source === 'default') highlights.push('Lịch sử chi còn ít nên Ví dùng nhịp chi phổ biến: cuối tuần và vài ngày sau lương chi nhiều hơn.');
+
+  const parts: string[] = [];
+  if (flexibleBudget === null) parts.push(`Theo nhịp chi này, tới cuối kỳ bạn sẽ chi khoảng ${formatVND(projected)}.`);
+  else if (overProb !== null && overProb >= 0.5)
+    parts.push(`Theo nhịp chi này, khả năng vượt ngân sách là ${pct(overProb)}, dự kiến chi ${formatVND(projected)} trên ${formatVND(flexibleBudget)}${overDate ? `, chạm hạn mức khoảng ngày ${ddmm(overDate)}` : ''}.`);
+  else parts.push(`Theo nhịp chi này, bạn dự kiến chi ${formatVND(projected)} trên ${formatVND(flexibleBudget)}, khả năng vượt ${pct(overProb ?? 0)}.`);
+  if (wd !== null && we !== null && we !== wd) parts.push(`Để vừa ngân sách: ngày thường trung bình ${formatVND(wd)}, cuối tuần trung bình ${formatVND(we)}.`);
+
+  const goalInfo =
+    flexibleBudget === null || goal === 0
+      ? null
+      : {
+          target: goal,
+          reachProb: Math.round((endTotals.filter((v) => v <= flexibleBudget - goal).length / runs) * 100) / 100,
+          cutPerDay: n > 0 ? Math.max(0, round1k((projected - (flexibleBudget - goal)) / n)) : 0,
+        };
+
+  return {
+    period: m.period,
+    target: m.target,
+    source: m.source,
+    historyDays: m.historyDays,
+    runs,
+    flexibleBudget,
+    spentSoFar,
+    projected,
+    low: round1k(quantile(endSorted, 0.1)),
+    high: round1k(quantile(endSorted, 0.9)),
+    overProb,
+    overDate,
+    days,
+    categories,
+    patterns: m.patterns,
+    allowance: { today: todayAllowance, weekday: wd, weekend: we },
+    planned: planned[0] ? { amount: planned[0].amount, category: planned[0].category as SpendSimCategory['key'], label: planned[0].label, date: planned[0].date } : null,
+    highlights,
+    summary: parts.join(' '),
+    endBalance: flexibleBudget === null ? null : flexibleBudget - projected,
+    noSpendWeekdays: [...noSpend].sort(),
+    plannedList: planned,
+    goal: goalInfo,
+  };
+}
