@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
 import { PlatformLinks, RecGrid } from '../components/RecGrid';
+import { VoucherList } from '../components/VoucherCard';
 import { Vi } from '../components/Vi';
 import { Link, navigate, useLocation } from '../router';
 
@@ -140,6 +141,7 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
           Với {formatVND(budget)} cho {label}, đây là một số gợi ý phù hợp:
         </p>
         <RecGrid cards={data.cards} />
+        <VoucherList vouchers={data.vouchers ?? []} />
         {/* Dữ liệu tuyển là mẫu (recommendations.json, verified:false): ghi rõ nhãn theo DESIGN.md */}
         <p className="mt-4 rounded-well bg-well px-3 py-2.5 text-[12.5px] leading-snug text-body">
           Danh sách mẫu để minh họa, quán và sản phẩm chưa lấy từ các ứng dụng thật. Giá chỉ mang tính tham khảo, có thể thay đổi trên ứng dụng bên thứ ba.
@@ -164,6 +166,7 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
           <PlatformLinks links={data.platformLinks} />
         </div>
       )}
+      <VoucherList vouchers={data.vouchers ?? []} />
     </>
   );
 }

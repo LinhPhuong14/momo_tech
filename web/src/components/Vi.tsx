@@ -27,9 +27,11 @@ interface Props {
   className?: string;
   /** false khi câu nói bên cạnh đã mô tả trạng thái (tránh đọc trùng). */
   labelled?: boolean;
+  /** Chế độ avatar: đang nghe / đang nghĩ / đang nói (cử động trong components/voice.css). */
+  activity?: 'listening' | 'thinking' | 'speaking' | null;
 }
 
-export function Vi({ mood, size = 96, className = '', labelled = true }: Props) {
+export function Vi({ mood, size = 96, className = '', labelled = true, activity = null }: Props) {
   const id = useId().replace(/:/g, '');
   return (
     <svg
@@ -38,6 +40,7 @@ export function Vi({ mood, size = 96, className = '', labelled = true }: Props) 
       height={size}
       className={`vi shrink-0 overflow-visible ${className}`}
       data-mood={mood}
+      data-activity={activity ?? undefined}
       role={labelled ? 'img' : undefined}
       aria-label={labelled ? `Ví đang ${MOOD_LABELS[mood]}` : undefined}
       aria-hidden={labelled ? undefined : true}

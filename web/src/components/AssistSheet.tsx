@@ -2,6 +2,9 @@ import { useRef, useState } from 'react';
 import { formatVND, type CategoryBudgetView, type CategoryKey, type ParsedTransaction, type SimulateSpendResponse } from '@app/shared';
 import { api, ApiRequestError } from '../api';
 import { Icon } from './Icon';
+import { VoucherList } from './VoucherCard';
+import { useListen } from '../voice/useSpeech';
+import './voice.css';
 
 /**
  * Phần trợ lý trong sheet thêm chi (chỉ app, không có ở /demo):
@@ -48,6 +51,7 @@ export function SimResult({ r }: { r: SimulateSpendResponse }) {
         </div>
       )}
       {r.noSource && <p className="mt-2 text-[12.5px] text-body">Các danh mục khác cũng không còn dư để bù.</p>}
+      {r.vouchers && r.vouchers.length > 0 && <VoucherList vouchers={r.vouchers} title="Trả bằng MoMo để được giảm" compact />}
     </div>
   );
 }
@@ -105,6 +109,14 @@ export function QuickCapture({
   const [err, setErr] = useState<string | null>(null);
   const [visionOff, setVisionOff] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Nói thay vì gõ: chữ nghe được hiện ngay trong ô, nói xong thì tự tách khoản (vẫn phải bấm Lưu mới ghi).
+  const listen = useListen({
+    onInterim: (t) => setText(t),
+    onFinal: (t) => {
+      setText(t);
+      void run('parse', () => api.parseTransactions(t));
+    },
+  });
 
   const run = async (kind: 'parse' | 'photo', fn: () => Promise<{ items: ParsedTransaction[]; message: string | null }>) => {
     setBusy(kind);
@@ -126,9 +138,25 @@ export function QuickCapture({
 
   return (
     <div className="mt-4">
-      <label htmlFor="qc" className="text-[13px] font-semibold text-body">
-        Gõ như nói chuyện
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="qc" className="text-[13px] font-semibold text-body">
+          {listen.listening ? 'Đang nghe, nói các khoản chi…' : 'Gõ hoặc nói như nói chuyện'}
+        </label>
+        {listen.supported && (
+          <button
+            type="button"
+            onClick={() => (listen.listening ? listen.stop() : listen.start())}
+            disabled={busy !== null}
+            aria-pressed={listen.listening}
+            aria-label={listen.listening ? 'Dừng nghe' : 'Nói khoản chi'}
+            className={`press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[13px] font-bold disabled:opacity-50 ${
+              listen.listening ? 'mic-live bg-danger text-white' : 'bg-blush text-primary hover:bg-primary hover:text-white'
+            }`}
+          >
+            <Icon name="mic" size={16} duo={false} /> {listen.listening ? 'Dừng' : 'Nói'}
+          </button>
+        )}
+      </div>
       <textarea
         id="qc"
         value={text}
@@ -174,9 +202,9 @@ export function QuickCapture({
         )}
       </div>
 
-      {err && (
+      {(err || listen.error) && (
         <p role="alert" className="mt-3 text-[14px] font-semibold text-danger">
-          {err}
+          {err ?? listen.error}
         </p>
       )}
 

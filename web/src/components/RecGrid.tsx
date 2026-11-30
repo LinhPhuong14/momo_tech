@@ -1,5 +1,6 @@
 import { formatVND, type RecommendationCard, type SuggestionsResponse } from '@app/shared';
 import { Icon } from './Icon';
+import { VoucherBadge } from './VoucherCard';
 
 /**
  * Màn /suggestions (US-04 standalone): lưới 2 cột, card dọc kèm rating ★ và tag. Bấm bất kỳ đâu trên card → tab mới,
@@ -36,7 +37,10 @@ function RecTile({ card }: { card: RecommendationCard }) {
       </div>
       <div className="flex flex-1 flex-col p-3">
         <p className="line-clamp-2 text-[15px] font-semibold leading-snug text-heading">{card.name}</p>
-        <p className="num mt-1 text-[14px] font-bold text-primary">{card.price_display}</p>
+        <p className="num mt-1 flex flex-wrap items-center gap-1.5 text-[14px] font-bold text-primary">
+          {card.price_display}
+          {card.voucher && <VoucherBadge v={card.voucher} />}
+        </p>
         {(card.rating || card.tag) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {card.rating ? (

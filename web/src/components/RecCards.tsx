@@ -1,5 +1,6 @@
 import { formatVND, type RecommendationCard } from '@app/shared';
 import { Icon } from './Icon';
+import { VoucherBadge } from './VoucherCard';
 
 /**
  * T35: card gợi ý ~124×176 (chữ ≥ 11.5px theo DESIGN.md), carousel hiện ~2,5 card. Click → tab mới, giữ nguyên tab app.
@@ -35,6 +36,11 @@ export function RecCard({ card }: { card: RecommendationCard }) {
     >
       <div className="h-[52%] w-full bg-well bg-cover bg-center" style={{ backgroundImage: `url(${card.thumbnail_url})` }} />
       <span className="absolute right-1.5 top-1.5 rounded-full bg-white/95 px-1.5 py-px text-[11.5px] font-semibold text-heading shadow-panel">{card.platform}</span>
+      {card.voucher && (
+        <span className="absolute left-1.5 top-1.5">
+          <VoucherBadge v={card.voucher} />
+        </span>
+      )}
       <div className="flex flex-1 flex-col justify-between px-2.5 pb-2 pt-1.5">
         <p className="line-clamp-2 text-[12.5px] font-bold leading-snug text-heading">{card.name}</p>
         <div className="flex items-end justify-between gap-1">

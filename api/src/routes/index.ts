@@ -40,6 +40,7 @@ import { hashPassword, MAX_PASSWORD_BYTES, safeEqual, verifyPassword } from '../
 import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
+import { matchVouchers } from '../services/vouchers';
 import { evaluateAlert, suggestReallocation } from '../services/reallocation';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
 import { periodInfo } from '../services/period';
@@ -599,6 +600,7 @@ export function buildRouter(d: Deps): Router {
       platformLinks: rec.cards.length === 0 ? platformLinks(q.category, q.budget) : [],
       message: rec.message,
       reason: q.budget < MIN_BUDGET ? 'budget_too_low' : intentType && rec.cards.length === 0 ? 'no_match' : null,
+      vouchers: matchVouchers({ category: q.category as never, today: todayVN(), ...(q.budget > 0 ? { amount: q.budget } : {}) }),
     };
     res.json(out);
   });

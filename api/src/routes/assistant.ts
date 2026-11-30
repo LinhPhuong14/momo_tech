@@ -25,6 +25,7 @@ import { categorize } from '../services/categorize';
 import { forecastCategories, paceAlert, periodState, pickInsight } from '../services/insights';
 import { proposeBudget, spentMap, type PeriodData } from '../services/planning';
 import { simulateSpend } from '../services/simulate';
+import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
 import { periodInfo } from '../services/period';
 
@@ -129,6 +130,7 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
       daysLeft: cycle.daysLeft(today),
       streak: { count: s.count, dailyGoal: s.today.goal, todaySpent: s.today.spent, metToday: s.today.status === 'met' },
     });
+    body.vouchers = matchVouchers({ category: key, today, amount: b.amount, limit: 2 });
     res.json(body);
   });
 

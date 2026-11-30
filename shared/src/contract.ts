@@ -292,6 +292,27 @@ export interface RecommendationCard {
   rating?: number | null;
   tag?: string | null;
   combo_items?: ComboItem[];
+  /** Ưu đãi MoMo tốt nhất áp được cho món này (theo nền tảng/danh mục và giá tối đa); null nếu không có. */
+  voucher?: MomoVoucher | null;
+}
+
+/**
+ * Ưu đãi thanh toán bằng MoMo. `sample = true`: dữ liệu minh hoạ (chưa nối nguồn ưu đãi thật), web phải ghi rõ
+ * "Ví dụ minh hoạ". Số tiết kiệm do code tính theo số tiền giao dịch, không qua LLM.
+ */
+export interface MomoVoucher {
+  id: string;
+  title: string;
+  description: string;
+  category: CategoryKey | null;
+  platform_key: PlatformKey | null;
+  /** Đơn tối thiểu để áp dụng. */
+  min_spend: number;
+  /** Ước tính số tiền giảm cho giao dịch đang xét; null khi chưa biết số tiền. */
+  saving: number | null;
+  expires: string;
+  deeplink: string;
+  sample: boolean;
 }
 
 export interface SuggestionsResponse {
@@ -303,6 +324,8 @@ export interface SuggestionsResponse {
   message: string | null;
   /** budget_too_low: dưới mức tối thiểu (FLOW 4.4); no_match: có dữ liệu tuyển nhưng không món nào vừa ngân sách. */
   reason: 'budget_too_low' | 'no_match' | null;
+  /** Ưu đãi MoMo cho danh mục này, tiết kiệm nhiều nhất trước (tối đa 3). */
+  vouchers?: MomoVoucher[];
 }
 
 // ───────── Streak (US-05, FLOW 6) ─────────
@@ -447,6 +470,8 @@ export interface SimulateSpendResponse {
   noSource: boolean;
   /** Câu tóm tắt do code ghép. */
   summary: string;
+  /** Ưu đãi MoMo áp được cho khoản này (tối đa 2), tiết kiệm nhiều nhất trước. */
+  vouchers?: MomoVoucher[];
 }
 
 // ───────── Gợi ý danh mục, ghi chi bằng lời / ảnh ─────────

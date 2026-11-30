@@ -1,6 +1,8 @@
 import { formatVND, type PlatformKey, type RecommendationCard } from '@app/shared';
 import dataset from '../data/recommendations.json' with { type: 'json' };
 import { normalizeVN } from '../lib/text';
+import { todayVN } from '../lib/time';
+import { bestVoucherFor } from './vouchers';
 
 export type RecIntentType = 'food' | 'product' | 'grocery';
 
@@ -102,7 +104,7 @@ export function recommend(q: RecQuery): RecResult {
     const combos = COMBOS.map(comboCard)
       .filter((c): c is RecommendationCard => c !== null && c.price_max <= q.budget)
       .sort((a, b) => keywordScoreById(b.id, q.text) - keywordScoreById(a.id, q.text) || b.price_max - a.price_max);
-    if (combos.length > 0) return { cards: [combos[0]!], message: null };
+    if (combos.length > 0) return { cards: withVouchers([combos[0]!], 'food'), message: null };
   }
 
   const wanted = q.intentType === 'food' ? ['food'] : q.intentType === 'grocery' ? ['grocery'] : ['product'];
@@ -122,7 +124,16 @@ export function recommend(q: RecQuery): RecResult {
       message: `Chưa tìm được gợi ý dưới ${formatVND(q.budget)}. Thử tăng ngân sách một chút hoặc đổi sang món khác nhé!`,
     };
   }
-  return { cards, message: null };
+  return { cards: withVouchers(cards, q.intentType === 'product' ? 'shopping' : 'food'), message: null };
+}
+
+/** Gắn ưu đãi MoMo tốt nhất (theo nền tảng và giá tối đa của món) vào từng thẻ; không có thì bỏ trống. */
+function withVouchers(cards: RecommendationCard[], category: 'food' | 'shopping'): RecommendationCard[] {
+  const today = todayVN();
+  return cards.map((c) => {
+    const voucher = bestVoucherFor(category, c.platform_key, c.price_max, today);
+    return voucher ? { ...c, voucher } : c;
+  });
 }
 
 function keywordScoreById(id: string, text?: string): number {

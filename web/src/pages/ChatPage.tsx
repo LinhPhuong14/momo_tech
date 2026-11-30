@@ -4,6 +4,11 @@ import { api } from '../api';
 import { RecCarousel } from '../components/RecCards';
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
+import { ViAvatar, type VoiceState } from '../components/ViAvatar';
+import { useListen, useSpeak } from '../voice/useSpeech';
+
+const MODE_KEY = 'vi.chat.mode';
+const VOICE_KEY = 'vi.chat.voice';
 
 interface Msg {
   role: 'user' | 'bot';
@@ -32,6 +37,24 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
   const [turns, setTurns] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   const full = turns >= CHAT_MAX_TURNS;
+  // Chế độ avatar (Ví cỡ lớn, nói chuyện bằng giọng) và đọc câu trả lời; nhớ lựa chọn trên máy này.
+  const [avatar, setAvatar] = useState(() => !embedded && localStorage.getItem(MODE_KEY) === 'avatar');
+  const [readAloud, setReadAloud] = useState(() => localStorage.getItem(VOICE_KEY) === 'on');
+  const [heard, setHeard] = useState('');
+  const { speak, cancel, speaking, supported: canSpeakVi } = useSpeak();
+  const avatarRef = useRef(avatar);
+  avatarRef.current = avatar;
+  const listen = useListen({
+    onInterim: (t) => (avatarRef.current ? setHeard(t) : setInput(t)),
+    onFinal: (t) => {
+      setHeard(t);
+      void submit(t);
+    },
+  });
+  useEffect(() => localStorage.setItem(MODE_KEY, avatar ? 'avatar' : 'chat'), [avatar]);
+  useEffect(() => localStorage.setItem(VOICE_KEY, readAloud ? 'on' : 'off'), [readAloud]);
+  const lastBot = [...msgs].reverse().find((m) => m.role === 'bot');
+  const voiceState: VoiceState = listen.listening ? 'listening' : busy ? 'thinking' : speaking ? 'speaking' : 'idle';
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -55,6 +78,7 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
       const r = await send(t, sessionId);
       setTurns(r.intent === 'limit_reached' ? CHAT_MAX_TURNS : r.turn_count);
       setMsgs((m) => [...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards }]);
+      if (avatarRef.current || readAloud) speak(r.reply);
     } catch (e) {
       setMsgs((m) => [...m, { role: 'bot', text: `Chưa gửi được: ${(e as Error).message}.`, failed: t }]);
     } finally {
@@ -65,16 +89,71 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
   return (
     <div className={`${embedded ? 'h-full' : 'h-screen-safe mx-auto max-w-md'} flex flex-col bg-canvas`}>
       <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-2.5">
-        <Vi mood={mood} size={40} labelled={false} />
+        <Vi mood={mood} size={40} labelled={false} activity={!avatar && speaking ? 'speaking' : null} />
         <div className="min-w-0 flex-1">
           <h1 className="text-[16px] font-bold text-heading">Trợ lý Ví</h1>
-          <p className="text-[12px] text-body">Trả lời theo số liệu tháng này</p>
+          <p className="num text-[12px] text-body">
+            {turns}/{CHAT_MAX_TURNS} tin nhắn
+          </p>
         </div>
-        <span className="num rounded-full bg-well px-2.5 py-1 text-[12px] font-semibold text-body">
-          {turns}/{CHAT_MAX_TURNS} tin nhắn
-        </span>
+        {!avatar && canSpeakVi && (
+          <button
+            onClick={() => {
+              if (readAloud) cancel();
+              setReadAloud((v) => !v);
+            }}
+            aria-pressed={readAloud}
+            aria-label={readAloud ? 'Tắt đọc câu trả lời' : 'Đọc câu trả lời'}
+            className={`press grid h-10 w-10 place-items-center rounded-full ${readAloud ? 'bg-blush text-primary' : 'text-body hover:bg-well'}`}
+          >
+            <Icon name={readAloud ? 'volume' : 'volume-off'} size={20} />
+          </button>
+        )}
+        {!embedded && (
+          <button
+            onClick={() => {
+              cancel();
+              listen.stop();
+              setAvatar((v) => !v);
+            }}
+            aria-pressed={avatar}
+            className={`press inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-[13px] font-bold ${avatar ? 'bg-primary text-white hover:bg-accent' : 'bg-blush text-primary hover:bg-primary hover:text-white'}`}
+          >
+            <Icon name={avatar ? 'chat' : 'mic'} size={16} duo={false} /> {avatar ? 'Chat' : 'Nói với Ví'}
+          </button>
+        )}
       </header>
 
+      {avatar ? (
+        <>
+          <ViAvatar
+            mood={mood}
+            state={voiceState}
+            caption={lastBot?.text ?? GREETING}
+            heard={heard}
+            canListen={listen.supported && !full}
+            onMic={() => {
+              setHeard('');
+              listen.start();
+            }}
+            onStop={() => {
+              listen.stop();
+              cancel();
+            }}
+          />
+          {lastBot?.cards && (
+            <div className="px-3 pb-2">
+              <RecCarousel cards={lastBot.cards} />
+            </div>
+          )}
+          {(listen.error || (!canSpeakVi && listen.supported)) && (
+            <p role="status" className="mx-4 mb-3 rounded-well bg-well px-3 py-2 text-center text-[12.5px] text-body">
+              {listen.error ?? 'Máy này chưa có giọng đọc tiếng Việt, Ví sẽ trả lời bằng chữ.'}
+            </p>
+          )}
+        </>
+      ) : (
+      <>
       <main className="flex-1 space-y-3 overflow-y-auto px-3 py-4" aria-live="polite">
         {msgs.map((m, i) => (
           <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex items-end gap-1.5'}>
@@ -142,6 +221,20 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
           void submit(input);
         }}
       >
+        {listen.supported && (
+          <button
+            type="button"
+            onClick={() => (listen.listening ? listen.stop() : listen.start())}
+            disabled={busy || full}
+            aria-label={listen.listening ? 'Dừng nghe' : 'Nói câu hỏi'}
+            aria-pressed={listen.listening}
+            className={`press grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 ${
+              listen.listening ? 'mic-live bg-danger text-white' : 'bg-blush text-primary hover:bg-primary hover:text-white'
+            }`}
+          >
+            <Icon name="mic" size={20} duo={false} />
+          </button>
+        )}
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -158,6 +251,13 @@ export function ChatPage({ send = api.chat, mood = 'calm', embedded = false }: P
           <Icon name="send" size={18} />
         </button>
       </form>
+      {listen.error && (
+        <p role="status" className="bg-white px-4 pb-2 text-[12.5px] text-dangerink">
+          {listen.error}
+        </p>
+      )}
+      </>
+      )}
     </div>
   );
 }

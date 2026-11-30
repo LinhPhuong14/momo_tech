@@ -1,0 +1,28 @@
+/**
+ * Chuẩn bị câu trả lời của trợ lý để đọc thành tiếng (tiếng Việt). Bộ đọc của trình duyệt đọc "1.760.000đ" thành từng
+ * cụm số rời rạc, nên đổi số tiền sang lời: "1 triệu 760 nghìn đồng". Chỉ đổi cách đọc, không đổi giá trị.
+ */
+function moneyWords(n: number): string {
+  if (n === 0) return '0 đồng';
+  const parts: string[] = [];
+  const ty = Math.floor(n / 1_000_000_000);
+  const trieu = Math.floor((n % 1_000_000_000) / 1_000_000);
+  const nghin = Math.floor((n % 1_000_000) / 1000);
+  const dong = n % 1000;
+  if (ty) parts.push(`${ty} tỷ`);
+  if (trieu) parts.push(`${trieu} triệu`);
+  if (nghin) parts.push(`${nghin} nghìn`);
+  if (dong) parts.push(`${dong}`);
+  return `${parts.join(' ')} đồng`;
+}
+
+export function speakableVI(text: string): string {
+  return text
+    .replace(/(-?)(\d{1,3}(?:\.\d{3})+|\d+)\s*đ(?![\p{L}])/gu, (_m, sign: string, num: string) => `${sign ? 'âm ' : ''}${moneyWords(Number(num.replace(/\./g, '')))}`)
+    .replace(/(\d+)\s*k\b/gi, (_m, n: string) => `${n} nghìn`)
+    .replace(/(\d+)\s*%/g, '$1 phần trăm')
+    .replace(/(ngày\s+)?(\d{1,2})\/(\d{1,2})(?!\/)/g, 'ngày $2 tháng $3')
+    .replace(/[•*#_`]/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}

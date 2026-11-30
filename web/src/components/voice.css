@@ -1,0 +1,73 @@
+/* Chế độ avatar và giọng nói của trợ lý Ví. Màu lấy từ token Tailwind qua biến; giảm chuyển động thì đứng yên. */
+
+/* Ví nói: mặt nhún nhẹ theo nhịp nói, thân lắc rất nhẹ. */
+.vi[data-activity='speaking'] .vi-face {
+  transform-box: fill-box;
+  transform-origin: 50% 40%;
+  animation: vi-talk 0.32s ease-in-out infinite alternate;
+}
+.vi[data-activity='speaking'] .vi-body {
+  animation: vi-talk-body 1.1s ease-in-out infinite;
+}
+/* Ví nghe: nghiêng đầu, chờ. */
+.vi[data-activity='listening'] .vi-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: vi-listen 1.6s ease-in-out infinite;
+}
+/* Ví nghĩ: thở chậm. */
+.vi[data-activity='thinking'] .vi-body {
+  animation: vi-think 1.4s ease-in-out infinite;
+}
+
+@keyframes vi-talk {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.9) translateY(1px); }
+}
+@keyframes vi-talk-body {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(1.5deg); }
+}
+@keyframes vi-listen {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+@keyframes vi-think {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+/* Vòng sóng quanh avatar khi nghe / nói. */
+.voice-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 3px solid currentColor;
+  opacity: 0;
+  animation: voice-ring 1.8s ease-out infinite;
+}
+.voice-ring:nth-child(2) { animation-delay: 0.6s; }
+.voice-ring:nth-child(3) { animation-delay: 1.2s; }
+@keyframes voice-ring {
+  0% { transform: scale(0.82); opacity: 0.45; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
+/* Mic đang nghe: chấm đỏ nhấp nháy. */
+.mic-live {
+  animation: mic-live 1s ease-in-out infinite;
+}
+@keyframes mic-live {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.45); }
+  50% { box-shadow: 0 0 0 8px rgba(229, 57, 53, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vi[data-activity] .vi-face,
+  .vi[data-activity] .vi-body,
+  .voice-ring,
+  .mic-live {
+    animation: none !important;
+  }
+  .voice-ring { opacity: 0.25; }
+}
