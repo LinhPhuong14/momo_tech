@@ -1,0 +1,101 @@
+import type { StageCopy } from '../components/DeviceStage';
+
+/** Chú thích hai bên khung máy trên desktop, theo màn đang mở. Chỉ nói điều app đang làm được. */
+export const STAGE_COPY: Record<string, StageCopy> = {
+  '/dashboard': {
+    title: 'Biết ngay hôm nay còn ổn không',
+    caption: 'Mỗi danh mục có một thanh tiến độ. Chạm 90% hạn mức là có cảnh báo, vượt 100% là có gợi ý chuyển tiền từ danh mục ít quan trọng hơn.',
+    tips: [
+      { icon: 'plus', title: 'Thêm một khoản chi', body: 'Bấm nút + giữa thanh dưới. Bấm "Tính thử" để xem trước khoản đó ảnh hưởng thế nào rồi mới lưu.' },
+      { icon: 'trophy', title: 'Nhận thử thách tuần', body: 'Một mức chi vừa sức cho danh mục bạn hay vượt, tính từ chính lịch sử của bạn.' },
+      { icon: 'receipt', title: 'Xem lại giao dịch', body: 'Sửa hoặc xoá khoản đã ghi, số liệu Tổng quan cập nhật ngay.' },
+    ],
+  },
+  '/suggestions': {
+    title: 'Gợi ý vừa túi tiền',
+    caption: 'Chọn danh mục và số tiền muốn chi, Ví lọc ra những lựa chọn vừa số tiền đó.',
+    tips: [{ icon: 'tag', title: 'Đổi danh mục', body: 'Mỗi danh mục có bộ gợi ý riêng.' }],
+  },
+  '/chat': {
+    title: 'Hỏi bằng tiếng Việt, trả lời bằng số thật',
+    caption: 'Trợ lý đọc số liệu ngân sách của bạn để trả lời. Con số do hệ thống tính, trợ lý chỉ diễn đạt lại.',
+    tips: [
+      { icon: 'chat', title: 'Hỏi tình hình', body: '"Ngân sách tháng này?" hoặc "Chi nhiều nhất ở đâu?"' },
+      { icon: 'utensils', title: 'Hỏi gợi ý', body: '"Hôm nay ăn gì với 150k?" kèm thẻ lựa chọn vừa ngân sách.' },
+    ],
+  },
+  '/streak': {
+    title: 'Mỗi ngày giữ mục tiêu là một ngọn lửa',
+    caption: 'Mục tiêu ngày và các mốc huy hiệu được điều chỉnh theo thói quen chi của bạn: hay vượt thì mốc đầu đến sớm hơn.',
+    tips: [
+      { icon: 'flame', title: 'Giữ chuỗi', body: 'Ngày không chi không làm đứt chuỗi. Chỉ vượt mục tiêu mới đứt.' },
+      { icon: 'users', title: 'Giữ chuỗi cùng bạn bè', body: 'Lập nhóm 2 đến 5 người, cùng hạn mức ngày, cùng nuôi một chú thú.' },
+    ],
+  },
+  '/reallocation': {
+    title: 'Vượt rồi thì cân lại, một chạm',
+    caption: 'Ví đề xuất lấy bớt từ danh mục có ưu tiên thấp và còn dư để bù cho danh mục vừa vượt.',
+    tips: [
+      { icon: 'transfer', title: 'Chọn một phương án', body: 'Mỗi phương án ghi rõ lấy từ danh mục nào và bao nhiêu.' },
+      { icon: 'settings', title: 'Đổi mức ưu tiên', body: 'Danh mục ưu tiên thấp sẽ được lấy bớt trước.' },
+    ],
+  },
+  '/budget/setup': {
+    title: 'Đặt hạn mức cho từng danh mục',
+    caption: 'Hạn mức theo tháng hoặc theo kỳ lương. Mức ưu tiên quyết định danh mục nào bị lấy bớt trước khi cần cân lại.',
+    tips: [
+      { icon: 'settings', title: 'Ưu tiên thấp, trung bình, cao', body: 'Chọn ngay trên từng danh mục.' },
+      { icon: 'tag', title: 'Thêm danh mục riêng', body: 'Đặt tên và biểu tượng cho khoản chi của riêng bạn.' },
+    ],
+  },
+  '/onboarding': {
+    title: 'Bắt đầu trong một phút',
+    caption: 'Đặt hạn mức cho vài danh mục chính là đủ để Ví bắt đầu canh chừng giúp bạn.',
+    tips: [{ icon: 'upload', title: 'Nhập từ file CSV', body: 'Đã có lịch sử chi tiêu thì nhập một lần, khỏi gõ lại.' }],
+  },
+  '/transactions': {
+    title: 'Mọi khoản chi, theo từng ngày',
+    caption: 'Xem lại 12 tháng gần nhất. Khoản chi trong kỳ hiện tại sửa hoặc xoá được, có nút hoàn tác.',
+    tips: [
+      { icon: 'tag', title: 'Lọc theo danh mục', body: 'Chạm vào một danh mục để chỉ xem khoản của nó.' },
+      { icon: 'edit', title: 'Sửa nhanh', body: 'Chạm vào một khoản để đổi số tiền, danh mục hay ghi chú.' },
+    ],
+  },
+  '/settings': {
+    title: 'Cài đặt',
+    caption: 'Tài khoản, ngày lương và nhập dữ liệu.',
+    tips: [{ icon: 'refresh', title: 'Ngày lương', body: 'Đặt ngày nhận lương để ngân sách và mục tiêu ngày chạy theo kỳ lương.' }],
+  },
+  '/settings/account': {
+    title: 'Tài khoản của bạn',
+    caption: 'Đổi tên, đổi mật khẩu hoặc xoá tài khoản cùng toàn bộ dữ liệu.',
+    tips: [{ icon: 'lock', title: 'Xoá là xoá hẳn', body: 'Ngân sách, giao dịch và huy hiệu đều bị xoá, không khôi phục được.' }],
+  },
+  '/wrapped': {
+    title: 'Tổng kết tháng',
+    caption: 'Một tháng chi tiêu gói trong vài con số. Ảnh chia sẻ chỉ có phần trăm, không có số tiền hay tên.',
+    tips: [
+      { icon: 'chevron-right', title: 'Chuyển thẻ', body: 'Chạm nửa phải, bấm mũi tên hoặc dùng phím ← →.' },
+      { icon: 'download', title: 'Lưu ảnh', body: 'Thẻ cuối có nút lưu ảnh để chia sẻ.' },
+    ],
+  },
+  '/group': {
+    title: 'Giữ chuỗi chi tiêu cùng nhau',
+    caption: 'Cả nhóm cùng một hạn mức ngày. Ngày nào mọi người đều giữ được, chú thú của nhóm lớn thêm.',
+    tips: [
+      { icon: 'bell', title: 'Nhắc nhẹ', body: 'Mỗi ngày nhắc mỗi người một lần bằng câu soạn sẵn.' },
+      { icon: 'shield', title: 'Xin miễn khi có lý do', body: 'Mời bạn bè hay việc gấp: cả nhóm duyệt thì chuỗi vẫn giữ.' },
+      { icon: 'gift', title: 'Xu và cửa hàng', body: 'Chi dưới hạn mức để có xu, tặng bạn hoặc mua đồ cho thú.' },
+    ],
+  },
+};
+
+export const DEMO_STAGE_COPY: StageCopy = {
+  title: 'Bản demo chạy trên số liệu thật của máy chủ',
+  caption: 'Mỗi lần chọn tài khoản là một bản sao riêng, bạn bấm thoải mái mà không ảnh hưởng người khác.',
+  tips: [
+    { icon: 'utensils', title: 'Minh Anh', body: 'Thêm 390.000đ vào Ăn uống. Ví hoảng, rồi gợi ý chuyển tiền từ Giải trí.' },
+    { icon: 'flame', title: 'Quang Huy', body: '6 ngày liền chi đúng mục tiêu, Ví đang ăn mừng.' },
+    { icon: 'chat', title: 'Trợ lý', body: 'Hỏi "Ngân sách tháng này?" hoặc "Hôm nay ăn gì với 150k?".' },
+  ],
+};

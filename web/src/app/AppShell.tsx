@@ -11,6 +11,7 @@ import {
 } from '@app/shared';
 import { api, setUnauthorizedHandler } from '../api';
 import { Icon } from '../components/Icon';
+import { DeviceStage } from '../components/DeviceStage';
 import { MilestoneBurst } from '../components/StreakArt';
 import { AddSheet } from '../components/Sheets';
 import { ToastStack, useToasts, type ToastFn } from '../components/Toasts';
@@ -32,7 +33,8 @@ import { clearSession, getSession, updateSessionUser, type SessionUser } from '.
 import { AppContext, useApp, type AppState } from './AppContext';
 import { viewMonthOf } from './month';
 import { reallocationHref } from './links';
-import { APP_ROUTES } from './routes';
+import { STAGE_COPY } from './stageCopy';
+import { APP_ROUTES, HOME_ROUTE } from './routes';
 
 type Sheet = { kind: 'add' } | null;
 
@@ -151,62 +153,62 @@ export function AppShell({ path }: { path: string }) {
 
   return (
     <AppContext.Provider value={state}>
-      <div className="relative mx-auto flex h-[100dvh] w-full max-w-[480px] flex-col overflow-hidden bg-canvas md:border-x md:border-line">
-        {!online && (
-          <p role="status" className="flex items-center justify-center gap-2 bg-heading px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-[13px] font-semibold text-white">
-            <Icon name="wifi" size={16} className="text-gold" /> Mất kết nối mạng. Kiểm tra Wi-Fi và thử lại.
-          </p>
-        )}
-        <div key={path} className="page-in relative min-h-0 flex-1">
-          <Page path={path} />
-        </div>
-        {route.chrome === 'tabs' && (
-          <TabBar
-            path={path}
-            onAdd={() => setSheet({ kind: 'add' })}
-            // FLOW 2.3: đang xem tháng đã qua trên Tổng quan thì không thêm giao dịch
-            addDisabled={path === '/dashboard' && !viewingNow}
-          />
-        )}
+      <DeviceStage copy={STAGE_COPY[path] ?? STAGE_COPY[HOME_ROUTE]!} frameClassName="flex flex-col">
+          {!online && (
+            <p role="status" className="flex items-center justify-center gap-2 bg-heading px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-[13px] font-semibold text-white">
+              <Icon name="wifi" size={16} className="text-gold" /> Mất kết nối mạng. Kiểm tra Wi-Fi và thử lại.
+            </p>
+          )}
+          <div key={path} className="page-in relative min-h-0 flex-1">
+            <Page path={path} />
+          </div>
+          {route.chrome === 'tabs' && (
+            <TabBar
+              path={path}
+              onAdd={() => setSheet({ kind: 'add' })}
+              // FLOW 2.3: đang xem tháng đã qua trên Tổng quan thì không thêm giao dịch
+              addDisabled={path === '/dashboard' && !viewingNow}
+            />
+          )}
 
-        {tour && path === '/dashboard' && dash && viewingNow && !sheet && <Tour steps={DASHBOARD_TOUR} onClose={() => setTour(false)} />}
+          {tour && path === '/dashboard' && dash && viewingNow && !sheet && <Tour steps={DASHBOARD_TOUR} onClose={() => setTour(false)} />}
 
-        <ToastStack toasts={toasts} onDismiss={clear} />
-        {burst !== null && <MilestoneBurst days={burst} onDone={clearBurst} />}
+          <ToastStack toasts={toasts} onDismiss={clear} />
+          {burst !== null && <MilestoneBurst days={burst} onDone={clearBurst} />}
 
-        {sheet?.kind === 'add' && dash && (
-          <AddSheet
-            categories={dash.categories.length > 0 ? dash.categories : DEFAULT_VIEWS}
-            details
-            assistant
-            periodStart={dash.period?.start}
-            onSaveMany={async (items) => {
-              // Lưu lần lượt từng khoản người dùng đã xác nhận; khoản nào làm vượt thì mở màn tái phân bổ sau cùng.
-              let over: (typeof items)[number]['category'] | null = null;
-              let near: string | null = null;
-              for (const it of items) {
-                const r = await api.addTransaction(it.amount, it.category, { date: it.date, description: it.description || undefined, merchant: it.merchant ?? undefined });
-                if (r.alert?.level === 'over') over = it.category;
-                else if (r.alert) near = r.alert.message;
-              }
-              await refresh();
-              if (over) return navigate(reallocationHref(over));
-              setSheet(null);
-              toast(near ?? `Đã thêm ${items.length} khoản, ${formatVND(items.reduce((x, i) => x + i.amount, 0))}`, near ? 'warn' : 'ok');
-            }}
-            onClose={() => setSheet(null)}
-            onSubmit={async (amount, category, extra) => {
-              const r = await api.addTransaction(amount, category, extra);
-              await refresh();
-              // Vượt → mở thẳng màn tái phân bổ (US-03 rule 2); chạm 90% → toast có nút "Xem gợi ý" (FLOW 3.1)
-              if (r.alert?.level === 'over') return navigate(reallocationHref(category));
-              setSheet(null);
-              if (r.alert) toast(r.alert.message, 'warn', { label: 'Xem gợi ý', onClick: () => navigate(reallocationHref(category)) });
-              else toast(`Đã thêm ${formatVND(amount)}`, 'ok');
-            }}
-          />
-        )}
-      </div>
+          {sheet?.kind === 'add' && dash && (
+            <AddSheet
+              categories={dash.categories.length > 0 ? dash.categories : DEFAULT_VIEWS}
+              details
+              assistant
+              periodStart={dash.period?.start}
+              onSaveMany={async (items) => {
+                // Lưu lần lượt từng khoản người dùng đã xác nhận; khoản nào làm vượt thì mở màn tái phân bổ sau cùng.
+                let over: (typeof items)[number]['category'] | null = null;
+                let near: string | null = null;
+                for (const it of items) {
+                  const r = await api.addTransaction(it.amount, it.category, { date: it.date, description: it.description || undefined, merchant: it.merchant ?? undefined });
+                  if (r.alert?.level === 'over') over = it.category;
+                  else if (r.alert) near = r.alert.message;
+                }
+                await refresh();
+                if (over) return navigate(reallocationHref(over));
+                setSheet(null);
+                toast(near ?? `Đã thêm ${items.length} khoản, ${formatVND(items.reduce((x, i) => x + i.amount, 0))}`, near ? 'warn' : 'ok');
+              }}
+              onClose={() => setSheet(null)}
+              onSubmit={async (amount, category, extra) => {
+                const r = await api.addTransaction(amount, category, extra);
+                await refresh();
+                // Vượt → mở thẳng màn tái phân bổ (US-03 rule 2); chạm 90% → toast có nút "Xem gợi ý" (FLOW 3.1)
+                if (r.alert?.level === 'over') return navigate(reallocationHref(category));
+                setSheet(null);
+                if (r.alert) toast(r.alert.message, 'warn', { label: 'Xem gợi ý', onClick: () => navigate(reallocationHref(category)) });
+                else toast(`Đã thêm ${formatVND(amount)}`, 'ok');
+              }}
+            />
+          )}
+      </DeviceStage>
     </AppContext.Provider>
   );
 }

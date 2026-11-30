@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DEMO_STAGE_COPY } from '../app/stageCopy';
+import { DeviceStage } from '../components/DeviceStage';
 import {
   formatVND,
   moodOf,
@@ -25,39 +27,9 @@ type Sheet = { kind: 'add' } | { kind: 'realloc'; data: ReallocationSuggestRespo
 /** /demo: giao diện điện thoại kiểu app ngân hàng. Desktop: đặt trong khung máy; mobile: toàn màn hình. */
 export function DemoApp() {
   return (
-    <div className="min-h-full bg-canvas md:grid md:min-h-screen md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-10 md:px-8 md:py-8">
-      <aside className="hidden md:block md:justify-self-end">
-        <div className="max-w-[300px]">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-body hover:text-primary">
-            <Icon name="arrow-left" size={16} /> Về trang giới thiệu
-          </Link>
-          <div className="mt-6">
-            <Wordmark className="text-[22px]" />
-          </div>
-          <h1 className="mt-4 text-[28px] font-bold leading-tight tracking-[-0.03em]">Bản demo chạy trên số liệu thật của máy chủ</h1>
-          <p className="mt-3 text-[15px] leading-[1.6] text-body">Mỗi lần chọn tài khoản là một bản sao riêng, bạn bấm thoải mái mà không ảnh hưởng người khác.</p>
-        </div>
-      </aside>
-      <div className="relative mx-auto h-[100dvh] w-full overflow-hidden bg-canvas md:h-[min(844px,calc(100dvh-64px))] md:w-[390px] md:rounded-[44px] md:border-[10px] md:border-heading md:shadow-phone">
-        <Phone />
-      </div>
-      <aside className="hidden md:block">
-        <ol className="max-w-[280px] space-y-4 text-[15px] leading-[1.5] text-body">
-          <li>
-            <p className="font-bold text-heading">Minh Anh</p>
-            Thêm 390.000đ vào Ăn uống. Ví hoảng, rồi gợi ý chuyển tiền từ Giải trí.
-          </li>
-          <li>
-            <p className="font-bold text-heading">Quang Huy</p>
-            6 ngày liền chi đúng mục tiêu, Ví đang ăn mừng.
-          </li>
-          <li>
-            <p className="font-bold text-heading">Trợ lý</p>
-            Hỏi “Ngân sách tháng này?” hoặc “Hôm nay ăn gì với 150k?”.
-          </li>
-        </ol>
-      </aside>
-    </div>
+    <DeviceStage copy={DEMO_STAGE_COPY}>
+      <Phone />
+    </DeviceStage>
   );
 }
 
