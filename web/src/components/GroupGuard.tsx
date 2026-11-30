@@ -71,7 +71,7 @@ export function GroupGuardNotice({
       ) : (
         <>
           <label className="mt-2 flex min-h-[40px] cursor-pointer items-center gap-2 text-[14px] font-semibold text-heading">
-            <input type="checkbox" checked={ask} onChange={(e) => onAsk(e.target.checked)} className="h-5 w-5 accent-primary" />
+            <input type="checkbox" checked={ask} onChange={(e) => onAsk(e.target.checked)} />
             Gửi nhóm xin miễn khi lưu
           </label>
           {ask && (

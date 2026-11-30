@@ -527,7 +527,7 @@ function Manage({ g, run, busy }: { g: G; run: Run; busy: boolean }) {
           checked={me.share_amounts}
           disabled={busy}
           onChange={(e) => void run(() => api.updateGroup({ share_amounts: e.target.checked }))}
-          className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:block before:h-5 before:w-5 before:translate-x-0.5 before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-primary checked:before:translate-x-[22px]"
+          
         />
       </label>
       <div className="mt-3 border-t border-line pt-3">

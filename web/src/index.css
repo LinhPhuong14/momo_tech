@@ -500,6 +500,121 @@ textarea {
   100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) rotate(var(--r)); }
 }
 
+/* ───── Form controls: dropdown, checkbox, switch dùng chung cho mọi màn ─────
+   Áp lên control gốc của trình duyệt (vẫn giữ bảng chọn và bàn phím của hệ điều hành), chỉ thay phần vỏ.
+   Bộ chọn có thêm :not() để thắng padding/viền của utility Tailwind trên từng màn. */
+
+/* Dropdown: mũi tên vẽ riêng, chừa chỗ bên phải, viền đổi màu khi rê / focus, vòng focus mềm cùng tông */
+select:not([multiple]):not(.opacity-0) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235A4752' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1.125rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  color-scheme: light;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+select:not([multiple]):not(.opacity-0):hover:not(:disabled) {
+  border-color: rgba(165, 0, 100, 0.4);
+}
+select:not([multiple]):not(.opacity-0):focus-visible {
+  outline: none;
+  border-color: #a50064;
+  box-shadow: 0 0 0 3px rgba(212, 0, 122, 0.16);
+}
+select:not([multiple]):not(.opacity-0):disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+option {
+  color: #24091a;
+  background: #fff;
+}
+
+/* Checkbox: ô bo 6px, viền mận nhạt; chọn thì nền magenta với dấu tích vẽ nét, bật nhẹ một nhịp */
+input[type='checkbox']:not([role='switch']):not(.sr-only) {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  border: 1.5px solid #c9bac3;
+  border-radius: 6px;
+  background: #fff center / 0.875rem no-repeat;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+input[type='checkbox']:not([role='switch']):not(.sr-only):hover:not(:disabled) {
+  border-color: #a50064;
+}
+input[type='checkbox']:not([role='switch']):not(.sr-only):checked {
+  border-color: #a50064;
+  background-color: #a50064;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+  animation: check-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+input[type='checkbox']:not([role='switch']):not(.sr-only):indeterminate {
+  border-color: #a50064;
+  background-color: #a50064;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 8h8'/%3E%3C/svg%3E");
+}
+input[type='checkbox']:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(212, 0, 122, 0.22);
+}
+input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+@keyframes check-pop {
+  0% { transform: scale(0.82); }
+  100% { transform: scale(1); }
+}
+
+/* Switch (checkbox role="switch"): rãnh 44×26, núm trắng có bóng, trượt lò xo; bật thì rãnh magenta */
+input[type='checkbox'][role='switch'] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 1.625rem;
+  margin: 0;
+  border-radius: 9999px;
+  background: #e2d4dc;
+  cursor: pointer;
+  transition: background-color 200ms ease, box-shadow 150ms ease;
+}
+input[type='checkbox'][role='switch']::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(36, 9, 26, 0.18), 0 3px 8px -2px rgba(107, 0, 64, 0.28);
+  transition: translate 260ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+input[type='checkbox'][role='switch']:hover:not(:disabled) {
+  background: #d6c3ce;
+}
+input[type='checkbox'][role='switch']:checked {
+  background: #a50064;
+}
+input[type='checkbox'][role='switch']:checked:hover:not(:disabled) {
+  background: #8e0056;
+}
+input[type='checkbox'][role='switch']:checked::before {
+  translate: 1.125rem 0;
+}
+
 /* ───── Icon motion: mỗi icon một cử động riêng (components/Icon.tsx) ─────
    Chỉ chạy một lần khi có lý do: rê chuột hoặc nhấn vào nút (.press), tab/ô vừa được chọn (aria-current, aria-selected).
    Không lặp, không chạy khi vừa tải màn, để Tổng quan không nhấp nháy cả loạt. */
