@@ -609,3 +609,114 @@ export interface WrappedResponse {
 export const WRAPPED_MIN_DAYS = 10;
 /** Thẻ mời xem tổng kết hiện trên Tổng quan từ ngày 1 tới ngày này của tháng mới. */
 export const WRAPPED_PROMO_DAYS = 7;
+
+// ───────── Chuỗi chung (nhóm/cặp), thú nuôi, xu ─────────
+export const GROUP_MAX_MEMBERS = 5;
+export const GROUP_REASON_CODES = ['treat', 'urgent', 'health', 'other'] as const;
+export type GroupReasonCode = (typeof GROUP_REASON_CODES)[number];
+export const GROUP_REASON_LABELS: Record<GroupReasonCode, string> = { treat: 'Mời bạn bè', urgent: 'Việc gấp', health: 'Sức khoẻ', other: 'Khác' };
+/** Số lần xin miễn tối đa mỗi người mỗi tuần. */
+export const GROUP_EXCEPTIONS_PER_WEEK = 2;
+export const COIN_MAX_EARN_PER_DAY = 20;
+export const COIN_MAX_GIFT_PER_DAY = 50;
+
+export type PetStage = 'egg' | 'baby' | 'young' | 'adult' | 'rare';
+export const PET_STAGES: { stage: PetStage; label: string; xp: number }[] = [
+  { stage: 'egg', label: 'Trứng', xp: 0 },
+  { stage: 'baby', label: 'Non', xp: 30 },
+  { stage: 'young', label: 'Lớn', xp: 100 },
+  { stage: 'adult', label: 'Trưởng thành', xp: 250 },
+  { stage: 'rare', label: 'Dạng hiếm', xp: 600 },
+];
+export type PetMood = 'happy' | 'calm' | 'sleepy';
+export type PetItemKind = 'food' | 'accessory';
+export interface PetItem {
+  code: string;
+  kind: PetItemKind;
+  label: string;
+  price: number;
+}
+/** Đồ ăn: thú vui trong ngày. Phụ kiện: giữ vĩnh viễn. Không món nào cộng XP (XP chỉ đến từ ngày giữ chuỗi). */
+export const PET_SHOP: PetItem[] = [
+  { code: 'seed', kind: 'food', label: 'Hạt dinh dưỡng', price: 5 },
+  { code: 'berry', kind: 'food', label: 'Dâu rừng', price: 10 },
+  { code: 'cake', kind: 'food', label: 'Bánh mừng chuỗi', price: 25 },
+  { code: 'scarf', kind: 'accessory', label: 'Khăn quàng', price: 40 },
+  { code: 'hat', kind: 'accessory', label: 'Mũ len', price: 60 },
+  { code: 'crown', kind: 'accessory', label: 'Vương miện', price: 150 },
+];
+
+export type GroupDayStatus = 'kept' | 'broken';
+export type GroupExceptionStatus = 'pending' | 'approved' | 'rejected';
+export interface GroupMemberView {
+  id: string;
+  name: string;
+  me: boolean;
+  owner: boolean;
+  /** Hạn mức ngày của thành viên (≤ hạn mức nhóm). */
+  cap: number;
+  /** % hạn mức đã dùng hôm nay (làm tròn). */
+  pct_today: number;
+  /** Số tiền đã chi hôm nay: chỉ có khi là chính mình hoặc người đó bật chia sẻ. */
+  spent_today: number | null;
+  share_amounts: boolean;
+}
+export interface GroupExceptionView {
+  id: string;
+  member_id: string;
+  member_name: string;
+  date: string;
+  reason_code: GroupReasonCode;
+  reason_text: string | null;
+  status: GroupExceptionStatus;
+  approvals: number;
+  /** Số phiếu đồng ý cần có. */
+  needed: number;
+  /** Mình đã bỏ phiếu chưa (null: chưa, hoặc đây là yêu cầu của mình). */
+  my_vote: boolean | null;
+  can_vote: boolean;
+  /** Hết hạn bỏ phiếu: cuối ngày hôm sau của `date`. */
+  expires_on: string;
+}
+export interface GroupNudgeView {
+  from_name: string;
+  date: string;
+  text: string;
+}
+export interface PetView {
+  stage: PetStage;
+  stage_label: string;
+  xp: number;
+  /** XP của giai đoạn kế; null khi đã ở dạng cuối. */
+  next_xp: number | null;
+  mood: PetMood;
+  fed_today: boolean;
+  accessories: string[];
+}
+/** GET /api/groups/me và các thao tác trong nhóm. */
+export interface GroupResponse {
+  group: {
+    id: string;
+    name: string;
+    daily_cap: number;
+    invite_code: string;
+    invite_expires: string;
+    streak: number;
+    /** Có ngày đang chờ duyệt miễn trừ nên chuỗi chưa chốt. */
+    pending: boolean;
+    members: GroupMemberView[];
+    exceptions: GroupExceptionView[];
+    nudges: GroupNudgeView[];
+    /** 14 ngày đã chốt gần nhất, cũ → mới. */
+    days: { date: string; status: GroupDayStatus }[];
+    pet: PetView;
+    /** Đã nhắc ai hôm nay (id). */
+    nudged_today: string[];
+    exceptions_left_this_week: number;
+  } | null;
+  coins: number;
+}
+export interface CreateGroupRequest {
+  name: string;
+  daily_cap: number;
+}

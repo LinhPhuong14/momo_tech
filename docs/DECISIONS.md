@@ -178,3 +178,18 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
   **Lý do:** chi linh hoạt (không tính Hoá đơn và khoản thu) theo đúng quy ước của streak, để thẻ "chi nhiều nhất" nói điều người dùng còn điều chỉnh được; ngưỡng 10 ngày tránh tổng kết từ dữ liệu quá mỏng.
 - **Phương án:** màn `/wrapped` dạng thẻ toàn màn trên nền dải magenta, chuyển thẻ bằng chạm, nút hoặc phím mũi tên, không tự chạy. Thẻ mời xem hiện trên Tổng quan từ ngày 1 tới ngày 7. Ảnh chia sẻ vẽ bằng canvas (Web Share, không hỗ trợ thì tải về) và chỉ có phần trăm, số ngày, số lần, không có số tiền hay tên.
   **Lý do:** dễ chia sẻ mà không lộ tài chính cá nhân; không tự chạy để người đọc chậm vẫn kịp và đúng yêu cầu giảm chuyển động. Câu diễn đạt hiện là câu mẫu, sẽ chuyển sang LLM qua bộ chặn số khi phần prompt sẵn sàng.
+
+## 2026-11-30 · Chuỗi chung cho nhóm/cặp, thú nuôi và xu
+
+- **Phương án:** nhóm 2 đến 5 người, vào bằng mã mời 6 ký tự (hết hạn sau 7 ngày), mỗi người tối đa một nhóm. Nhóm chốt một hạn mức ngày chung (không tính Hoá đơn); mỗi người được đặt mức riêng thấp hơn. Một ngày được giữ khi mọi thành viên chi trong mức, hoặc người vượt có miễn trừ đã duyệt; ngày không ai chi vẫn giữ. Ngày đã qua được chốt khi bất kỳ thành viên nào mở nhóm (không cron); người vượt mà chưa xin miễn thì ngày còn mở tới hết hôm sau.
+  **Lý do:** tạo trách nhiệm chung mà không phạt vì lý do chính đáng; chốt lười đúng ràng buộc không cron, và chỉ chốt khi đã hết hạn xin miễn nên không ai bị đứt chuỗi oan vì người kia mở app sớm.
+- **Phương án:** xin miễn chọn nhanh lý do (Mời bạn bè, Việc gấp, Sức khoẻ, Khác) kèm tối đa 120 ký tự, cho hôm nay hoặc hôm qua, tối đa 2 lần mỗi người mỗi tuần. Nhóm ≤ 3 người cần mọi người còn lại đồng ý, 4 đến 5 người cần quá bán. Hết hạn (cuối ngày hôm sau) mà chưa đủ phiếu thì tính là không duyệt.
+  **Lý do:** Linh chốt "hết hạn là không duyệt" để không lạm dụng; giới hạn lượt tuần giữ cho miễn trừ là ngoại lệ.
+- **Phương án:** riêng tư mặc định: thành viên chỉ thấy % hạn mức ngày của nhau; số tiền chỉ hiện khi chính người đó bật chia sẻ. Lý do xin miễn chỉ thành viên nhóm thấy và không gửi cho LLM. Nhắc nhẹ là câu soạn sẵn, mỗi người nhắc một người tối đa một lần mỗi ngày, hiện ở lần mở app kế tiếp.
+  **Lý do:** chuyện tiền giữa bạn bè nhạy cảm; câu soạn sẵn tránh nội dung xấu và không cần kiểm duyệt.
+- **Phương án:** thú nuôi "Mầm" của nhóm (sinh vật bạc hà có mầm lá, tách khỏi Ví): +10 XP mỗi ngày giữ, thưởng thêm ở mốc 3/7/14/30 ngày; giai đoạn theo XP tích luỹ (Trứng, Non, Lớn, Trưởng thành, Dạng hiếm) và không bao giờ tụt; tâm trạng theo chuỗi (đứt chuỗi thì buồn ngủ, không chết).
+  **Lý do:** phần thưởng chung nhìn thấy được, không gây áy náy kiểu "thú chết".
+- **Phương án:** xu là điểm trong app, không quy đổi ra tiền. Ngày đã chốt mà có ít nhất 1 giao dịch và chi trong mức: 1 xu cho mỗi 10.000đ còn dư, tối đa 20 xu/ngày. Tặng xu chỉ trong nhóm, mỗi người nhận tối đa 50 xu/ngày. Cửa hàng có đồ ăn (thú vui trong ngày) và phụ kiện (giữ vĩnh viễn, mua một lần mỗi nhóm); đồ không cộng XP. Trừ xu trong một giao dịch có khoá dòng nên không âm số dư.
+  **Lý do:** thưởng cho việc chi ít mà vẫn ghi chép đầy đủ; XP chỉ đến từ ngày giữ chuỗi để không "mua" được sự lớn lên của thú.
+- **Phương án:** API `/api/groups/*`, `/api/coins/gift`; 8 bảng mới (migration 0005); `Repo.groups` là một repo con riêng (MemoryGroupRepo, PgGroupRepo).
+  **Lý do:** gom phần nhóm vào file riêng để không làm phình Repo chính, cả hai bản cài đặt chạy chung một bộ test.

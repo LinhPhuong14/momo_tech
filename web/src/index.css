@@ -491,6 +491,27 @@ textarea {
   100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) rotate(var(--r)); }
 }
 
+/* ───── Group pet: thú nuôi của nhóm (components/GroupPet.tsx) ───── */
+.pet .pet-body { animation: pet-bob 3.2s ease-in-out infinite; }
+.pet.mood-happy .pet-body { animation: pet-hop 1.6s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+.pet.mood-sleepy .pet-body { animation: pet-breathe 4.8s ease-in-out infinite; }
+.pet-egg .pet-body { transform-origin: 60px 104px; animation: pet-wobble 2.8s ease-in-out infinite; }
+.pet .pet-sprout { animation: pet-sway 2.6s ease-in-out infinite; }
+.pet .pet-eye { transform-box: fill-box; transform-origin: center; animation: pet-blink 5s infinite; }
+.pet .pet-zzz text { animation: pet-zzz 2.4s ease-in-out infinite; }
+.pet .pet-zzz text:nth-child(2) { animation-delay: 0.6s; }
+.pet .pet-aura { transform-box: fill-box; transform-origin: center; animation: pet-aura 4.2s ease-in-out infinite; }
+.pet .pet-star { transform-box: fill-box; transform-origin: center; animation: pet-twinkle 2s ease-in-out infinite; }
+@keyframes pet-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+@keyframes pet-hop { 0%, 60%, 100% { translate: 0 0; } 30% { translate: 0 -7px; } }
+@keyframes pet-breathe { 0%, 100% { translate: 0 1px; } 50% { translate: 0 -1px; } }
+@keyframes pet-wobble { 0%, 70%, 100% { rotate: 0deg; } 78% { rotate: -6deg; } 86% { rotate: 5deg; } 93% { rotate: -2deg; } }
+@keyframes pet-sway { 0%, 100% { rotate: -5deg; } 50% { rotate: 6deg; } }
+@keyframes pet-blink { 0%, 92%, 100% { scale: 1 1; } 95% { scale: 1 0.1; } }
+@keyframes pet-zzz { 0% { opacity: 0; translate: 0 4px; } 40% { opacity: 1; } 100% { opacity: 0; translate: 4px -6px; } }
+@keyframes pet-aura { 0%, 100% { opacity: 0.8; scale: 1; } 50% { opacity: 1; scale: 1.06; } }
+@keyframes pet-twinkle { 0%, 100% { scale: 0.8; opacity: 0.6; } 50% { scale: 1.15; opacity: 1; } }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {

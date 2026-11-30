@@ -20,6 +20,7 @@ export const APP_ROUTES: Record<string, AppRoute> = {
   '/settings': { title: 'Cài đặt', chrome: 'bare' },
   '/settings/account': { title: 'Tài khoản', chrome: 'bare' },
   '/wrapped': { title: 'Tổng kết tháng', chrome: 'bare' },
+  '/group': { title: 'Chuỗi chung', chrome: 'bare' },
 };
 
 export const HOME_ROUTE = '/dashboard';

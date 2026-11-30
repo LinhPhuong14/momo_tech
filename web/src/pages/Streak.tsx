@@ -5,6 +5,7 @@ import { useApp } from '../app/AppContext';
 import { parseAmount } from '../components/BudgetForm';
 import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
+import { GroupCard } from '../components/GroupCard';
 import { PageHeader } from '../components/PageHeader';
 import { Flame, Medal } from '../components/StreakArt';
 import { useCountUp } from '../components/useCountUp';
@@ -45,6 +46,7 @@ export function Streak() {
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-8 pt-4">
           <Hero streak={streak} mood={mood?.mood ?? 'calm'} />
           <Today streak={streak} />
+          <GroupCard invite />
           <section className="rounded-panel border border-line bg-white p-4 shadow-panel" aria-labelledby="heat-h">
             <h2 id="heat-h" className="text-[15px] font-bold">
               30 ngày gần nhất
