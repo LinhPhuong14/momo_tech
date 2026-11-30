@@ -32,6 +32,7 @@ const CAPTIONS: Record<string, string | ((label: string | null) => string)> = {
   get_exchange_rate: 'Đang lấy tỷ giá mới nhất',
   web_search: 'Đang tìm thông tin mới nhất từ nguồn tin cậy',
   find_recommendations: 'Đang tìm gợi ý vừa ngân sách',
+  search_catalog: 'Đang tìm trong danh mục sản phẩm',
 };
 
 /** Caption cho một tool call; null với tool tự trả lời ngay (hướng dẫn, từ chối). Không đưa tham số thô ra ngoài. */

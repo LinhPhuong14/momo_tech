@@ -1035,6 +1035,45 @@ export interface TransfersRecentResponse {
   recent: TransferView[];
 }
 
+// ───────── Catalog mẫu: tìm kiếm sản phẩm / món ─────────
+/** Một mục catalog mẫu (sample = true, verified = false: web ghi "Ví dụ minh hoạ"). */
+export interface CatalogItemView {
+  id: string;
+  type: 'food' | 'grocery' | 'product';
+  name: string;
+  description: string;
+  category: { key: string; label: string };
+  seller: { id: string; name: string };
+  price: { min: number; max: number; currency: 'VND'; display: string };
+  unit: string;
+  platform: { key: string; name: string };
+  deeplink: string;
+  media: { thumbnail_url: string; alt: string };
+  rating: { average: number | null; count: number };
+  tags: string[];
+  availability: { in_stock: boolean; delivery_minutes: number | null };
+  sample: true;
+  verified: false;
+}
+export interface CatalogFacet {
+  key: string;
+  label: string;
+  count: number;
+}
+/** GET /api/catalog/search: danh sách phân trang kiểu API, kèm facet trên toàn bộ kết quả. */
+export interface CatalogSearchResponse {
+  object: 'list';
+  api_version: string;
+  query: { q: string; terms: string[]; expanded: Record<string, string[]> };
+  total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+  took_ms: number;
+  facets: { type: CatalogFacet[]; platform: CatalogFacet[]; category: CatalogFacet[]; price: CatalogFacet[] };
+  data: (CatalogItemView & { score: number; matched: string[] })[];
+}
+
 // ───────── Chia tiền nhóm ─────────
 /**
  * Một khoản bạn đã trả cho cả nhóm (vd đơn trà sữa), chia cho từng người. Mỗi người có mã VietQR để trả lại đúng số

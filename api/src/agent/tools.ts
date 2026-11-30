@@ -13,6 +13,8 @@ import {
 import { z } from 'zod';
 import type { FinanceContext } from '../chat/context';
 import { recommendationReply } from '../chat/recommendReply';
+import { searchCatalog } from '../services/catalogSearch';
+import { catalogCard, MAX_CARDS } from '../services/recommendation';
 import type { Repo } from '../data/types';
 import { OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmToolSpec } from '../llm/types';
@@ -713,6 +715,48 @@ const findRecommendations: AgentTool<{ kind: 'food' | 'grocery' | 'product'; bud
   },
 };
 
+const searchCatalogTool: AgentTool<{ query: string; kind?: 'food' | 'grocery' | 'product'; max_price?: number; sort?: 'relevance' | 'price_asc' | 'rating' }> = {
+  name: 'search_catalog',
+  kind: 'recommendation',
+  description:
+    'Tìm trong danh mục mẫu khoảng 5.000 món ăn và sản phẩm (tìm toàn văn, hiểu không dấu, lọc giá). Gọi khi người dùng muốn tìm một thứ cụ thể ("tìm tai nghe dưới 500k", "có sushi nào rẻ không", "kem chống nắng đánh giá cao"). query = thứ cần tìm; max_price = giá tối đa người dùng nêu (VND); sort: relevance (mặc định), price_asc (rẻ nhất), rating (đánh giá cao). Tool này tự trả lời kèm thẻ, không cần viết thêm.',
+  schema: z
+    .object({
+      query: z.string().min(1).max(100).describe('Thứ cần tìm, ví dụ "tai nghe bluetooth", "phở bò".'),
+      kind: z.enum(['food', 'grocery', 'product']).optional(),
+      max_price: amountArg.optional(),
+      sort: z.enum(['relevance', 'price_asc', 'rating']).optional(),
+    })
+    .strict(),
+  run({ query, kind, max_price, sort }) {
+    const q = neutralize(query);
+    const res = searchCatalog({
+      q,
+      types: kind ? [kind] : undefined,
+      maxPrice: max_price,
+      inStockOnly: true,
+      sort: sort ?? (max_price ? 'budget_fit' : 'relevance'),
+      diverse: true,
+      pageSize: MAX_CARDS,
+    });
+    const cards = res.hits.map((h) => catalogCard(h.item));
+    const amounts = [res.total, ...(max_price ? [max_price] : []), ...res.hits.flatMap((h) => [h.item.price.min, h.item.price.max])];
+    if (cards.length === 0) {
+      const reply = max_price
+        ? `Mình chưa tìm thấy "${q}" dưới ${money(max_price)} trong danh mục mẫu. Thử tăng mức giá hoặc đổi từ khoá nhé!`
+        : `Mình chưa tìm thấy "${q}" trong danh mục mẫu. Thử gõ ngắn hơn hoặc đổi từ khoá nhé!`;
+      return { amounts, content: json({ tong_ket_qua: 0 }), final: { reply, cards: null, intent: 'recommendation_query' } };
+    }
+    const cheapest = Math.min(...res.hits.map((h) => h.item.price.min));
+    const reply = `Mình tìm được ${res.total} kết quả cho "${q}"${max_price ? ` dưới ${money(max_price)}` : ''} trong danh mục mẫu. Đây là ${cards.length} lựa chọn tiêu biểu, rẻ nhất từ ${money(cheapest)}. Giá chỉ để tham khảo, bấm thẻ để xem trên ứng dụng.`;
+    return {
+      amounts: [...amounts, cheapest],
+      content: json({ tong_ket_qua: res.total, so_the: cards.length }),
+      final: { reply, cards, intent: 'recommendation_query' },
+    };
+  },
+};
+
 const PROFILE_LABELS: Record<StreakProfile, string> = { steady: 'ít vượt mục tiêu', building: 'đang tập thói quen', recovering: 'hay vượt mục tiêu' };
 
 const getStreakStatus: AgentTool<Record<string, never>> = {
@@ -923,6 +967,7 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   getExchangeRate,
   webSearch,
   findRecommendations,
+  searchCatalogTool,
   howToInApp,
   declineOutOfScope,
 ];

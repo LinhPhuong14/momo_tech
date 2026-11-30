@@ -51,6 +51,7 @@ import { matchVouchers } from '../services/vouchers';
 import { evaluateAlert, suggestReallocation } from '../services/reallocation';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
 import { seedDemoGroup } from '../services/demoGroup';
+import { catalogRouter } from './catalog';
 import { periodInfo } from '../services/period';
 import { buildAssistantRouter } from './assistant';
 import { autoGoal, computeStreak, lookbackDays, lookbackMonths, nextMilestone, planReason, streakHistory, type StreakInput } from '../services/streak';
@@ -719,6 +720,7 @@ export function buildRouter(d: Deps): Router {
   r.use(challengeRouter(d.repo, auth));
   r.use(wrappedRouter(d.repo, auth, d.llm));
   r.use(groupRouter(d.repo, auth));
+  r.use(catalogRouter(auth));
   r.use(banksRouter(d.repo, auth, d.cfg.JWT_SECRET));
   r.use(transfersRouter(d.repo, auth));
   r.use(splitsRouter({ repo: d.repo, llm: d.llm, cfg: d.cfg }, auth));

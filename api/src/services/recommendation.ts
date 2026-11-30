@@ -1,37 +1,10 @@
 import { formatVND, type PlatformKey, type RecommendationCard } from '@app/shared';
-import dataset from '../data/recommendations.json' with { type: 'json' };
 import { normalizeVN } from '../lib/text';
 import { todayVN } from '../lib/time';
+import { searchCatalog, searchCombos, type CatalogItem } from './catalogSearch';
 import { bestVoucherFor } from './vouchers';
 
 export type RecIntentType = 'food' | 'product' | 'grocery';
-
-interface ItemBase {
-  id: string;
-  name: string;
-  thumbnail_url: string;
-  platform: string;
-  platform_key: string;
-  keywords: string[];
-  tag: string | null;
-}
-interface PricedItem extends ItemBase {
-  type: 'food' | 'product' | 'grocery';
-  price_min: number;
-  price_max: number;
-  price_display: string;
-  deeplink: string;
-  rating: number | null;
-}
-interface ComboTemplate extends ItemBase {
-  type: 'combo';
-  items: { product_id: string; price: number }[];
-}
-type Item = PricedItem | ComboTemplate;
-
-const ITEMS = (dataset as { items: Item[] }).items;
-const PRICED = ITEMS.filter((i): i is PricedItem => i.type !== 'combo');
-const COMBOS = ITEMS.filter((i): i is ComboTemplate => i.type === 'combo');
 
 export const MIN_BUDGET = 30_000;
 export const MAX_CARDS = 5;
@@ -49,49 +22,27 @@ export interface RecResult {
   message: string | null;
 }
 
-function toCard(i: PricedItem): RecommendationCard {
+/** Thẻ gợi ý từ một mục catalog (dữ liệu mẫu, web ghi "Ví dụ minh hoạ"). */
+export function catalogCard(i: CatalogItem): RecommendationCard {
   return {
     id: i.id,
     type: i.type === 'food' ? 'food' : 'product',
     name: i.name,
-    thumbnail_url: i.thumbnail_url,
-    price_display: i.price_display,
-    price_max: i.price_max,
-    platform: i.platform,
-    platform_key: i.platform_key as PlatformKey,
+    thumbnail_url: i.media.thumbnail_url,
+    price_display: i.price.display,
+    price_max: i.price.max,
+    platform: i.platform.name,
+    platform_key: i.platform.key as PlatformKey,
     deeplink: i.deeplink,
-    rating: i.rating,
-    tag: i.tag,
+    rating: i.rating.average,
+    tag: i.tags[0] ?? null,
   };
 }
 
-function comboCard(c: ComboTemplate): RecommendationCard | null {
-  const parts = c.items.map((it) => ({ it, p: PRICED.find((p) => p.id === it.product_id) }));
-  if (parts.some((x) => !x.p)) return null;
-  const total = c.items.reduce((s, it) => s + it.price, 0);
-  return {
-    id: c.id,
-    type: 'combo',
-    name: c.name,
-    thumbnail_url: c.thumbnail_url,
-    price_display: `~${formatVND(total)}`,
-    price_max: total,
-    platform: c.platform,
-    platform_key: c.platform_key as PlatformKey,
-    deeplink: parts[0]!.p!.deeplink,
-    rating: null,
-    tag: c.tag,
-    combo_items: parts.map(({ it, p }) => ({ name: p!.name, price: it.price, deeplink: p!.deeplink })),
-  };
-}
-
-function keywordScore(item: ItemBase, text?: string): number {
-  if (!text) return 0;
-  const t = normalizeVN(text);
-  return item.keywords.some((k) => t.includes(k)) ? 1 : 0;
-}
-
-/** US-04 rule 2–8: lọc price_max ≤ budget, xếp theo độ khớp từ khóa → độ khớp giá → rating; tối đa 5. */
+/**
+ * US-04 rule 2–8 trên catalog ~5.000 mục: lọc price_max ≤ budget và còn hàng, xếp theo độ khớp từ khoá (BM25) →
+ * tận dụng ngân sách → rating, mỗi món gốc chỉ lấy một biến thể, tối đa 5. Tất định và nhanh (chỉ mục dựng sẵn).
+ */
 export function recommend(q: RecQuery): RecResult {
   if (q.budget < MIN_BUDGET) {
     return {
@@ -101,22 +52,37 @@ export function recommend(q: RecQuery): RecResult {
   }
 
   if (q.intentType === 'grocery') {
-    const combos = COMBOS.map(comboCard)
-      .filter((c): c is RecommendationCard => c !== null && c.price_max <= q.budget)
-      .sort((a, b) => keywordScoreById(b.id, q.text) - keywordScoreById(a.id, q.text) || b.price_max - a.price_max);
-    if (combos.length > 0) return { cards: withVouchers([combos[0]!], 'food'), message: null };
+    const [best] = searchCombos(q.budget, q.text);
+    if (best) {
+      const card: RecommendationCard = {
+        id: best.combo.id,
+        type: 'combo',
+        name: best.combo.name,
+        thumbnail_url: best.combo.media.thumbnail_url,
+        price_display: `~${formatVND(best.total)}`,
+        price_max: best.total,
+        platform: best.combo.platform.name,
+        platform_key: best.combo.platform.key as PlatformKey,
+        deeplink: best.parts[0]!.deeplink,
+        rating: null,
+        tag: best.combo.tags[0] ?? null,
+        combo_items: best.parts.map((p, i) => ({ name: p.name, price: best.combo.items[i]!.price, deeplink: p.deeplink })),
+      };
+      return { cards: withVouchers([card], 'food'), message: null };
+    }
   }
 
-  const wanted = q.intentType === 'food' ? ['food'] : q.intentType === 'grocery' ? ['grocery'] : ['product'];
-  const cards = PRICED.filter((i) => wanted.includes(i.type) && i.price_max <= q.budget)
-    .sort(
-      (a, b) =>
-        keywordScore(b, q.text) - keywordScore(a, q.text) ||
-        (q.budget - a.price_max) - (q.budget - b.price_max) ||
-        (b.rating ?? 0) - (a.rating ?? 0),
-    )
-    .slice(0, MAX_CARDS)
-    .map(toCard);
+  const res = searchCatalog({
+    q: q.text ?? '',
+    types: [q.intentType],
+    maxPrice: q.budget,
+    inStockOnly: true,
+    sort: 'budget_fit',
+    diverse: true,
+    singlePortion: !/\b(2|hai|ba|3|4) nguoi\b|nhom|ban be|gia dinh|ca nha/.test(normalizeVN(q.text ?? '')),
+    pageSize: MAX_CARDS,
+  });
+  const cards = res.hits.map((h) => catalogCard(h.item));
 
   if (cards.length === 0) {
     return {
@@ -134,9 +100,4 @@ function withVouchers(cards: RecommendationCard[], category: 'food' | 'shopping'
     const voucher = bestVoucherFor(category, c.platform_key, c.price_max, today);
     return voucher ? { ...c, voucher } : c;
   });
-}
-
-function keywordScoreById(id: string, text?: string): number {
-  const item = ITEMS.find((i) => i.id === id);
-  return item ? keywordScore(item, text) : 0;
 }

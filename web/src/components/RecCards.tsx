@@ -89,7 +89,7 @@ export function ComboCard({ card }: { card: RecommendationCard }) {
         Xem tất cả trên {card.platform} <Icon name="external" size={16} />
         <span className="sr-only">(mở tab mới)</span>
       </a>
-      <p className="mt-2 text-[11.5px] leading-snug text-body">Giá chỉ mang tính tham khảo, có thể thay đổi trên ứng dụng bên thứ ba.</p>
+      <p className="mt-2 text-[11.5px] leading-snug text-body">Ví dụ minh hoạ từ danh mục mẫu, ảnh minh hoạ. Giá chỉ mang tính tham khảo, có thể thay đổi trên ứng dụng bên thứ ba.</p>
     </div>
   );
 }

@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "gen:catalog": "tsx scripts/gen-catalog.ts",
     "eval:agent": "tsx --env-file-if-exists=.env scripts/evalAgent.ts",
     "eval:capture": "tsx --env-file-if-exists=.env scripts/evalCapture.ts"
   },
