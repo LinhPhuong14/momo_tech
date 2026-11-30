@@ -3,7 +3,7 @@ import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
 import { MemoryGroupRepo } from './memoryGroupRepo';
 import { buildSeed } from './seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
 
 /** Repo trong RAM: dev, test, và fallback khi chưa có Postgres. Mất dữ liệu khi restart. */
 export class MemoryRepo implements Repo {
@@ -17,6 +17,8 @@ export class MemoryRepo implements Repo {
   private paydays = new Map<string, number>();
   private challenges = new Map<string, ChallengeRow[]>();
   private bankLinks: BankLinkRow[] = [];
+  private splits: SplitRow[] = [];
+  private splitMembers: SplitMemberRow[] = [];
   readonly groups = new MemoryGroupRepo();
 
   constructor(seedDemo = true) {
@@ -46,6 +48,9 @@ export class MemoryRepo implements Repo {
     this.paydays.delete(userId);
     this.challenges.delete(userId);
     this.bankLinks = this.bankLinks.filter((b) => b.userId !== userId);
+    const gone = new Set(this.splits.filter((x) => x.userId === userId).map((x) => x.id));
+    this.splits = this.splits.filter((x) => x.userId !== userId);
+    this.splitMembers = this.splitMembers.filter((m) => !gone.has(m.splitId));
   }
 
   async getUser(id: string) {
@@ -229,5 +234,40 @@ export class MemoryRepo implements Repo {
     const before = this.bankLinks.length;
     this.bankLinks = this.bankLinks.filter((b) => !(b.userId === userId && b.id === id));
     return this.bankLinks.length < before;
+  }
+
+  async createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: Pick<SplitMemberRow, 'name' | 'amount' | 'items'>[]) {
+    const split: SplitRow = { ...row, id: randomUUID(), createdAt: new Date().toISOString() };
+    this.splits.push(split);
+    for (const m of members) this.splitMembers.push({ id: randomUUID(), splitId: split.id, name: m.name, amount: m.amount, items: m.items, paid: 0, paidAt: null, note: null });
+    return { ...split };
+  }
+
+  async listSplits(userId: string) {
+    return this.splits
+      .filter((x) => x.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((split) => ({ split: { ...split }, members: this.splitMembers.filter((m) => m.splitId === split.id).map((m) => ({ ...m })) }));
+  }
+
+  async getSplit(userId: string, id: string) {
+    const split = this.splits.find((x) => x.userId === userId && x.id === id);
+    return split ? { split: { ...split }, members: this.splitMembers.filter((m) => m.splitId === id).map((m) => ({ ...m })) } : null;
+  }
+
+  async updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note'>>) {
+    if (!this.splits.some((x) => x.userId === userId && x.id === splitId)) return false;
+    const m = this.splitMembers.find((x) => x.splitId === splitId && x.id === memberId);
+    if (!m) return false;
+    Object.assign(m, patch);
+    return true;
+  }
+
+  async deleteSplit(userId: string, id: string) {
+    const before = this.splits.length;
+    this.splits = this.splits.filter((x) => !(x.userId === userId && x.id === id));
+    if (this.splits.length === before) return false;
+    this.splitMembers = this.splitMembers.filter((m) => m.splitId !== id);
+    return true;
   }
 }

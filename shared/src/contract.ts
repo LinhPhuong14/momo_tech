@@ -1016,6 +1016,8 @@ export interface TransferCreateResponse {
   alert: BudgetAlert | null;
   /** Câu xác nhận "Ví sẽ nhớ…" khi người dùng đổi nhãn khác gợi ý. */
   remembered: string | null;
+  /** Khoản nhận: kết quả đối chiếu với các khoản chia nhóm đang chờ trả. */
+  splitMatch?: SplitMatchResult | null;
 }
 export interface RecentRecipient {
   counterpartyKey: string;
@@ -1031,4 +1033,107 @@ export interface RecentRecipient {
 export interface TransfersRecentResponse {
   recipients: RecentRecipient[];
   recent: TransferView[];
+}
+
+// ───────── Chia tiền nhóm ─────────
+/**
+ * Một khoản bạn đã trả cho cả nhóm (vd đơn trà sữa), chia cho từng người. Mỗi người có mã VietQR để trả lại đúng số
+ * tiền với nội dung "<mã chia> <tên>". Tiền về được đối chiếu tên người gửi + số tiền + nội dung để tự đánh dấu đã trả.
+ */
+export interface SplitPayee {
+  bankCode: string;
+  /** Số tài khoản nhận của chính bạn (để tạo QR). */
+  account: string;
+  /** Tên chủ tài khoản (viết hoa không dấu). */
+  name: string;
+}
+export interface SplitMemberInput {
+  name: string;
+  amount: number;
+  items?: string;
+}
+/** POST /api/splits/parse { text } và /parse-image { image }: chỉ đọc ra, chưa lưu. */
+export interface SplitParseResponse {
+  members: SplitMemberInput[];
+  /** Phí chung (ship…) và giảm giá chung đã chia đều vào từng người. */
+  sharedFee: number;
+  sharedDiscount: number;
+  /** Tổng ghi trong tin nhắn (nếu có), để so. */
+  statedTotal: number | null;
+  warnings: string[];
+  source: 'text' | 'image';
+}
+export interface SplitCreateRequest {
+  title: string;
+  total: number;
+  payee: SplitPayee;
+  members: SplitMemberInput[];
+  /** Giao dịch chuyển đi đã trả cho nhóm (nếu tạo từ luồng chuyển tiền). */
+  transactionId?: string;
+}
+export type SplitMemberStatus = 'unpaid' | 'partial' | 'paid';
+export interface SplitMemberView {
+  id: string;
+  name: string;
+  amount: number;
+  items: string | null;
+  paid: number;
+  status: SplitMemberStatus;
+  paidAt: string | null;
+  /** Câu giải thích lần đối chiếu gần nhất. */
+  note: string | null;
+  /** Nội dung chuyển khoản nên dùng và chuỗi VietQR (null nếu ngân hàng chưa hỗ trợ QR). */
+  memo: string;
+  qr: string | null;
+}
+export interface SplitView {
+  id: string;
+  code: string;
+  title: string;
+  total: number;
+  /** Phần của chính bạn = tổng − phần các thành viên. */
+  ownShare: number;
+  payee: { bankCode: string; bankShort: string; accountMask: string; name: string };
+  createdAt: string;
+  members: SplitMemberView[];
+  collected: number;
+  outstanding: number;
+}
+export interface SplitReminder {
+  splitId: string;
+  title: string;
+  memberId: string;
+  name: string;
+  owed: number;
+  /** Số ngày từ lúc tạo khoản chia. */
+  days: number;
+  overdue: boolean;
+  /** Câu nhắc soạn sẵn để gửi cho người đó. */
+  message: string;
+}
+/** GET /api/splits */
+export interface SplitsResponse {
+  splits: SplitView[];
+  reminders: SplitReminder[];
+}
+/** Tiền về: tên người gửi như ngân hàng hiển thị, số tiền, nội dung. */
+export interface SplitIncomingRequest {
+  senderName: string;
+  amount: number;
+  memo?: string;
+}
+export interface SplitMatchResult {
+  /** auto: đã tự đánh dấu; confirm: khá giống, cần bạn xác nhận; none: không khớp khoản nào. */
+  decision: 'auto' | 'confirm' | 'none';
+  splitId: string | null;
+  memberId: string | null;
+  memberName: string | null;
+  splitTitle: string | null;
+  owedBefore: number | null;
+  status: SplitMemberStatus | null;
+  reasons: string[];
+}
+export interface SplitIncomingResponse {
+  match: SplitMatchResult;
+  split: SplitView | null;
 }

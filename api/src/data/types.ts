@@ -159,3 +159,36 @@ export interface BankLinkRepo {
   deleteBankLink(userId: string, id: string): Promise<boolean>;
 }
 export interface Repo extends BankLinkRepo {}
+
+/** Chia tiền nhóm: một khoản bạn trả cho cả nhóm và phần từng người nợ lại. */
+export interface SplitRow {
+  id: string;
+  userId: string;
+  code: string;
+  title: string;
+  total: number;
+  payeeBank: string;
+  payeeAccount: string;
+  payeeName: string;
+  transactionId: string | null;
+  createdAt: string; // ISO
+}
+export interface SplitMemberRow {
+  id: string;
+  splitId: string;
+  name: string;
+  amount: number;
+  items: string | null;
+  paid: number;
+  paidAt: string | null;
+  note: string | null;
+}
+export interface SplitRepo {
+  createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: Pick<SplitMemberRow, 'name' | 'amount' | 'items'>[]): Promise<SplitRow>;
+  /** Mới nhất trước. */
+  listSplits(userId: string): Promise<{ split: SplitRow; members: SplitMemberRow[] }[]>;
+  getSplit(userId: string, id: string): Promise<{ split: SplitRow; members: SplitMemberRow[] } | null>;
+  updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note'>>): Promise<boolean>;
+  deleteSplit(userId: string, id: string): Promise<boolean>;
+}
+export interface Repo extends SplitRepo {}

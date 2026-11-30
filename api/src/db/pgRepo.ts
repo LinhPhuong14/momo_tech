@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
 import { PgGroupRepo } from './pgGroupRepo';
 import * as s from './schema';
@@ -277,6 +277,47 @@ export class PgRepo implements Repo {
     const rows = await this.db.delete(s.bankLinks).where(and(eq(s.bankLinks.userId, userId), eq(s.bankLinks.id, id))).returning({ id: s.bankLinks.id });
     return rows.length > 0;
   }
+
+  async createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: Pick<SplitMemberRow, 'name' | 'amount' | 'items'>[]): Promise<SplitRow> {
+    return this.db.transaction(async (tx) => {
+      const [r] = await tx.insert(s.splits).values(row).returning();
+      if (members.length > 0) await tx.insert(s.splitMembers).values(members.map((m) => ({ splitId: r!.id, name: m.name, amount: m.amount, items: m.items })));
+      return toSplit(r!);
+    });
+  }
+
+  async listSplits(userId: string) {
+    const rows = await this.db.select().from(s.splits).where(eq(s.splits.userId, userId)).orderBy(desc(s.splits.createdAt));
+    if (rows.length === 0) return [];
+    const members = await this.db
+      .select()
+      .from(s.splitMembers)
+      .where(sql`${s.splitMembers.splitId} in (${sql.join(rows.map((r) => sql`${r.id}`), sql`, `)})`);
+    return rows.map((r) => ({ split: toSplit(r), members: members.filter((m) => m.splitId === r.id).map(toSplitMember) }));
+  }
+
+  async getSplit(userId: string, id: string) {
+    const [r] = await this.db.select().from(s.splits).where(and(eq(s.splits.userId, userId), eq(s.splits.id, id)));
+    if (!r) return null;
+    const members = await this.db.select().from(s.splitMembers).where(eq(s.splitMembers.splitId, id));
+    return { split: toSplit(r), members: members.map(toSplitMember) };
+  }
+
+  async updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note'>>): Promise<boolean> {
+    const own = await this.db.select({ id: s.splits.id }).from(s.splits).where(and(eq(s.splits.userId, userId), eq(s.splits.id, splitId)));
+    if (own.length === 0) return false;
+    const rows = await this.db
+      .update(s.splitMembers)
+      .set(patch)
+      .where(and(eq(s.splitMembers.splitId, splitId), eq(s.splitMembers.id, memberId)))
+      .returning({ id: s.splitMembers.id });
+    return rows.length > 0;
+  }
+
+  async deleteSplit(userId: string, id: string): Promise<boolean> {
+    const rows = await this.db.delete(s.splits).where(and(eq(s.splits.userId, userId), eq(s.splits.id, id))).returning({ id: s.splits.id });
+    return rows.length > 0;
+  }
 }
 
 function toChallenge(r: typeof s.weeklyChallenges.$inferSelect): ChallengeRow {
@@ -294,4 +335,23 @@ function toTx(r: typeof s.transactions.$inferSelect): TransactionRow {
     description: r.description,
     isIncome: r.isIncome,
   };
+}
+
+function toSplit(r: typeof s.splits.$inferSelect): SplitRow {
+  return {
+    id: r.id,
+    userId: r.userId,
+    code: r.code,
+    title: r.title,
+    total: r.total,
+    payeeBank: r.payeeBank,
+    payeeAccount: r.payeeAccount,
+    payeeName: r.payeeName,
+    transactionId: r.transactionId,
+    createdAt: new Date(r.createdAt).toISOString(),
+  };
+}
+
+function toSplitMember(r: typeof s.splitMembers.$inferSelect): SplitMemberRow {
+  return { id: r.id, splitId: r.splitId, name: r.name, amount: r.amount, items: r.items, paid: r.paid, paidAt: r.paidAt ? new Date(r.paidAt).toISOString() : null, note: r.note };
 }

@@ -109,6 +109,7 @@ export function Settings() {
         <Group title="Tài khoản ngân hàng">
           <Item href="/banks" icon="bank" tone="gold" label="Liên kết ngân hàng" hint="Bản mô phỏng: xem số dư các tài khoản đã liên kết" />
           <Item href="/transfer" icon="transfer" tone="mint" label="Chuyển tiền (mô phỏng)" hint="Xem Ví tự gợi ý nhãn cho khoản thu chi mới" />
+          <Item href="/splits" icon="users" tone="blush" label="Chia tiền nhóm" hint="Đọc tin nhắn chốt đơn, tạo QR trả nợ, tự đánh dấu khi tiền về" />
         </Group>
 
         <Group title="Trợ giúp">

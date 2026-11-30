@@ -84,6 +84,8 @@ export function Transfer() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<TransferCreateResponse | null>(null);
+  /** Khoản này trả cho cả nhóm: xong thì mở bước chia tiền. */
+  const [forGroup, setForGroup] = useState(false);
   const reqId = useRef(0);
 
   const loadRecent = () => void api.transfersRecent().then(setRecent).catch(() => setRecent(null));
@@ -150,6 +152,7 @@ export function Transfer() {
     setSug(null);
     setLabel(null);
     setDone(null);
+    setForGroup(false);
   };
 
   if (step === 'done' && done) {
@@ -176,6 +179,13 @@ export function Transfer() {
                 <Icon name="star" size={16} className="mt-0.5 text-primary" duo={false} /> {done.remembered}
               </p>
             )}
+            {done.splitMatch && done.splitMatch.decision !== 'none' && (
+              <p className="mt-3 rounded-well bg-mintsoft px-3 py-2 text-[13px] font-semibold leading-snug text-mintink">
+                {done.splitMatch.decision === 'auto'
+                  ? `Đã đánh dấu ${done.splitMatch.memberName} ${done.splitMatch.status === 'paid' ? 'trả đủ' : 'trả một phần'} cho "${done.splitMatch.splitTitle}".`
+                  : `Có thể là ${done.splitMatch.memberName} trả cho "${done.splitMatch.splitTitle}": vào Chia tiền nhóm để xác nhận.`}
+              </p>
+            )}
             {done.alert && (
               <p role="status" className="num mt-3 rounded-well bg-warning/15 px-3 py-2 text-[13px] font-semibold leading-snug text-warnink">
                 {done.alert.message}
@@ -183,6 +193,16 @@ export function Transfer() {
             )}
           </div>
           <div className="mt-6 flex w-full max-w-[320px] flex-col gap-2">
+            {t.direction === 'out' && (
+              <button
+                onClick={() => navigate(`/splits?new=1&tx=${t.id}&total=${t.amount}&title=${encodeURIComponent(t.note || t.counterpartyKey.split(' · ')[0] || '')}`)}
+                className={`press inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-well text-[15px] font-bold ${
+                  forGroup ? 'bg-primary text-white shadow-cta hover:bg-accent' : 'border border-line bg-white text-heading hover:border-primary/40 hover:text-primary'
+                }`}
+              >
+                <Icon name="users" size={18} duo={false} /> Chia khoản này cho nhóm
+              </button>
+            )}
             <button onClick={reset} className="press min-h-[48px] rounded-well bg-primary text-[15px] font-bold text-white shadow-cta hover:bg-accent">
               Giao dịch mới
             </button>
@@ -212,6 +232,15 @@ export function Transfer() {
               <Row k="Nhãn" v={chosen} strong />
             </dl>
           </div>
+          {dir === 'out' && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-panel border border-line bg-white p-4 shadow-panel">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14.5px] font-bold text-heading">Đây là khoản trả cho cả nhóm</span>
+                <span className="block text-[12.5px] text-body">Xong sẽ mở bước chia tiền: dán tin nhắn chốt đơn, tạo QR cho từng người.</span>
+              </span>
+              <input type="checkbox" role="switch" checked={forGroup} onChange={(e) => setForGroup(e.target.checked)} className="h-6 w-6 shrink-0 accent-[#A50064]" />
+            </label>
+          )}
           {error && (
             <p role="alert" className="rounded-well bg-danger/5 px-3 py-2 text-[13.5px] font-semibold text-dangerink">
               {error}

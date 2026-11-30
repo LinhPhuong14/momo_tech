@@ -50,6 +50,13 @@
       "when": 1796022219286,
       "tag": "0006_bank_links",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796028858664,
+      "tag": "0007_splits",
+      "breakpoints": true
     }
   ]
 }

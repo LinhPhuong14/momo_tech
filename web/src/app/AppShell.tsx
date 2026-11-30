@@ -31,6 +31,7 @@ import { Group } from '../pages/Group';
 import { Simulate } from '../pages/Simulate';
 import { Banks } from '../pages/Banks';
 import { Transfer } from '../pages/Transfer';
+import { Splits } from '../pages/Splits';
 import { Link, navigate, useLocation } from '../router';
 import { clearSession, getSession, updateSessionUser, type SessionUser } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
@@ -249,6 +250,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <Banks />;
     case '/transfer':
       return <Transfer />;
+    case '/splits':
+      return <Splits />;
     default:
       return <Dashboard />; // mọi route trong APP_ROUTES đều có màn; nhánh này không chạy tới
   }

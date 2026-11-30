@@ -5,6 +5,7 @@ import { useApp } from '../app/AppContext';
 import { reallocationHref } from '../app/links';
 import { navigate } from '../router';
 import { Icon } from './Icon';
+import { SplitReminderBanner } from './SplitReminderBanner';
 
 /** 'YYYY-MM-DD' → 'dd/MM'. */
 export const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -65,6 +66,8 @@ export function InsightPanel() {
             </div>
           </div>
         )}
+
+        <SplitReminderBanner />
 
         {pace && (
           <p role="status" className="num mt-3 rounded-well bg-warning/15 px-3 py-2 text-[13px] font-semibold leading-snug text-warnink">

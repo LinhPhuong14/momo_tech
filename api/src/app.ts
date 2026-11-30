@@ -44,7 +44,9 @@ export function createApp({ cfg, repo, llm, logger, tts }: AppOptions) {
   app.use(cors({ origin: cfg.CORS_ORIGIN.split(','), credentials: false }));
   const json = express.json({ limit: '100kb' });
   // Ảnh hoá đơn (≤ 4MB) có parser riêng với giới hạn lớn hơn ở route của nó.
-  app.use((req, res, next) => (req.path === '/api/transactions/parse-receipt' ? next() : json(req, res, next)));
+  // Hai route nhận ảnh tự đọc body với giới hạn lớn hơn.
+  const IMAGE_ROUTES = new Set(['/api/transactions/parse-receipt', '/api/splits/parse-image']);
+  app.use((req, res, next) => (IMAGE_ROUTES.has(req.path) ? next() : json(req, res, next)));
   app.use(pinoHttp({ logger: log, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
 
   app.use('/api', buildRouter(deps));

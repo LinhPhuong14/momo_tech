@@ -1,0 +1,282 @@
+import { randomInt } from 'node:crypto';
+import express, { Router, type RequestHandler } from 'express';
+import { z } from 'zod';
+import {
+  formatVND,
+  transferMemo,
+  vietQrPayload,
+  type SplitIncomingResponse,
+  type SplitMatchResult,
+  type SplitMemberStatus,
+  type SplitParseResponse,
+  type SplitReminder,
+  type SplitsResponse,
+  type SplitView,
+} from '@app/shared';
+import type { Config } from '../config';
+import type { Repo, SplitMemberRow, SplitRow } from '../data/types';
+import type { LlmGateway } from '../llm/gateway';
+import { todayVN } from '../lib/time';
+import { HttpError, userIdOf } from '../middleware/auth';
+import { bankOf } from '../services/bankLink';
+import { MAX_RECEIPT_BYTES, RECEIPT_IMAGE } from '../services/capture';
+import { matchIncoming, type OpenDebt } from '../services/splitMatch';
+import { parseOrderText } from '../services/splitParse';
+
+/**
+ * Chia tiền nhóm (/api/splits*). Tạo từ một khoản đã trả cho cả nhóm; mỗi người có VietQR trả lại đúng số với nội dung
+ * "<mã> <tên>"; tiền về (POST /splits/incoming, hoặc luồng nhận tiền ở /transfers) được đối chiếu để tự đánh dấu.
+ * Người chưa trả được gom thành lời nhắc cho chủ khoản (tính khi đọc, không cần cron).
+ */
+const Money = z.number().int().positive().max(500_000_000);
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const PAID_TOLERANCE = 1000;
+const OVERDUE_DAYS = 1;
+
+const newCode = () => 'C' + Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+const firstName = (name: string) => transferMemo(name).split(' ').filter(Boolean).pop() ?? '';
+const memoOf = (code: string, name: string) => transferMemo(`${code} ${firstName(name)}`);
+const statusOf = (m: SplitMemberRow): SplitMemberStatus => (m.paid >= m.amount - PAID_TOLERANCE + 1 ? 'paid' : m.paid > 0 ? 'partial' : 'unpaid');
+const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
+
+export function splitView(split: SplitRow, members: SplitMemberRow[]): SplitView {
+  const bank = bankOf(split.payeeBank);
+  const membersView = members.map((m) => {
+    const memo = memoOf(split.code, m.name);
+    const owed = Math.max(0, m.amount - m.paid);
+    return {
+      id: m.id,
+      name: m.name,
+      amount: m.amount,
+      items: m.items,
+      paid: m.paid,
+      status: statusOf(m),
+      paidAt: m.paidAt,
+      note: m.note,
+      memo,
+      qr: owed > 0 ? vietQrPayload({ bankCode: split.payeeBank, account: split.payeeAccount, amount: owed, memo }) : null,
+    };
+  });
+  const sum = members.reduce((s, m) => s + m.amount, 0);
+  const collected = members.reduce((s, m) => s + Math.min(m.paid, m.amount), 0);
+  return {
+    id: split.id,
+    code: split.code,
+    title: split.title,
+    total: split.total,
+    ownShare: Math.max(0, split.total - sum),
+    payee: { bankCode: split.payeeBank, bankShort: bank?.shortName ?? split.payeeBank, accountMask: `•••• ${split.payeeAccount.slice(-4)}`, name: split.payeeName },
+    createdAt: split.createdAt,
+    members: membersView,
+    collected,
+    outstanding: Math.max(0, sum - collected),
+  };
+}
+
+export async function openDebts(repo: Repo, userId: string): Promise<OpenDebt[]> {
+  const all = await repo.listSplits(userId);
+  return all.flatMap(({ split, members }) =>
+    members
+      .filter((m) => statusOf(m) !== 'paid')
+      .map((m) => ({ splitId: split.id, splitCode: split.code, splitTitle: split.title, memberId: m.id, name: m.name, owed: m.amount - m.paid })),
+  );
+}
+
+/** Đối chiếu một khoản tiền về; tự đánh dấu khi chắc chắn. */
+export async function applyIncoming(repo: Repo, userId: string, inc: { senderName: string; amount: number; memo: string }): Promise<SplitMatchResult> {
+  const debts = await openDebts(repo, userId);
+  const out = matchIncoming(debts, inc);
+  const d = out.debt;
+  let status: SplitMemberStatus | null = null;
+  if (d && out.decision === 'auto') {
+    const got = await repo.getSplit(userId, d.splitId);
+    const m = got?.members.find((x) => x.id === d.memberId);
+    if (m) {
+      const paid = m.paid + inc.amount;
+      const done = paid >= m.amount - PAID_TOLERANCE + 1;
+      await repo.updateSplitMember(userId, d.splitId, d.memberId, {
+        paid,
+        paidAt: done ? new Date().toISOString() : m.paidAt,
+        note: `${transferMemo(inc.senderName)} chuyển ${formatVND(inc.amount)}. ${out.reasons.join(' ')}`.slice(0, 300),
+      });
+      status = statusOf({ ...m, paid });
+    }
+  }
+  return {
+    decision: out.decision,
+    splitId: d?.splitId ?? null,
+    memberId: d?.memberId ?? null,
+    memberName: d?.name ?? null,
+    splitTitle: d?.splitTitle ?? null,
+    owedBefore: d?.owed ?? null,
+    status,
+    reasons: out.reasons,
+  };
+}
+
+function remindersOf(splits: { split: SplitRow; members: SplitMemberRow[] }[]): SplitReminder[] {
+  return splits.flatMap(({ split, members }) => {
+    const bank = bankOf(split.payeeBank);
+    return members
+      .filter((m) => statusOf(m) !== 'paid')
+      .map((m) => {
+        const owed = m.amount - m.paid;
+        const days = daysSince(split.createdAt);
+        return {
+          splitId: split.id,
+          title: split.title,
+          memberId: m.id,
+          name: m.name,
+          owed,
+          days,
+          overdue: days >= OVERDUE_DAYS,
+          message: `${m.name} ơi, phần ${m.items ? `${m.items} ` : ''}trong "${split.title}" của bạn còn ${formatVND(owed)}. Chuyển giúp mình vào ${bank?.shortName ?? split.payeeBank} ${split.payeeAccount} (${split.payeeName}), nội dung "${memoOf(split.code, m.name)}" hoặc quét mã QR mình gửi nhé. Cảm ơn!`,
+        };
+      });
+  });
+}
+
+export interface SplitsDeps {
+  repo: Repo;
+  llm: LlmGateway;
+  cfg: Config;
+}
+
+export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
+  const r = Router();
+
+  r.post('/splits/parse', auth, (req, res) => {
+    const b = z.object({ text: z.string().trim().min(1, 'Dán tin nhắn chốt đơn vào nhé.').max(4000) }).parse(req.body);
+    const body: SplitParseResponse = parseOrderText(b.text);
+    res.json(body);
+  });
+
+  // Ảnh chụp tin nhắn chốt đơn: cần model đọc ảnh (cùng công tắc RECEIPT_VISION với đọc hoá đơn).
+  r.post('/splits/parse-image', auth, express.json({ limit: '6mb' }), async (req, res) => {
+    if (!d.cfg.RECEIPT_VISION || d.llm.providerName === 'mock') {
+      throw new HttpError(501, 'vision_disabled', 'Máy chủ chưa bật đọc ảnh. Bạn copy tin nhắn chốt đơn rồi dán vào nhé.');
+    }
+    const b = z.object({ image: z.string().max(Math.ceil((MAX_RECEIPT_BYTES * 4) / 3) + 64) }).parse(req.body);
+    if (!RECEIPT_IMAGE.test(b.image)) throw new HttpError(400, 'invalid_image', 'Ảnh phải là JPG, PNG hoặc WebP, tối đa 4MB');
+    const Out = z.object({
+      members: z.array(z.object({ name: z.string().min(1).max(40), amount: z.number().int().positive(), items: z.string().max(160).optional() })).max(40),
+      fee: z.number().int().min(0).optional(),
+      discount: z.number().int().min(0).optional(),
+      total: z.number().int().positive().nullable().optional(),
+    });
+    let parsed: z.infer<typeof Out>;
+    try {
+      const { data } = await d.llm.completeJson({
+        tag: 'split-image',
+        tier: 'smart',
+        system:
+          'Ảnh là tin nhắn chốt đơn trong nhóm chat (ai đặt món gì, giá bao nhiêu). Trả JSON {"members":[{"name":"tên như trong tin nhắn","amount":số tiền VND nguyên,"items":"món"}],"fee":phí ship chung VND hoặc 0,"discount":giảm giá chung VND hoặc 0,"total":tổng nếu có hoặc null}. "45k" = 45000, "1tr2" = 1200000. Cùng một người thì cộng lại. Không bịa người hay số không có trong ảnh.',
+        messages: [{ role: 'user', content: 'Đọc tin nhắn chốt đơn này.', images: [b.image] }],
+        maxTokens: 900,
+        temperature: 0,
+        mock: () => '{"members":[]}',
+      });
+      parsed = Out.parse(data);
+    } catch {
+      throw new HttpError(502, 'vision_failed', 'Chưa đọc được ảnh, thử chụp rõ hơn hoặc copy tin nhắn để dán nhé.');
+    }
+    const fee = parsed.fee ?? 0;
+    const discount = parsed.discount ?? 0;
+    const members = parsed.members.map((m) => ({ name: m.name, amount: Math.round(m.amount / 1000) * 1000, items: m.items }));
+    if (members.length && (fee || discount)) {
+      const net = fee - discount;
+      const each = Math.trunc(net / members.length / 1000) * 1000;
+      members.forEach((m, i) => (m.amount += each + (i === 0 ? net - each * members.length : 0)));
+    }
+    const body: SplitParseResponse = {
+      members,
+      sharedFee: fee,
+      sharedDiscount: discount,
+      statedTotal: parsed.total ?? null,
+      warnings: members.length ? ['Đọc từ ảnh: bạn kiểm tra lại tên và số tiền trước khi tạo nhé.'] : ['Không thấy ai đặt món trong ảnh.'],
+      source: 'image',
+    };
+    res.json(body);
+  });
+
+  r.post('/splits', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z
+      .object({
+        title: z.string().trim().min(1, 'Đặt tên cho khoản chia.').max(80),
+        total: Money,
+        payee: z.object({
+          bankCode: z.string().max(16),
+          account: z.string().trim().regex(/^\d{6,19}$/, 'Số tài khoản nhận gồm 6 đến 19 chữ số.'),
+          name: z.string().trim().min(1).max(60),
+        }),
+        members: z.array(z.object({ name: z.string().trim().min(1).max(40), amount: Money, items: z.string().trim().max(160).optional() })).min(1, 'Thêm ít nhất một người.').max(40),
+        transactionId: z.uuid().optional(),
+      })
+      .parse(req.body);
+    if (!bankOf(b.payee.bankCode)) throw new HttpError(400, 'unknown_bank', 'Ngân hàng chưa hỗ trợ.');
+    const sum = b.members.reduce((s, m) => s + m.amount, 0);
+    if (sum > b.total) throw new HttpError(400, 'over_total', `Phần các thành viên (${formatVND(sum)}) lớn hơn tổng đã trả (${formatVND(b.total)}).`);
+    if (b.transactionId && !(await d.repo.getTransaction(userId, b.transactionId))) throw new HttpError(404, 'not_found', 'Không tìm thấy giao dịch');
+    const split = await d.repo.createSplit(
+      {
+        userId,
+        code: newCode(),
+        title: b.title,
+        total: b.total,
+        payeeBank: b.payee.bankCode,
+        payeeAccount: b.payee.account,
+        payeeName: transferMemo(b.payee.name),
+        transactionId: b.transactionId ?? null,
+      },
+      b.members.map((m) => ({ name: m.name, amount: m.amount, items: m.items || null })),
+    );
+    const got = (await d.repo.getSplit(userId, split.id))!;
+    res.status(201).json(splitView(got.split, got.members));
+  });
+
+  r.get('/splits', auth, async (_req, res) => {
+    const all = await d.repo.listSplits(userIdOf(res));
+    const body: SplitsResponse = { splits: all.map((x) => splitView(x.split, x.members)), reminders: remindersOf(all) };
+    res.json(body);
+  });
+
+  r.post('/splits/:id/members/:mid', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ paid: z.boolean() }).parse(req.body);
+    const got = await d.repo.getSplit(userId, String(req.params.id));
+    const m = got?.members.find((x) => x.id === req.params.mid);
+    if (!got || !m) throw new HttpError(404, 'not_found', 'Không tìm thấy');
+    await d.repo.updateSplitMember(userId, got.split.id, m.id, b.paid ? { paid: m.amount, paidAt: new Date().toISOString(), note: 'Bạn đánh dấu đã trả.' } : { paid: 0, paidAt: null, note: null });
+    const after = (await d.repo.getSplit(userId, got.split.id))!;
+    res.json(splitView(after.split, after.members));
+  });
+
+  r.delete('/splits/:id', auth, async (req, res) => {
+    if (!(await d.repo.deleteSplit(userIdOf(res), String(req.params.id)))) throw new HttpError(404, 'not_found', 'Không tìm thấy');
+    res.status(204).end();
+  });
+
+  // Tiền về (mô phỏng người khác quét QR và chuyển): ghi khoản thu "Được trả lại / chia tiền" rồi đối chiếu.
+  r.post('/splits/incoming', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z
+      .object({ senderName: z.string().trim().min(1).max(60), amount: Money, memo: z.string().trim().max(60).optional().default('') })
+      .parse(req.body);
+    const match = await applyIncoming(d.repo, userId, b);
+    await d.repo.addTransaction({
+      userId,
+      amount: b.amount,
+      category: 'income_repay' as never,
+      merchant: `${transferMemo(b.senderName)} · Chuyển khoản •••• ${String(randomInt(10000)).padStart(4, '0')}`,
+      date: todayVN(),
+      description: b.memo || null,
+      isIncome: true,
+    });
+    const got = match.splitId ? await d.repo.getSplit(userId, match.splitId) : null;
+    const body: SplitIncomingResponse = { match, split: got ? splitView(got.split, got.members) : null };
+    res.json(body);
+  });
+
+  return r;
+}

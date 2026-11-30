@@ -43,6 +43,12 @@ import type {
   TransferCreateRequest,
   TransferCreateResponse,
   TransfersRecentResponse,
+  SplitsResponse,
+  SplitParseResponse,
+  SplitCreateRequest,
+  SplitView,
+  SplitIncomingRequest,
+  SplitIncomingResponse,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
@@ -258,6 +264,13 @@ export const api = {
   transferSuggest: (b: TransferSuggestRequest) => call<TransferSuggestResponse>('/transfers/suggest', post(b)),
   transfer: (b: TransferCreateRequest) => call<TransferCreateResponse>('/transfers', post(b)),
   transfersRecent: () => call<TransfersRecentResponse>('/transfers/recent'),
+  splits: () => call<SplitsResponse>('/splits'),
+  splitParse: (text: string) => call<SplitParseResponse>('/splits/parse', post({ text })),
+  splitParseImage: (image: string) => call<SplitParseResponse>('/splits/parse-image', post({ image }), 30_000),
+  splitCreate: (b: SplitCreateRequest) => call<SplitView>('/splits', post(b)),
+  splitMark: (id: string, memberId: string, paid: boolean) => call<SplitView>(`/splits/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`, post({ paid })),
+  splitDelete: (id: string) => call<void>(`/splits/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  splitIncoming: (b: SplitIncomingRequest) => call<SplitIncomingResponse>('/splits/incoming', post(b)),
   tts,
   categorize: (merchant: string, description: string) =>
     call<CategorizeResponse>(`/categorize?${new URLSearchParams({ ...(merchant ? { merchant } : {}), ...(description ? { description } : {}) })}`),

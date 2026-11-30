@@ -114,4 +114,37 @@ export const bankLinks = pgTable(
   (t) => [uniqueIndex('bank_link_user_account').on(t.userId, t.bankCode, t.last4)],
 );
 
+/** Chia tiền nhóm. payee_account là tài khoản nhận của chính người dùng (để tạo VietQR). */
+export const splits = pgTable(
+  'splits',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    code: varchar('code', { length: 8 }).notNull(),
+    title: varchar('title', { length: 80 }).notNull(),
+    total: bigint('total', { mode: 'number' }).notNull(),
+    payeeBank: varchar('payee_bank', { length: 16 }).notNull(),
+    payeeAccount: varchar('payee_account', { length: 19 }).notNull(),
+    payeeName: varchar('payee_name', { length: 60 }).notNull(),
+    transactionId: uuid('transaction_id'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [index('split_user').on(t.userId)],
+);
+
+export const splitMembers = pgTable(
+  'split_members',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    splitId: uuid('split_id').notNull().references(() => splits.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 40 }).notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    items: varchar('items', { length: 160 }),
+    paid: bigint('paid', { mode: 'number' }).notNull().default(0),
+    paidAt: timestamp('paid_at', { withTimezone: true, mode: 'string' }),
+    note: varchar('note', { length: 300 }),
+  },
+  (t) => [index('split_member_split').on(t.splitId)],
+);
+
 export * from './groupSchema';

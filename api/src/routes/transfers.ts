@@ -22,6 +22,8 @@ import { buildCategoryViews } from '../services/budget';
 import { BANKS, bankOf } from '../services/bankLink';
 import { labelText, suggestLabel } from '../services/labelSuggest';
 import { evaluateAlert } from '../services/reallocation';
+import { matchIncoming } from '../services/splitMatch';
+import { applyIncoming, openDebts } from './splits';
 
 /**
  * Chuyển / nhận tiền MÔ PHỎNG (không có tiền thật đi đâu): gợi ý nhãn trước khi xác nhận, ghi vào sổ khi xác nhận.
@@ -93,7 +95,15 @@ export function transfersRouter(repo: Repo, auth: RequestHandler): Router {
     const userId = userIdOf(res);
     const b = Body.parse(req.body);
     const c = await context(userId, b);
+    // Khoản nhận: thử đối chiếu với người đang nợ trong khoản chia nhóm (chỉ để gợi ý, chưa đánh dấu).
+    let debtMatch: { decision: 'auto' | 'confirm'; reason: string } | null = null;
+    if (b.direction === 'in') {
+      const m = matchIncoming(await openDebts(repo, userId), { senderName: c.name, amount: b.amount, memo: b.note });
+      if (m.debt && m.decision !== 'none')
+        debtMatch = { decision: m.decision, reason: `Khớp phần ${m.debt.name} còn nợ ${m.debt.owed.toLocaleString('vi-VN')}đ trong "${m.debt.splitTitle}".` };
+    }
     const suggestion = suggestLabel({
+      debtMatch,
       direction: b.direction,
       name: c.name,
       counterpartyKey: c.counterpartyKey,
@@ -150,7 +160,9 @@ export function transfersRouter(repo: Repo, auth: RequestHandler): Router {
     const t = labelText(b.label as TransferLabelKey, c.categories);
     const remembered =
       b.suggested_label && b.suggested_label !== b.label ? `Ví sẽ nhớ: lần sau ${income ? 'nhận từ' : 'chuyển cho'} ${c.name} sẽ gợi ý ${t}.` : null;
-    const body: TransferCreateResponse = { transfer: view(tx, c.categories), alert, remembered };
+    // Tiền nhóm trả lại: đối chiếu và tự đánh dấu người đã trả.
+    const splitMatch = income && b.label === 'income_repay' ? await applyIncoming(repo, userId, { senderName: c.name, amount: b.amount, memo: b.note }) : null;
+    const body: TransferCreateResponse = { transfer: view(tx, c.categories), alert, remembered, splitMatch };
     res.status(201).json(body);
   });
 

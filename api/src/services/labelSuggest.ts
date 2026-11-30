@@ -42,6 +42,8 @@ export interface LabelInput {
   categories: { key: CategoryKey; label: string }[];
   /** Lịch sử (chi và thu) ~6 tháng. */
   history: TransactionRow[];
+  /** Khoản nhận khớp một người đang nợ trong khoản chia nhóm (đối chiếu ở splitMatch). */
+  debtMatch?: { decision: 'auto' | 'confirm'; reason: string } | null;
 }
 
 const norm = (s: string) => normalizeVN(s).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -140,6 +142,7 @@ export function suggestLabel(i: LabelInput): LabelSuggestion {
     }
   } else {
     // Khoản thu: nội dung, công ty quanh ngày lương, sàn TMĐT hoàn tiền, người mình từng chuyển tiền ăn.
+    if (i.debtMatch) add('split', 'income_repay', i.debtMatch.decision === 'auto' ? 4 : 2.4, i.debtMatch.reason);
     for (const r of INCOME_NOTE_RULES) if (note && r.re.test(note)) add('note', r.label, 2.6, `Nội dung "${i.note.trim()}" là ${r.what}.`);
     const dom = Number(i.today.slice(8, 10));
     const nearPayday = Math.min(Math.abs(dom - i.payday), 31 - Math.abs(dom - i.payday)) <= 2;
