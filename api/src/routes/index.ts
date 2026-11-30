@@ -27,6 +27,7 @@ import {
 } from '@app/shared';
 import type { Config } from '../config';
 import { challengeRouter } from './challenge';
+import { wrappedRouter } from './wrapped';
 import { groupRouter } from './group';
 import type { ExternalSources } from '../external';
 import { handleChat } from '../chat/orchestrator';
@@ -634,6 +635,7 @@ export function buildRouter(d: Deps): Router {
   });
 
   r.use(challengeRouter(d.repo, auth));
+  r.use(wrappedRouter(d.repo, auth));
   r.use(groupRouter(d.repo, auth));
 
   return r;

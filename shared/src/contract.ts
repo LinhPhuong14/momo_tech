@@ -572,3 +572,40 @@ export interface ChallengeResponse {
   /** Huy hiệu vừa đạt ở lần gọi này. */
   just_earned: ChallengeBadgeCode[];
 }
+
+// ───────── Tổng kết tháng ─────────
+export type WrappedCardKind = 'top_category' | 'biggest_day' | 'reallocations' | 'longest_streak' | 'vs_prev';
+export interface WrappedCard {
+  kind: WrappedCardKind;
+  title: string;
+  /** Con số chính của thẻ, đã định dạng ("42%", "×3,2", "9 ngày"). */
+  value: string;
+  /** Dòng phụ dưới con số (tên danh mục, ngày…). */
+  detail: string;
+  /** Một câu diễn đạt; mọi con số trong câu do hệ thống tính. */
+  line: string;
+  icon: string;
+}
+/** Chỉ phần trăm và số đếm: dùng để vẽ ảnh chia sẻ, không có số tiền tuyệt đối hay tên. */
+export interface WrappedShare {
+  month: string;
+  top_category: { label: string; pct: number } | null;
+  biggest_day_ratio: number | null;
+  reallocations: number;
+  longest_streak: number;
+  /** % thay đổi tổng chi so với tháng trước; null khi tháng trước không có chi tiêu. */
+  change_pct: number | null;
+}
+/** GET /api/wrapped?month=YYYY-MM (mặc định tháng trước). */
+export interface WrappedResponse {
+  month: string;
+  /** false khi tháng chưa kết thúc hoặc có ít hơn WRAPPED_MIN_DAYS ngày có chi tiêu. */
+  available: boolean;
+  reason: 'not_ended' | 'too_few_days' | null;
+  active_days: number;
+  cards: WrappedCard[];
+  share: WrappedShare | null;
+}
+export const WRAPPED_MIN_DAYS = 10;
+/** Thẻ mời xem tổng kết hiện trên Tổng quan từ ngày 1 tới ngày này của tháng mới. */
+export const WRAPPED_PROMO_DAYS = 7;

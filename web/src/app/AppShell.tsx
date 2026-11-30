@@ -25,6 +25,7 @@ import { Account } from '../pages/Account';
 import { Streak } from '../pages/Streak';
 import { Suggestions } from '../pages/Suggestions';
 import { Transactions } from '../pages/Transactions';
+import { Wrapped } from '../pages/Wrapped';
 import { Group } from '../pages/Group';
 import { Link, navigate, useLocation } from '../router';
 import { clearSession, getSession, updateSessionUser, type SessionUser } from '../session';
@@ -229,6 +230,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <Streak />;
     case '/transactions':
       return <Transactions />;
+    case '/wrapped':
+      return <Wrapped />;
     case '/group':
       return <Group />;
     case '/settings':

@@ -171,3 +171,10 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
   **Lý do:** nối dài vòng tạo thói quen của streak bằng một mục tiêu cụ thể theo danh mục; mức lấy từ lịch sử của chính người đó nên vừa sức, và người hay vượt nhận mức nhẹ hơn như thang mốc streak.
 - **Phương án:** API `GET /api/challenge`, `POST /api/challenge/{accept,swap,skip}`; bảng `weekly_challenges` (migration 0004). Đề xuất được tạo khi đọc, tuần đã qua được chốt ở lần đọc kế tiếp (không cron). Huy hiệu `challenge_1/3/5/10` theo số tuần thắng, chỉ trao cho tuần đã kết thúc. Contract thêm `ChallengeResponse`, `WeeklyChallenge`, `CHALLENGE_MILESTONES`, không đổi field cũ.
   **Lý do:** đúng ràng buộc không cron của Render free tier; chỉ chốt tuần đã đóng nên xoá giao dịch giữa tuần không lách được huy hiệu.
+
+## 2026-11-30 · Tổng kết tháng
+
+- **Phương án:** `GET /api/wrapped?month=YYYY-MM` (mặc định tháng trước, xem lại 12 tháng) trả tối đa 5 thẻ: danh mục chi nhiều nhất (% trên chi linh hoạt), ngày chi lớn nhất (gấp bao nhiêu lần trung vị ngày), số lần cân lại ngân sách, chuỗi streak dài nhất trong tháng, so với tháng trước (% tổng chi và danh mục giảm nhiều nhất). Chỉ có khi tháng đã kết thúc và có ít nhất 10 ngày ghi chi tiêu. Tính khi đọc, không lưu.
+  **Lý do:** chi linh hoạt (không tính Hoá đơn và khoản thu) theo đúng quy ước của streak, để thẻ "chi nhiều nhất" nói điều người dùng còn điều chỉnh được; ngưỡng 10 ngày tránh tổng kết từ dữ liệu quá mỏng.
+- **Phương án:** màn `/wrapped` dạng thẻ toàn màn trên nền dải magenta, chuyển thẻ bằng chạm, nút hoặc phím mũi tên, không tự chạy. Thẻ mời xem hiện trên Tổng quan từ ngày 1 tới ngày 7. Ảnh chia sẻ vẽ bằng canvas (Web Share, không hỗ trợ thì tải về) và chỉ có phần trăm, số ngày, số lần, không có số tiền hay tên.
+  **Lý do:** dễ chia sẻ mà không lộ tài chính cá nhân; không tự chạy để người đọc chậm vẫn kịp và đúng yêu cầu giảm chuyển động. Câu diễn đạt hiện là câu mẫu, sẽ chuyển sang LLM qua bộ chặn số khi phần prompt sẵn sàng.

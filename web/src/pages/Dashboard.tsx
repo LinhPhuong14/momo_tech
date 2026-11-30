@@ -6,6 +6,7 @@ import { dashboardHref, MONTHS_BACK, shiftMonth, viewMonthOf } from '../app/mont
 import { CategoryRow, QuickAction } from '../components/Budget';
 import { ChallengeCard } from '../components/ChallengeCard';
 import { GroupCard } from '../components/GroupCard';
+import { WrappedPromo } from '../components/WrappedPromo';
 import { InsightPanel } from '../components/InsightPanel';
 import { Icon } from '../components/Icon';
 import { Flame } from '../components/StreakArt';
@@ -136,6 +137,7 @@ export function Dashboard() {
 
       {!isPast && <InsightPanel />}
 
+      {!isPast && <WrappedPromo />}
       {!isPast && <ChallengeCard />}
       {!isPast && <GroupCard className="mx-4 mt-5" />}
 
