@@ -2,6 +2,8 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { CATEGORY_ICONS, CATEGORY_LABELS, isDefaultCategory, WRAPPED_MIN_DAYS, type CategoryKey, type WrappedResponse } from '@app/shared';
 import type { BudgetRow, Repo } from '../data/types';
+import type { LlmGateway } from '../llm/gateway';
+import { phraseWrapped } from '../llm/wrapped';
 import { addDays, addMonths, currentMonthVN, daysInMonth, firstDayOfMonth, monthOf, previousMonth } from '../lib/time';
 import { HttpError, userIdOf } from '../middleware/auth';
 import { streakHistory } from '../services/streak';
@@ -12,8 +14,11 @@ export const WRAPPED_MONTHS_BACK = 12;
 /** Đủ cho cửa sổ hồ sơ streak (30 ngày) trước ngày đầu tháng. */
 const STREAK_PAD_DAYS = 40;
 
-/** Tổng kết tháng (GET /api/wrapped?month=YYYY-MM, mặc định tháng trước). Tính khi đọc, không lưu. */
-export function wrappedRouter(repo: Repo, auth: RequestHandler): Router {
+/**
+ * Tổng kết tháng (GET /api/wrapped?month=YYYY-MM, mặc định tháng trước). Tính khi đọc, không lưu.
+ * Có `llm` thì câu `line` của từng thẻ được viết lại (llm/wrapped.ts); lỗi hoặc bị chặn thì giữ câu mẫu.
+ */
+export function wrappedRouter(repo: Repo, auth: RequestHandler, llm?: LlmGateway): Router {
   const r = Router();
 
   r.get('/wrapped', auth, async (req, res) => {
@@ -58,7 +63,8 @@ export function wrappedRouter(repo: Repo, auth: RequestHandler): Router {
       streakDays: streakHistory({ today: last, txns, budgets, override }, daysInMonth(month)),
       label,
     });
-    const body: WrappedResponse = { month, available: true, reason: null, active_days: w.activeDays, cards: w.cards, share: w.share };
+    const cards = llm ? await phraseWrapped(llm, w.cards) : w.cards;
+    const body: WrappedResponse = { month, available: true, reason: null, active_days: w.activeDays, cards, share: w.share };
     res.json(body);
   });
 

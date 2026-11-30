@@ -635,7 +635,7 @@ export function buildRouter(d: Deps): Router {
   });
 
   r.use(challengeRouter(d.repo, auth));
-  r.use(wrappedRouter(d.repo, auth));
+  r.use(wrappedRouter(d.repo, auth, d.llm));
   r.use(groupRouter(d.repo, auth));
 
   return r;

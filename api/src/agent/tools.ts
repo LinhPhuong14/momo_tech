@@ -2,6 +2,7 @@ import {
   CATEGORY_LABELS,
   formatVND,
   isFixedCost,
+  PET_SHOP,
   PRIORITY_LABELS,
   type ChatIntent,
   type DefaultCategoryKey,
@@ -15,7 +16,7 @@ import type { Repo } from '../data/types';
 import { OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmToolSpec } from '../llm/types';
 import { normalizeVN } from '../lib/text';
-import { neutralize } from './policy';
+import { neutralize, safeLabel } from './policy';
 import type { ExternalSources } from '../external';
 import { ExternalError } from '../external/http';
 import { extractMoneyAmounts } from '../lib/money';
@@ -23,6 +24,8 @@ import { addDays, formatTimeVN, previousMonth, weekStartOf } from '../lib/time';
 import { buildCategoryViews } from '../services/budget';
 import { frequencyVsTicket, weekdayBreakdown } from '../services/analysis';
 import { forecastCategories } from '../services/insights';
+import { dailySpend } from '../services/challenge';
+import { groupStreak, petMood, petStage, spendByDay } from '../services/group';
 import { planSavings, spentMap } from '../services/planning';
 import { suggestReallocation } from '../services/reallocation';
 import { computeStreak, lookbackDays, lookbackMonths, nextMilestone } from '../services/streak';
@@ -744,6 +747,91 @@ const getStreakStatus: AgentTool<Record<string, never>> = {
   },
 };
 
+const CHALLENGE_STATUS: Record<string, string> = {
+  offered: 'đang được đề xuất, chưa nhận',
+  active: 'đang tham gia',
+  skipped: 'đã bỏ qua',
+  won: 'đã thắng',
+  lost: 'chưa đạt',
+};
+
+const getChallenge: AgentTool<Record<string, never>> = {
+  name: 'get_challenge',
+  kind: 'finance',
+  description:
+    'Thử thách tuần (thứ hai → chủ nhật) của người dùng: danh mục, mức trần cả tuần, đã chi bao nhiêu, còn mấy ngày, trạng thái (đề xuất/đang tham gia/thắng/chưa đạt). Dùng cho câu hỏi về thử thách tuần. Chỉ đọc: muốn nhận, đổi hay bỏ qua thử thách thì người dùng bấm trên thẻ ở Tổng quan.',
+  schema: z.object({}).strict(),
+  async run(_args, { repo, userId, ctx }) {
+    const ws = weekStartOf(ctx.today);
+    const row = await repo.getChallenge(userId, ws);
+    if (!row) {
+      return { amounts: [], content: json({ thu_thach: null, ghi_chu: 'Tuần này chưa có thử thách. Mở Tổng quan để xem đề xuất.' }) };
+    }
+    const txns = await repo.listTransactions(userId, ws, ctx.today);
+    const spent = dailySpend(txns, row.category, ws).reduce((a, b) => a + b, 0);
+    const label = ctx.categories.find((c) => c.key === row.category)?.label ?? CATEGORY_LABELS[row.category as DefaultCategoryKey] ?? row.category;
+    const daysLeft = Math.max(0, 7 - (Math.round((Date.parse(ctx.today) - Date.parse(ws)) / 86_400_000)));
+    const left = row.target - spent;
+    return {
+      amounts: [row.target, spent, Math.abs(left)],
+      content: json({
+        tuan: `${ws} → ${addDays(ws, 6)}`,
+        danh_muc: label,
+        tran_ca_tuan: money(row.target),
+        da_chi: money(spent),
+        ...(left < 0 ? { vuot: money(-left) } : { con_lai: money(left) }),
+        so_ngay_con_lai: daysLeft,
+        trang_thai: CHALLENGE_STATUS[row.status] ?? row.status,
+      }),
+    };
+  },
+};
+
+const PET_MOOD_LABELS: Record<string, string> = { happy: 'vui', calm: 'bình thường', sleepy: 'buồn ngủ (chuỗi vừa đứt)' };
+
+const getGroupStatus: AgentTool<Record<string, never>> = {
+  name: 'get_group_status',
+  kind: 'finance',
+  description:
+    'Chuỗi chung của nhóm/cặp người dùng đang tham gia: tên nhóm, chuỗi ngày chung, % hạn mức ngày đã dùng hôm nay của từng thành viên, giai đoạn và tâm trạng của thú nuôi. Không có số tiền của người khác. Dùng cho câu hỏi về nhóm, chuỗi chung, thú nuôi. Chỉ đọc: tạo nhóm, mời, nhắc, xin miễn thì người dùng làm ở màn Nhóm.',
+  schema: z.object({}).strict(),
+  async run(_args, { repo, userId, ctx }) {
+    const g = repo.groups;
+    const mine = await g.getMembership(userId);
+    const group = mine ? await g.getGroup(mine.groupId) : null;
+    if (!mine || !group) return { amounts: [], content: json({ nhom: null, ghi_chu: 'Người dùng chưa tham gia nhóm nào.' }) };
+    const today = ctx.today;
+    const [members, days, items] = await Promise.all([g.listMembers(group.id), g.listDays(group.id, 400), g.listPetItems(group.id)]);
+    const spentToday = await Promise.all(
+      members.map(async (m) => spendByDay(await repo.listTransactions(m.userId, today, today)).spent.get(today) ?? 0),
+    );
+    const streak = groupStreak(days);
+    const stage = petStage(group.petXp);
+    const fedToday = items.some((i) => i.date === today && PET_SHOP.find((p) => p.code === i.itemCode)?.kind === 'food');
+    const me = members.findIndex((m) => m.userId === userId);
+    let n = 1;
+    // Không gửi tên người khác cho model: gọi là "Thành viên 2, 3…"; chỉ % hạn mức, không số tiền của người khác.
+    const view = members.map((m, i) => ({
+      thanh_vien: i === me ? 'Bạn' : `Thành viên ${++n}`,
+      phan_tram_han_muc_hom_nay: m.cap > 0 ? Math.round(((spentToday[i] ?? 0) / m.cap) * 100) : 0,
+    }));
+    const my = members[me]!;
+    const mySpent = spentToday[me] ?? 0;
+    return {
+      amounts: [my.cap, mySpent, Math.abs(my.cap - mySpent)],
+      content: json({
+        nhom: safeLabel(group.name),
+        so_thanh_vien: members.length,
+        chuoi_chung_ngay: streak,
+        hom_nay: view,
+        cua_ban: { han_muc_ngay: money(my.cap), da_chi: money(mySpent) },
+        thu_nuoi: { giai_doan: stage.label, tam_trang: PET_MOOD_LABELS[petMood(streak, days[0]?.status === 'broken', fedToday)] },
+        ghi_chu: 'Chuỗi chung giữ khi mọi người trong nhóm không vượt hạn mức ngày của mình.',
+      }),
+    };
+  },
+};
+
 /** Thao tác ghi người dùng tự làm trong app; agent chỉ hướng dẫn (ADR-003: agent không ghi dữ liệu). */
 export const APP_ACTION_REPLIES = {
   add_transaction: 'Trợ lý chỉ xem và gợi ý, chưa ghi giao dịch thay bạn được. Bạn bấm nút + ở giữa thanh dưới, nhập số tiền và chọn danh mục là xong nhé.',
@@ -792,6 +880,8 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   breakdownByWeekday,
   planSavingsGoal,
   getStreakStatus,
+  getChallenge,
+  getGroupStatus,
   getSpendingTrend,
   getExchangeRate,
   webSearch,

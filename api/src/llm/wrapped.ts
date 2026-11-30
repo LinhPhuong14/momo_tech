@@ -1,0 +1,65 @@
+import { z } from 'zod';
+import type { WrappedCard } from '@app/shared';
+import { outputViolation } from '../agent/policy';
+import { extractMoneyAmounts } from '../lib/money';
+import type { LlmGateway } from './gateway';
+import { checkNumbers } from './numberGuard';
+
+/**
+ * Viết lại câu `line` của các thẻ Tổng kết tháng cho tự nhiên hơn. Một lần gọi cho mọi thẻ, timeout ~2s.
+ * Đầu vào chỉ có kind, title, value, detail và câu mẫu (không merchant, không tên người). Mỗi câu mới phải qua number guard
+ * (chỉ được dùng số tiền có sẵn trong chính thẻ đó), không đổi các số khác (%, ×, số ngày), và qua outputViolation;
+ * câu nào không đạt hoặc lỗi/quá giờ thì giữ câu mẫu. Ảnh chia sẻ dùng `share`, không dùng `line`.
+ */
+
+export const WRAPPED_TIMEOUT_MS = 2000;
+export const WRAPPED_MAX_CHARS = 180;
+
+const SYSTEM = `Bạn viết lại câu mô tả cho các thẻ "Tổng kết tháng" của một ứng dụng quản lý ngân sách.
+- Mỗi thẻ: giữ nguyên mọi con số, phần trăm, số ngày, ngày tháng và tên danh mục có trong thẻ; không thêm số mới.
+- Tiếng Việt, ấm áp, xưng "bạn", tối đa 25 từ, một câu, không emoji, không dấu ngoặc kép.
+- Trả JSON {"lines": ["câu thẻ 1", "câu thẻ 2", ...]} đúng số thẻ và đúng thứ tự.`;
+
+const Out = z.object({ lines: z.array(z.string().max(400)) });
+
+/** Các "số" không phải tiền (42%, ×3,2, 9 ngày, 12/11): câu mới phải giữ đúng tập này. */
+function plainNumbers(s: string): string[] {
+  return (s.match(/\d+(?:[.,]\d+)?/g) ?? []).sort();
+}
+
+function acceptable(card: WrappedCard, line: string): boolean {
+  if (!line || line.length > WRAPPED_MAX_CHARS) return false;
+  const source = `${card.title} ${card.value} ${card.detail} ${card.line}`;
+  if (!checkNumbers(line, extractMoneyAmounts(source)).ok) return false;
+  // Mọi chuỗi số trong câu mới phải có trong thẻ (chặn đổi %, số ngày, ngày tháng).
+  const allowed = new Set(plainNumbers(source));
+  if (plainNumbers(line).some((n) => !allowed.has(n))) return false;
+  return outputViolation(line, []) === null;
+}
+
+export async function phraseWrapped(llm: LlmGateway, cards: WrappedCard[], timeoutMs = WRAPPED_TIMEOUT_MS): Promise<WrappedCard[]> {
+  if (cards.length === 0 || llm.providerName === 'mock') return cards;
+  const input = cards.map((c, i) => ({ the: i + 1, loai: c.kind, tieu_de: c.title, so_lieu: c.value, chi_tiet: c.detail, cau_mau: c.line }));
+  try {
+    const { data } = await Promise.race([
+      llm.completeJson({
+        tag: 'wrapped',
+        tier: 'fast',
+        system: SYSTEM,
+        messages: [{ role: 'user', content: JSON.stringify(input) }],
+        maxTokens: 120 * cards.length,
+        temperature: 0.5,
+        mock: () => JSON.stringify({ lines: cards.map((c) => c.line) }),
+      }),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs)),
+    ]);
+    const parsed = Out.safeParse(data);
+    if (!parsed.success || parsed.data.lines.length !== cards.length) return cards;
+    return cards.map((c, i) => {
+      const line = parsed.data.lines[i]!.replace(/[*#`"“”]/g, '').replace(/\s+/g, ' ').trim();
+      return acceptable(c, line) ? { ...c, line } : c;
+    });
+  } catch {
+    return cards;
+  }
+}

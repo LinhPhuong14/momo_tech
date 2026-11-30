@@ -129,6 +129,7 @@ for (const suite of suites) {
     derived.push(...(await runTool('breakdown_by_weekday', { category: c.key }, { repo, userId: USER, ctx })).amounts);
   }
   derived.push(...(await runTool('breakdown_by_weekday', {}, { repo, userId: USER, ctx })).amounts);
+  for (const name of ['get_challenge', 'get_group_status']) derived.push(...(await runTool(name, {}, { repo, userId: USER, ctx })).amounts);
   const streak = (await runTool('get_streak_status', {}, { repo, userId: USER, ctx })).amounts;
   const spending = (
     await Promise.all((['today', 'week', '7d', 'month'] as const).map((period) => runTool('get_spending', { period }, { repo, userId: USER, ctx })))
