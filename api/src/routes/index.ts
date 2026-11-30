@@ -49,6 +49,7 @@ import { platformLinks } from '../services/platformLinks';
 import { matchVouchers } from '../services/vouchers';
 import { evaluateAlert, suggestReallocation } from '../services/reallocation';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
+import { seedDemoGroup } from '../services/demoGroup';
 import { periodInfo } from '../services/period';
 import { buildAssistantRouter } from './assistant';
 import { autoGoal, computeStreak, lookbackDays, lookbackMonths, nextMilestone, planReason, streakHistory, type StreakInput } from '../services/streak';
@@ -120,6 +121,20 @@ export function buildRouter(d: Deps): Router {
     return { budgets, txns, alerts, views: buildCategoryViews(budgets, txns, alerts) };
   }
 
+  /** Nhóm mẫu là phần phụ của demo: lỗi thì vẫn cho vào app, chỉ thiếu nhóm. */
+  async function withDemoGroup(user: UserRow) {
+    try {
+      await seedDemoGroup(d.repo, user, todayVN());
+    } catch (e) {
+      console.error('[demo] seed group failed', e);
+    }
+  }
+  async function demoClone(template: 'demo1' | 'demo2') {
+    const user = await d.repo.cloneDemo(template);
+    await withDemoGroup(user);
+    return user;
+  }
+
   // ───── Health ─────
   r.get('/health', (_req, res) => {
     res.json({ ok: true, provider: d.llm.providerName, dataSource: d.cfg.DATA_SOURCE, tts: d.tts?.provider ?? 'none', llmUsage: d.llm.usage });
@@ -185,7 +200,7 @@ export function buildRouter(d: Deps): Router {
     const demo = Object.hasOwn(DEMO_LOGINS, b.email) ? DEMO_LOGINS[b.email] : undefined;
     if (demo && d.cfg.DEMO_MODE) {
       if (!safeEqual(b.password, DEMO_PASSWORD)) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
-      return res.json(session(await d.repo.cloneDemo(demo), true));
+      return res.json(session(await demoClone(demo), true));
     }
     const user = await d.repo.findUserByEmail(b.email);
     if (!user?.passwordHash) throw new HttpError(404, 'no_account', MSG.noAccount);
@@ -420,12 +435,15 @@ export function buildRouter(d: Deps): Router {
   r.post('/demo/clone', async (req, res) => {
     if (!d.cfg.DEMO_MODE) throw new HttpError(404, 'not_found', 'Tắt ở chế độ này');
     const { account } = z.object({ account: z.enum(['demo1', 'demo2']) }).parse(req.body);
-    const user = await d.repo.cloneDemo(account);
+    const user = await demoClone(account);
     res.status(201).json({ token: signToken(user.id, d.cfg.JWT_SECRET), user: { id: user.id, name: user.name } });
   });
   r.post('/demo/reset', auth, async (_req, res) => {
     if (!d.cfg.DEMO_MODE) throw new HttpError(404, 'not_found', 'Tắt ở chế độ này');
-    await d.repo.resetDemo(userIdOf(res));
+    const userId = userIdOf(res);
+    await d.repo.resetDemo(userId);
+    const user = await d.repo.getUser(userId);
+    if (user) await withDemoGroup(user);
     res.json({ ok: true });
   });
 

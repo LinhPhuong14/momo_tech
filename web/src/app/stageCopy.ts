@@ -98,5 +98,6 @@ export const DEMO_STAGE_COPY: StageCopy = {
     { icon: 'utensils', title: 'Minh Anh', body: 'Thêm 390.000đ vào Ăn uống. Ví hoảng, rồi gợi ý chuyển tiền từ Giải trí.' },
     { icon: 'flame', title: 'Quang Huy', body: '6 ngày liền chi đúng mục tiêu, Ví đang ăn mừng.' },
     { icon: 'chat', title: 'Trợ lý', body: 'Hỏi "Ngân sách tháng này?" hoặc "Hôm nay ăn gì với 150k?".' },
+    { icon: 'users', title: 'Nhóm mẫu', body: 'Mỗi tài khoản có sẵn nhóm "Phòng 302" 3 người đang giữ chuỗi 9 ngày. Thảo Vy đang chờ bạn duyệt lý do xin miễn.' },
   ],
 };
