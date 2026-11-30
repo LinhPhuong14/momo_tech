@@ -122,7 +122,7 @@ function Over({
       </div>
 
       {data.noSource ? (
-        <div className="mt-4 rounded-panel border border-line bg-white p-4 shadow-panel">
+        <div className="mt-4 rounded-panel bg-white p-4 shadow-panel">
           <p className="text-[16px] font-bold">Hầu hết ngân sách tháng này đã được phân bổ hết</p>
           <p className="mt-1 text-[14px] text-body">Không còn danh mục nào dư để chuyển sang. Bạn có thể nâng tổng ngân sách tháng này.</p>
           <button
@@ -193,7 +193,7 @@ function Applied({ result, dash, mood }: { result: { s: Suggestion; at: string }
           Chuyển {formatVND(s.transferAmount)} từ {s.fromLabel} sang {s.toLabel} lúc {result.at}
         </p>
       </div>
-      <ul className="mt-5 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
+      <ul className="mt-5 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
         {[to, from].map(
           (c) =>
             c &&

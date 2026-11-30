@@ -107,7 +107,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
           Khi một mục bị vượt, Ví gợi ý lấy bớt từ mục ưu tiên Thấp trước. Để trống mục nào không cần theo dõi.
         </p>
 
-        <ul className="mt-3 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
+        <ul className="mt-3 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
           {rows.map((r, i) => {
             const bad = parsed[i] === 'invalid';
             const id = `amt-${r.key}`;
@@ -251,7 +251,7 @@ function AddCategory({ labels, onAdd, onCancel }: { labels: string[]; onAdd: (la
   };
 
   return (
-    <div className="sheet-in mt-3 rounded-panel border border-line bg-white p-4 shadow-panel">
+    <div className="sheet-in mt-3 rounded-panel bg-white p-4 shadow-panel">
       <label htmlFor="new-cat" className="text-[13px] font-semibold text-body">
         Tên danh mục
       </label>

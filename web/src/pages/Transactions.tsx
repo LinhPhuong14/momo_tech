@@ -95,7 +95,7 @@ export function Transactions() {
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto pb-8">
-        <section className="border-b border-line bg-white px-4 pb-3 pt-3">
+        <section className="px-4 pb-2 pt-1">
           <MonthSwitch month={month} current={current} payday={dash?.period?.payday} onChange={(m) => navigate(m === current ? '/transactions' : `/transactions?month=${m}`, { replace: true })} />
           {shown && (
             <p className="num mt-1 text-center text-[13px] text-body" aria-live="polite">
@@ -141,7 +141,7 @@ export function Transactions() {
                   <h2 className="text-[13px] font-bold text-body">{dayLabel(d.date, today)}</h2>
                   <p className="num text-[13px] text-body">{formatVND(d.total)}</p>
                 </div>
-                <ul className="mt-1.5 divide-y divide-line rounded-panel border border-line bg-white shadow-panel">
+                <ul className="mt-1.5 divide-y divide-line rounded-panel bg-white shadow-panel">
                   {d.items.map((t) => (
                     <li key={t.id}>
                       <Row t={t} onEdit={editable ? () => setEditing(t) : undefined} />

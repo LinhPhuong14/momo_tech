@@ -140,7 +140,7 @@ export function Splits() {
                 <li key={s.id}>
                   <button
                     onClick={() => setOpenId(s.id)}
-                    className="press rise-in w-full rounded-panel border border-line bg-white p-4 text-left shadow-panel hover:border-primary/40"
+                    className="press rise-in w-full rounded-panel bg-white p-4 text-left shadow-panel hover:border-primary/40"
                     style={{ '--i': i } as CSSProperties}
                   >
                     <span className="flex items-baseline justify-between gap-2">
@@ -230,7 +230,7 @@ function SplitDetail({ split, onBack, onChanged, onDeleted }: { split: SplitView
     <div className="flex h-full flex-col">
       <PageHeader title={split.title} onBack={onBack} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-10 pt-4">
-        <section className="rounded-panel border border-line bg-white p-4 shadow-panel">
+        <section className="rounded-panel bg-white p-4 shadow-panel">
           <div className="flex items-baseline justify-between">
             <p className="text-[12.5px] font-semibold text-body">Đã thu</p>
             <p className="num text-[12.5px] text-body">Mã {split.code}</p>
@@ -246,7 +246,7 @@ function SplitDetail({ split, onBack, onChanged, onDeleted }: { split: SplitView
 
         <ul className="space-y-2.5" aria-label="Thành viên">
           {split.members.map((m) => (
-            <li key={m.id} className="rounded-panel border border-line bg-white p-3.5 shadow-panel">
+            <li key={m.id} className="rounded-panel bg-white p-3.5 shadow-panel">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[15px] font-bold text-heading">{m.name}</p>
@@ -322,7 +322,7 @@ function QrView({ split, m, onBack }: { split: SplitView; m: SplitMemberView; on
     <div className="flex h-full flex-col">
       <PageHeader title={`QR cho ${m.name}`} onBack={onBack} />
       <div className="flex flex-1 flex-col items-center overflow-y-auto px-5 pb-10 pt-6 text-center">
-        <div className="rounded-panel border border-line bg-white p-5 shadow-lift">
+        <div className="rounded-panel bg-white p-5 shadow-lift">
           <p className="text-[12.5px] font-bold tracking-wide text-primary">VietQR · {split.payee.bankShort}</p>
           <div className="mt-3">
             <SplitQr payload={m.qr!} size={232} label={`Mã VietQR chuyển ${formatVND(owed)} tới ${split.payee.name}, nội dung ${m.memo}`} />
@@ -367,7 +367,7 @@ function SimulatePay({ split, m, onBack }: { split: SplitView; m: SplitMemberVie
         <p className="text-[13.5px] leading-snug text-body">
           Giả lập {m.name} quét mã QR của "{split.title}" và chuyển tiền. Sửa tên, số tiền hoặc nội dung để xem Ví đối chiếu ra sao. Không có tiền thật.
         </p>
-        <section className="space-y-3 rounded-panel border border-line bg-white p-4 shadow-panel">
+        <section className="space-y-3 rounded-panel bg-white p-4 shadow-panel">
           <label className="block">
             <span className="text-[12.5px] font-semibold text-body">Tên người gửi (như ngân hàng hiển thị)</span>
             <input
@@ -601,7 +601,7 @@ function CreateSplit({
         )}
 
         {(rows.length > 0 || mode === 'manual') && (
-          <section className="rounded-panel border border-line bg-white p-3 shadow-panel" aria-label="Ai nợ bao nhiêu">
+          <section className="rounded-panel bg-white p-3 shadow-panel" aria-label="Ai nợ bao nhiêu">
             <ul className="space-y-2">
               {rows.map((r, i) => (
                 <li key={i} className="grid grid-cols-[1fr_7.5rem_2rem] items-center gap-1.5">
@@ -634,7 +634,7 @@ function CreateSplit({
         )}
 
         {rows.length > 0 && (
-          <section className="space-y-3 rounded-panel border border-line bg-white p-4 shadow-panel" aria-label="Thông tin khoản chia">
+          <section className="space-y-3 rounded-panel bg-white p-4 shadow-panel" aria-label="Thông tin khoản chia">
             <label className="block">
               <span className="text-[12.5px] font-semibold text-body">Tên khoản</span>
               <input

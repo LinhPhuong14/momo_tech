@@ -30,7 +30,7 @@ export function GroupCard({ invite = false, className = '' }: { invite?: boolean
   if (!g) {
     if (!invite) return null;
     return (
-      <Link href="/group" className={`press rise-in flex items-center gap-3 rounded-panel border border-line bg-white p-4 shadow-panel hover:border-primary/40 ${className}`}>
+      <Link href="/group" className={`press rise-in flex items-center gap-3 rounded-panel bg-white p-4 shadow-panel hover:border-primary/40 ${className}`}>
         <span className="tile-soft grid h-14 w-14 shrink-0 place-items-center rounded-full bg-mintsoft">
           <GroupPet stage="egg" mood="calm" size={44} />
         </span>
@@ -49,7 +49,7 @@ export function GroupCard({ invite = false, className = '' }: { invite?: boolean
   const status = others.length ? others.map((m) => `${m.name.split(' ').at(-1)} ${m.pct_today}%`).join(' · ') : 'Gửi mã mời để có bạn đồng hành';
 
   return (
-    <Link href="/group" className={`press rise-in flex items-center gap-3 rounded-panel border border-line bg-white p-3 pr-4 shadow-panel hover:border-primary/40 ${className}`} aria-label={`Chuỗi chung ${g.name}: ${g.streak} ngày`}>
+    <Link href="/group" className={`press rise-in flex items-center gap-3 rounded-panel bg-white p-3 pr-4 shadow-panel hover:border-primary/40 ${className}`} aria-label={`Chuỗi chung ${g.name}: ${g.streak} ngày`}>
       <span className="tile-soft grid h-16 w-16 shrink-0 place-items-center rounded-full bg-mintsoft">
         <GroupPet stage={g.pet.stage} mood={g.pet.mood} accessories={g.pet.accessories} size={56} />
       </span>

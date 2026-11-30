@@ -211,7 +211,7 @@ function AccountPicker({ onPick }: { onPick: (a: DemoAccount) => void }) {
             <li key={a}>
               <button
                 onClick={() => onPick(a)}
-                className="flex w-full items-center gap-4 rounded-panel border border-line bg-white p-4 text-left shadow-panel transition-[border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/40"
+                className="flex w-full items-center gap-4 rounded-panel bg-white p-4 text-left shadow-panel transition-[border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/40"
               >
                 <Vi mood={a === 'demo2' ? 'celebrate' : 'worried'} size={56} labelled={false} />
                 <span className="min-w-0 flex-1">
@@ -310,7 +310,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
 
       {/* tóm tắt tháng + thao tác nhanh */}
       <section className="relative -mt-10 px-4">
-        <div className="rounded-panel border border-line bg-white p-4 shadow-lift">
+        <div className="rounded-panel bg-white p-4 shadow-lift">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-[13px] font-semibold text-body">{monthLabel(dash.month)} · còn chi được</p>
             {streak !== null && streak > 0 && (
@@ -339,7 +339,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
         <h2 id="cats-h" className="px-1 text-[17px] font-bold">
           Danh mục
         </h2>
-        <div className="mt-2 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
+        <div className="mt-2 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
           {dash.categories.map((c: CategoryBudgetView, i: number) => (
             <CategoryRow
               key={c.key}

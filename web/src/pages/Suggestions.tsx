@@ -110,7 +110,7 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
     return (
       <>
         {head}
-        <div className="mt-4 flex flex-col items-center rounded-panel border border-line bg-white p-5 text-center shadow-panel">
+        <div className="mt-4 flex flex-col items-center rounded-panel bg-white p-5 text-center shadow-panel">
           <Vi mood="worried" size={80} />
           <p className="mt-3 text-[16px] font-bold">Ngân sách {label} còn lại quá ít để gợi ý.</p>
           <p className="mt-1 text-[14px] text-body">Thử tái phân bổ từ danh mục khác?</p>
@@ -153,7 +153,7 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
   return (
     <>
       {head}
-      <div className="mt-4 rounded-panel border border-line bg-white p-4 shadow-panel">
+      <div className="mt-4 rounded-panel bg-white p-4 shadow-panel">
         <p className="text-[15px] font-bold">
           {data.reason === 'no_match' || data.platformLinks.length === 0
             ? 'Chưa có gợi ý phù hợp ngân sách này. Thử với ngân sách khác.'
@@ -173,7 +173,7 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
 
 function NoBudget({ label }: { label: string }) {
   return (
-    <div className="mt-2 flex flex-col items-center rounded-panel border border-line bg-white p-5 text-center shadow-panel">
+    <div className="mt-2 flex flex-col items-center rounded-panel bg-white p-5 text-center shadow-panel">
       <Vi mood="calm" size={80} />
       <p className="mt-3 text-[16px] font-bold">Chưa đặt ngân sách cho {label}</p>
       <p className="mt-1 text-[14px] text-body">Đặt hạn mức để Ví gợi ý chỗ chi vừa túi tiền.</p>

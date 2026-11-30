@@ -195,7 +195,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
       <h2 id={id} className="px-1 text-[13px] font-bold text-body">
         {title}
       </h2>
-      <ul className="mt-1.5 divide-y divide-line rounded-panel border border-line bg-white shadow-panel">{children}</ul>
+      <ul className="mt-1.5 divide-y divide-line rounded-panel bg-white shadow-panel">{children}</ul>
     </section>
   );
 }

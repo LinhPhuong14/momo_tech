@@ -122,7 +122,7 @@ export function Banks() {
           </span>
           <p className="mt-4 text-[18px] font-extrabold text-heading">Đã liên kết {step.linked.shortName}</p>
           <p className="num mt-1 text-[14px] text-body">Tài khoản {step.linked.accountMask}</p>
-          <div className="mt-5 w-full max-w-[300px] rounded-panel border border-line bg-white p-4 shadow-panel">
+          <div className="mt-5 w-full max-w-[300px] rounded-panel bg-white p-4 shadow-panel">
             <p className="text-[12.5px] font-semibold text-body">Số dư khả dụng (mô phỏng)</p>
             <p className="num mt-0.5 text-[26px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(step.linked.balance)}</p>
           </div>
@@ -158,7 +158,7 @@ export function Banks() {
         </section>
 
         {data.linked.length > 0 && (
-          <ul className="rise-in divide-y divide-line rounded-panel border border-line bg-white shadow-panel" style={{ '--i': 1 } as CSSProperties} aria-label="Tài khoản đã liên kết">
+          <ul className="rise-in divide-y divide-line rounded-panel bg-white shadow-panel" style={{ '--i': 1 } as CSSProperties} aria-label="Tài khoản đã liên kết">
             {data.linked.map((b) => (
               <LinkedRow
                 key={b.id}
@@ -287,7 +287,7 @@ function LinkForm({ bank, defaultHolder, onBack, onStarted }: { bank: BankInfo; 
           }
         }}
       >
-        <div className="flex items-center gap-3 rounded-panel border border-line bg-white p-3 shadow-panel">
+        <div className="flex items-center gap-3 rounded-panel bg-white p-3 shadow-panel">
           <BankTile name={bank.shortName} size={44} />
           <span className="min-w-0">
             <span className="block text-[15px] font-bold text-heading">{bank.shortName}</span>
@@ -375,7 +375,7 @@ function OtpStep({ bank, pending, last4, onBack, onLinked }: { bank: BankInfo; p
               setOtp(pending.demoOtp);
               void submit(pending.demoOtp);
             }}
-            className="rise-in flex w-full items-start gap-3 rounded-panel border border-line bg-white p-3 text-left shadow-lift"
+            className="rise-in flex w-full items-start gap-3 rounded-panel bg-white p-3 text-left shadow-lift"
             aria-label={`Tin nhắn mô phỏng: mã OTP ${pending.demoOtp.split('').join(' ')}. Chạm để điền`}
           >
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-mintsoft text-mintink">

@@ -171,7 +171,7 @@ export function Transfer() {
           <p className="mt-1 text-[14px] text-body">
             {t.direction === 'out' ? 'tới' : 'từ'} {t.counterpartyKey}
           </p>
-          <div className="mt-5 w-full max-w-[320px] rounded-panel border border-line bg-white p-4 text-left shadow-panel">
+          <div className="mt-5 w-full max-w-[320px] rounded-panel bg-white p-4 text-left shadow-panel">
             <p className="text-[12.5px] font-semibold text-body">Đã ghi vào sổ với nhãn</p>
             <p className="mt-1 inline-flex rounded-full bg-blush px-3 py-1 text-[15px] font-bold text-primary">{t.labelText}</p>
             {done.remembered && (
@@ -223,7 +223,7 @@ export function Transfer() {
       <div className="flex h-full flex-col">
         <PageHeader title="Xác nhận" onBack={() => setStep('form')} />
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-10 pt-4">
-          <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
+          <div className="rounded-panel bg-white p-4 shadow-panel">
             <p className="num text-center text-[30px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(amount)}</p>
             <dl className="mt-3 divide-y divide-line text-[14px]">
               <Row k={dir === 'out' ? 'Tới' : 'Từ'} v={sug.counterpartyKey} />
@@ -233,7 +233,7 @@ export function Transfer() {
             </dl>
           </div>
           {dir === 'out' && (
-            <label className="flex cursor-pointer items-center gap-3 rounded-panel border border-line bg-white p-4 shadow-panel">
+            <label className="flex cursor-pointer items-center gap-3 rounded-panel bg-white p-4 shadow-panel">
               <span className="min-w-0 flex-1">
                 <span className="block text-[14.5px] font-bold text-heading">Đây là khoản trả cho cả nhóm</span>
                 <span className="block text-[12.5px] text-body">Xong sẽ mở bước chia tiền: dán tin nhắn chốt đơn, tạo QR cho từng người.</span>
@@ -287,7 +287,7 @@ export function Transfer() {
                 <button
                   key={r.counterpartyKey}
                   onClick={() => setF((x) => ({ ...x, name: r.name, bankCode: r.bankCode, account: r.last4 }))}
-                  className="press flex min-w-[148px] flex-col items-start rounded-panel border border-line bg-white px-3 py-2.5 text-left shadow-panel hover:border-primary/40"
+                  className="press flex min-w-[148px] flex-col items-start rounded-panel bg-white px-3 py-2.5 text-left shadow-panel hover:border-primary/40"
                 >
                   <span className="max-w-[140px] truncate text-[13.5px] font-bold text-heading">{r.name}</span>
                   <span className="num whitespace-nowrap text-[12px] text-body">
@@ -310,7 +310,7 @@ export function Transfer() {
                 <button
                   key={x.title}
                   onClick={() => setF({ name: x.name, bankCode: x.bankCode, account: x.account, amount: String(x.amount), note: x.note, at: '' })}
-                  className="press rounded-panel border border-line bg-white p-3 text-left shadow-panel hover:border-primary/40"
+                  className="press rounded-panel bg-white p-3 text-left shadow-panel hover:border-primary/40"
                 >
                   <span className="block text-[13.5px] font-bold text-heading">{x.title}</span>
                   <span className="num block text-[12.5px] text-body">+{formatVND(x.amount)}</span>
@@ -320,7 +320,7 @@ export function Transfer() {
           </section>
         )}
 
-        <section className="space-y-3 rounded-panel border border-line bg-white p-4 shadow-panel" aria-label={dir === 'out' ? 'Thông tin người nhận' : 'Thông tin người gửi'}>
+        <section className="space-y-3 rounded-panel bg-white p-4 shadow-panel" aria-label={dir === 'out' ? 'Thông tin người nhận' : 'Thông tin người gửi'}>
           <div className="grid grid-cols-[1fr_1.2fr] gap-2">
             <label className="block">
               <span className="text-[12.5px] font-semibold text-body">Ngân hàng</span>
@@ -424,7 +424,7 @@ export function Transfer() {
             <h2 id="hist-h" className="px-1 text-[13px] font-bold text-body">
               Chuyển, nhận gần đây
             </h2>
-            <ul className="mt-1.5 divide-y divide-line rounded-panel border border-line bg-white shadow-panel">
+            <ul className="mt-1.5 divide-y divide-line rounded-panel bg-white shadow-panel">
               {recent.recent.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 px-4 py-2.5">
                   <span className="min-w-0 flex-1">
@@ -466,7 +466,7 @@ function SuggestionCard({ sug, label, onPick, dir }: { sug: TransferSuggestRespo
   const conf = CONF[s.confidence];
   const changed = label !== s.label;
   return (
-    <section className="rise-in rounded-panel border border-line bg-white p-4 shadow-panel" style={{ '--i': 0 } as CSSProperties} aria-labelledby="sug-h" aria-live="polite">
+    <section className="rise-in rounded-panel bg-white p-4 shadow-panel" style={{ '--i': 0 } as CSSProperties} aria-labelledby="sug-h" aria-live="polite">
       <div className="flex items-center justify-between gap-2">
         <h2 id="sug-h" className="text-[13px] font-bold text-body">
           Ví gợi ý nhãn

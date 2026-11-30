@@ -218,11 +218,11 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     ) : null;
 
   return (
-    <div className={`${embedded ? 'h-full' : 'h-screen-safe mx-auto max-w-md'} flex flex-col bg-canvas`}>
-      <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-2.5">
+    <div className={`${embedded ? 'h-full' : 'h-screen-safe mx-auto max-w-md bg-canvas'} flex flex-col`}>
+      <header className="flex items-center gap-3 px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <Vi mood={mood} size={40} labelled={false} activity={!avatar && speaking ? 'speaking' : null} />
         <div className="min-w-0 flex-1">
-          <h1 className="text-[16px] font-bold text-heading">Trợ lý Ví</h1>
+          <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-heading">Trợ lý Ví</h1>
           <p className="num text-[12px] text-body">
             {turns}/{CHAT_MAX_TURNS} tin nhắn
           </p>
@@ -368,7 +368,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         ))}
       </div>
       <form
-        className="flex gap-2 border-t border-line bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        className="mx-3 mb-2 flex items-center gap-1.5 rounded-full bg-white p-1.5 shadow-panel"
         onSubmit={(e) => {
           e.preventDefault();
           void submit(input);
@@ -397,7 +397,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           disabled={full}
           aria-label="Câu hỏi cho trợ lý"
           placeholder={full ? 'Đã hết lượt, bấm “Bắt đầu phiên mới”' : 'Hỏi về ngân sách của bạn...'}
-          className="min-w-0 flex-1 rounded-full border border-line bg-canvas px-4 py-2 text-base text-heading outline-none placeholder:text-body focus:border-primary"
+          className="min-w-0 flex-1 rounded-full bg-transparent px-3 py-2 text-base text-heading outline-none placeholder:text-body focus-visible:bg-well/60"
         />
         <button
           disabled={busy || full || !input.trim()}

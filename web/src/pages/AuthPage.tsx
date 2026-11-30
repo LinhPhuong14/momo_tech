@@ -145,7 +145,7 @@ export function AuthPage() {
         aria-labelledby={`tab-${mode}`}
         noValidate
         onSubmit={submit}
-        className="mt-3 space-y-4 rounded-panel border border-line bg-white p-4 shadow-panel"
+        className="mt-3 space-y-4 rounded-panel bg-white p-4 shadow-panel"
       >
         {isRegister && (
           <Field id="name" label="Tên" value={values.name} onChange={set('name')} error={errors.name} inputRef={refs.name} autoComplete="name" placeholder="Nguyễn Minh Anh" />

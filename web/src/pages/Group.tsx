@@ -92,7 +92,7 @@ export function Group() {
 
 function Card({ title, id, children, aside, i = 0 }: { title: string; id: string; children: ReactNode; aside?: ReactNode; i?: number }) {
   return (
-    <section aria-labelledby={id} className="rise-in rounded-panel border border-line bg-white p-4 shadow-panel" style={{ '--i': i } as CSSProperties}>
+    <section aria-labelledby={id} className="rise-in rounded-panel bg-white p-4 shadow-panel" style={{ '--i': i } as CSSProperties}>
       <div className="flex items-center justify-between gap-2">
         <h2 id={id} className="text-[16px] font-bold">
           {title}

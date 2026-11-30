@@ -118,7 +118,7 @@ export function CsvImport({
       )}
 
       {rows.length > 0 && (
-        <section className="mt-4 rounded-panel border border-line bg-white p-4 shadow-panel" aria-label="Xem trước giao dịch">
+        <section className="mt-4 rounded-panel bg-white p-4 shadow-panel" aria-label="Xem trước giao dịch">
           <p className="text-[15px] font-bold">Xem trước {Math.min(5, rows.length)} dòng đầu</p>
           <p className="num mt-0.5 text-[13px] text-body">
             Tổng {rows.length} giao dịch · {formatVND(total)}

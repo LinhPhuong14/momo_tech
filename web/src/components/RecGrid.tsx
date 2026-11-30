@@ -29,7 +29,7 @@ function RecTile({ card }: { card: RecommendationCard }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${card.name}, ${card.price_display}, xem trên ${card.platform} (mở tab mới)`}
-      className="group flex h-full flex-col overflow-hidden rounded-panel border border-line bg-white shadow-panel transition-[border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/40"
+      className="group flex h-full flex-col overflow-hidden rounded-panel bg-white shadow-panel transition-[border-color,transform] duration-200 hover:-translate-y-px hover:border-primary/40"
     >
       <div className="relative aspect-[4/3] bg-well">
         <img src={card.thumbnail_url} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -61,7 +61,7 @@ function RecTile({ card }: { card: RecommendationCard }) {
 
 function ComboTile({ card }: { card: RecommendationCard }) {
   return (
-    <div className="rounded-panel border border-line bg-white p-4 shadow-panel">
+    <div className="rounded-panel bg-white p-4 shadow-panel">
       <div className="flex items-start justify-between gap-2">
         <p className="text-[15px] font-bold text-heading">{card.name}</p>
         {card.tag && <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[11.5px] font-semibold text-success">{card.tag}</span>}

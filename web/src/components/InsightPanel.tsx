@@ -43,7 +43,7 @@ export function InsightPanel() {
 
   return (
     <section className="mt-5 px-4" aria-labelledby="insight-h">
-      <div className="rise-in rounded-panel border border-line bg-white p-4 shadow-panel" style={{ '--i': 1 } as CSSProperties}>
+      <div className="rise-in rounded-panel bg-white p-4 shadow-panel" style={{ '--i': 1 } as CSSProperties}>
         <h2 id="insight-h" className="sr-only">
           Nhận định hôm nay
         </h2>

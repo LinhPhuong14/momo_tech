@@ -55,7 +55,7 @@ export function Streak() {
           <Hero streak={streak} mood={mood?.mood ?? 'calm'} />
           <Today streak={streak} />
           <GroupCard invite />
-          <section ref={heatRef} className="scroll-mt-4 rounded-panel border border-line bg-white p-5 shadow-panel" aria-labelledby="heat-h">
+          <section ref={heatRef} className="scroll-mt-4 rounded-panel bg-white p-5 shadow-panel" aria-labelledby="heat-h">
             <h2 id="heat-h" className="text-[15px] font-bold">
               30 ngày gần nhất
             </h2>
@@ -109,7 +109,7 @@ function Today({ streak }: { streak: StreakResponse }) {
 
   if (goal === null) {
     return (
-      <section className="rounded-panel border border-line bg-white p-5 shadow-panel">
+      <section className="rounded-panel bg-white p-5 shadow-panel">
         <p className="text-[16px] font-bold">Chưa có mục tiêu chi tiêu ngày</p>
         <p className="mt-1 text-[14px] text-body">Đặt ngân sách tháng này, Ví sẽ tự chia ra mục tiêu cho từng ngày.</p>
         <button
@@ -152,7 +152,7 @@ function Today({ streak }: { streak: StreakResponse }) {
           : `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)}. Streak đang tiếp tục!`;
 
   return (
-    <section className="rounded-panel border border-line bg-white p-5 shadow-panel" aria-labelledby="today-h">
+    <section className="rounded-panel bg-white p-5 shadow-panel" aria-labelledby="today-h">
       {editing ? (
         <form
           onSubmit={(e) => {
@@ -436,7 +436,7 @@ function Milestones({ streak }: { streak: StreakResponse }) {
   // Thang của tuần này, cộng huy hiệu đã đạt ở thang cũ (không bao giờ mất)
   const marks = [...new Set([...streak.milestones, ...streak.badges.map((b) => b.days)])].sort((a, b) => a - b);
   return (
-    <section className="rounded-panel border border-line bg-white p-5 shadow-panel" aria-labelledby="ms-h">
+    <section className="rounded-panel bg-white p-5 shadow-panel" aria-labelledby="ms-h">
       <div className="flex items-center justify-between gap-2">
         <h2 id="ms-h" className="text-[15px] font-bold">
           Huy hiệu
@@ -469,7 +469,7 @@ function Milestones({ streak }: { streak: StreakResponse }) {
 function LastWeek({ days, selected, onSelect }: { days: StreakDay[]; selected: string | null; onSelect: (date: string) => void }) {
   const week = days.slice(-8, -1).reverse(); // 7 ngày đã qua, mới nhất trước
   return (
-    <section className="rounded-panel border border-line bg-white px-2 py-2 shadow-panel" aria-labelledby="week-h">
+    <section className="rounded-panel bg-white px-2 py-2 shadow-panel" aria-labelledby="week-h">
       <h2 id="week-h" className="px-3 pt-3 text-[15px] font-bold">
         7 ngày qua
       </h2>
