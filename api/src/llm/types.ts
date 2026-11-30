@@ -15,7 +15,8 @@ export interface LlmToolCall {
 }
 
 export type LlmMessage =
-  | { role: 'user'; content: string }
+  /** images: data URL base64 (đọc hoá đơn); chỉ gửi khi model hỗ trợ ảnh (RECEIPT_VISION). */
+  | { role: 'user'; content: string; images?: string[] }
   | { role: 'assistant'; content: string; toolCalls?: LlmToolCall[] }
   | { role: 'tool'; toolCallId: string; name: string; content: string };
 

@@ -1,4 +1,5 @@
 import type { CategoryKey, Priority } from '@app/shared';
+import type { GroupRepo } from './groupTypes';
 
 export interface UserRow {
   id: string;
@@ -107,6 +108,9 @@ export interface Repo {
   /** Mục tiêu ngày người dùng tự đặt, áp dụng từ ngày `from` (US-05 rule 1: có thể override). */
   getDailyGoal(userId: string): Promise<DailyGoal | null>;
   setDailyGoal(userId: string, goal: DailyGoal | null): Promise<void>;
+  /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này (1 = tháng dương lịch). */
+  getPayday(userId: string): Promise<number>;
+  setPayday(userId: string, payday: number): Promise<void>;
   /** Huy hiệu streak đã đạt (lưu vĩnh viễn, US-05). */
   listBadges(userId: string): Promise<BadgeRow[]>;
   /** true nếu vừa thêm; false nếu đã có. */
@@ -114,4 +118,8 @@ export interface Repo {
   resetDemo(userId: string): Promise<void>;
   /** Tạo user mới mang dữ liệu seed của mẫu, trả id. */
   cloneDemo(template: 'demo1' | 'demo2'): Promise<UserRow>;
+}
+export interface Repo {
+  /** Chuỗi chung nhóm/cặp, thú nuôi, xu (xem groupTypes.ts). */
+  readonly groups: GroupRepo;
 }

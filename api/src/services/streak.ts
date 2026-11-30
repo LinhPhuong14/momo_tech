@@ -1,10 +1,10 @@
 import { formatVND, isFixedCost, STREAK_LADDERS, type StreakDay, type StreakProfile } from '@app/shared';
 import type { BudgetRow, DailyGoal, TransactionRow } from '../data/types';
-import { addDays, daysInMonth, daysLeftInMonth, firstDayOfMonth, monthOf, weekStartOf } from '../lib/time';
+import { addDays, CALENDAR, weekStartOf, type Cycle } from '../lib/time';
 
 /**
  * Streak (US-05, FLOW 6) tính lại từ giao dịch mỗi lần đọc, không cần cron 23:59 (Render free tier ngủ).
- * - Mục tiêu gốc = (tổng ngân sách tháng − chi cố định) / số ngày trong tháng, làm tròn 1.000đ; người dùng đặt riêng thì
+ * - Mục tiêu gốc = (tổng ngân sách kỳ − chi cố định) / số ngày trong kỳ (kỳ theo ngày lương), làm tròn 1.000đ; người dùng đặt riêng thì
  *   dùng mức đó từ ngày đặt trở đi. Chi cố định (Hóa đơn) không tính vào cả mục tiêu lẫn số đã chi, theo storyboard seed.
  * - Ngày đã qua: chi ≤ mục tiêu → +1; vượt → dừng; không chi → bỏ qua, không phạt (AC "Ngày không có giao dịch");
  *   tháng chưa có ngân sách → dừng.
@@ -32,6 +32,8 @@ export interface StreakInput {
   /** Ngân sách theo tháng 'YYYY-MM' (các tháng trong khoảng đếm lùi). */
   budgets: Record<string, BudgetRow[]>;
   override: DailyGoal | null;
+  /** Kỳ ngân sách theo ngày lương; thiếu = tháng dương lịch. */
+  cycle?: Cycle;
 }
 
 export interface StreakPlan {
@@ -54,13 +56,13 @@ export interface StreakResult {
   plan: StreakPlan;
 }
 
-export function autoGoal(budgets: BudgetRow[], month: string): number | null {
+export function autoGoal(budgets: BudgetRow[], month: string, cycle: Cycle = CALENDAR): number | null {
   const total = flexibleBudget(budgets);
   if (total <= 0) return null;
-  return Math.round(total / daysInMonth(month) / 1000) * 1000;
+  return Math.round(total / cycle.days(month) / 1000) * 1000;
 }
 
-function flexibleBudget(budgets: BudgetRow[]): number {
+export function flexibleBudget(budgets: BudgetRow[]): number {
   return budgets.filter((b) => !isFixedCost(b.key) && (b.limit ?? 0) > 0).reduce((s, b) => s + (b.limit ?? 0), 0);
 }
 
@@ -85,8 +87,10 @@ export function profileOf(overRate: number | null): StreakProfile {
 class StreakCalc {
   private spent: Map<string, number>;
   private plans = new Map<string, StreakPlan>();
+  private cycle: Cycle;
   constructor(private input: StreakInput) {
     this.spent = spentByDay(input.txns);
+    this.cycle = input.cycle ?? CALENDAR;
   }
 
   spentOn(date: string): number {
@@ -99,8 +103,8 @@ class StreakCalc {
 
   baseGoal(date: string): number | null {
     if (this.overridden(date)) return this.input.override!.amount;
-    const month = monthOf(date);
-    return autoGoal(this.input.budgets[month] ?? [], month);
+    const month = this.cycle.of(date);
+    return autoGoal(this.input.budgets[month] ?? [], month, this.cycle);
   }
 
   /** Streak đếm theo mục tiêu gốc, kết thúc ở `last` (dùng để siết mục tiêu, tránh đệ quy). */
@@ -148,10 +152,10 @@ class StreakCalc {
     if (bonus <= 0) return base;
     const relaxed = Math.round((base * (1 + bonus)) / 1000) * 1000;
     // Trần: phần ngân sách linh hoạt còn lại của tháng (tính tới đầu ngày) chia đều cho số ngày còn lại.
-    const month = monthOf(date);
+    const month = this.cycle.of(date);
     let spentBefore = 0;
-    for (let d = firstDayOfMonth(month); d < date; d = addDays(d, 1)) spentBefore += this.spentOn(d);
-    const cap = Math.floor((flexibleBudget(this.input.budgets[month] ?? []) - spentBefore) / daysLeftInMonth(date) / 1000) * 1000;
+    for (let d = this.cycle.start(month); d < date; d = addDays(d, 1)) spentBefore += this.spentOn(d);
+    const cap = Math.floor((flexibleBudget(this.input.budgets[month] ?? []) - spentBefore) / this.cycle.daysLeft(date) / 1000) * 1000;
     return Math.max(base, Math.min(relaxed, cap));
   }
 
@@ -181,10 +185,10 @@ export function streakHistory(input: StreakInput, days: number): StreakDay[] {
 }
 
 /** Các tháng mà khoảng [today − LOOKBACK_DAYS − PROFILE_WINDOW_DAYS − 6, today] chạm tới. */
-export function lookbackMonths(today: string): string[] {
+export function lookbackMonths(today: string, cycle: Cycle = CALENDAR): string[] {
   const months: string[] = [];
   for (let d = addDays(today, -lookbackDays()); d <= today; d = addDays(d, 1)) {
-    const m = monthOf(d);
+    const m = cycle.of(d);
     if (months.at(-1) !== m) months.push(m);
   }
   return months;

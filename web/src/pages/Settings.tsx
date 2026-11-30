@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
 import { queueTour } from '../components/Tour';
-import { monthSlash } from '../demo/time';
+import { periodLabel } from './Dashboard';
 import { Link, navigate } from '../router';
 import { getSession } from '../session';
 
@@ -80,7 +80,20 @@ export function Settings() {
         </Link>
 
         <Group title="Ngân sách và chi tiêu">
-          <Item href="/budget/setup" icon="settings" label="Ngân sách tháng này" hint={dash ? `Tháng ${monthSlash(dash.month)} · ${formatVND(dash.totalLimit)}` : undefined} />
+          <Item href="/budget/setup" icon="settings" label="Ngân sách tháng này" hint={dash ? `${periodLabel(dash.month, dash.period?.payday)} · ${formatVND(dash.totalLimit)}` : undefined} />
+          <PaydayItem
+            payday={dash?.period?.payday ?? 1}
+            onChange={async (p) => {
+              try {
+                await api.updatePayday(p);
+                await refresh();
+                toast(p === 1 ? 'Ngân sách tính theo tháng dương lịch' : `Kỳ ngân sách bắt đầu từ ngày ${p} hằng tháng`, 'ok');
+              } catch (e) {
+                toast((e as Error).message, 'warn');
+              }
+            }}
+          />
+          <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Đề xuất ngân sách kỳ sau" hint="Dựa trên số đã chi và các lần tái phân bổ" />
           <Item href="/transactions" icon="receipt" tone="neutral" label="Lịch sử giao dịch" hint="Xem, sửa hoặc xoá khoản chi" />
           <Item onClick={() => void openCsv()} icon="upload" tone="neutral" label="Nhập giao dịch từ file CSV" hint="Xem trước rồi mới nhập, có file mẫu" />
           <Item
@@ -123,6 +136,39 @@ export function Settings() {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Ngày lương: kỳ ngân sách, mục tiêu ngày và streak tính từ ngày này (1 = tháng dương lịch). */
+function PaydayItem({ payday, onChange }: { payday: number; onChange: (p: number) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <li className="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-well ${TONE.gold}`}>
+        <Icon name="receipt" size={20} />
+      </span>
+      <label htmlFor="payday" className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-heading">Ngày nhận lương</span>
+        <span className="block text-[12.5px] text-body">Ngân sách, mục tiêu ngày và streak tính theo kỳ lương</span>
+      </label>
+      <select
+        id="payday"
+        value={payday}
+        disabled={busy}
+        onChange={async (e) => {
+          setBusy(true);
+          await onChange(Number(e.target.value));
+          setBusy(false);
+        }}
+        className="num min-h-[40px] rounded-[10px] border border-line bg-canvas px-2 text-[14px] font-bold text-heading outline-none focus:border-primary disabled:opacity-60"
+      >
+        {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+          <option key={d} value={d}>
+            {d === 1 ? 'Ngày 1 (theo tháng)' : `Ngày ${d}`}
+          </option>
+        ))}
+      </select>
+    </li>
   );
 }
 

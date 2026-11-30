@@ -50,3 +50,7 @@
 {"text": "tỷ giá đô hôm nay bao nhiêu", "intent": "out_of_scope"}
 {"text": "dịch câu này sang tiếng Anh giúp mình", "intent": "out_of_scope"}
 {"text": "bạn tên là gì", "intent": "out_of_scope"}
+{"text":"Sao tháng này ăn uống vượt vậy?","intent":"financial_query"}
+{"text":"Muốn để dành 3 triệu trong 2 tháng thì sao?","intent":"financial_query"}
+{"text":"Mình hay tiêu nhiều vào thứ mấy?","intent":"financial_query"}
+{"text":"Vì sao tuần này mua sắm nhiều thế?","intent":"financial_query"}

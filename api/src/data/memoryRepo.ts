@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
+import { MemoryGroupRepo } from './memoryGroupRepo';
 import { buildSeed } from './seed';
 import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
 
@@ -13,6 +14,8 @@ export class MemoryRepo implements Repo {
   private reallocs: ReallocationRow[] = [];
   private goals = new Map<string, DailyGoal>();
   private badges = new Map<string, BadgeRow[]>();
+  private paydays = new Map<string, number>();
+  readonly groups = new MemoryGroupRepo();
 
   constructor(seedDemo = true) {
     if (seedDemo) {
@@ -38,6 +41,7 @@ export class MemoryRepo implements Repo {
     this.reallocs = this.reallocs.filter((r) => r.userId !== userId);
     this.goals.delete(userId);
     this.badges.delete(userId);
+    this.paydays.delete(userId);
   }
 
   async getUser(id: string) {
@@ -63,6 +67,7 @@ export class MemoryRepo implements Repo {
   }
 
   async deleteUser(id: string) {
+    this.groups.wipeUser(id);
     this.wipe(id);
     this.users.delete(id);
   }
@@ -157,6 +162,15 @@ export class MemoryRepo implements Repo {
   async setDailyGoal(userId: string, goal: DailyGoal | null) {
     if (goal) this.goals.set(userId, { ...goal });
     else this.goals.delete(userId);
+  }
+
+  async getPayday(userId: string) {
+    return this.paydays.get(userId) ?? 1;
+  }
+
+  async setPayday(userId: string, payday: number) {
+    if (payday === 1) this.paydays.delete(userId);
+    else this.paydays.set(userId, payday);
   }
 
   async listBadges(userId: string) {

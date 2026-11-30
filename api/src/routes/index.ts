@@ -26,19 +26,22 @@ import {
   type TransactionView,
 } from '@app/shared';
 import type { Config } from '../config';
+import { groupRouter } from './group';
 import type { ExternalSources } from '../external';
 import { handleChat } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
 import { EmailTakenError, type BudgetRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
-import { addMonths, firstDayOfMonth, currentMonthVN, daysInMonth, monthOf, previousMonth, todayVN, addDays } from '../lib/time';
+import { addDays, addMonths, cycleOf, previousMonth, todayVN, type Cycle } from '../lib/time';
 import { hashPassword, MAX_PASSWORD_BYTES, safeEqual, verifyPassword } from '../lib/password';
 import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
 import { evaluateAlert, suggestReallocation } from '../services/reallocation';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
+import { periodInfo } from '../services/period';
+import { buildAssistantRouter } from './assistant';
 import { autoGoal, computeStreak, lookbackDays, lookbackMonths, nextMilestone, planReason, streakHistory, type StreakInput } from '../services/streak';
 
 export interface Deps {
@@ -76,23 +79,30 @@ const TxBody = z.object({
   merchant: z.string().trim().max(100, 'Tên nơi tối đa 100 ký tự').optional(),
   date: z.iso.date('Ngày không hợp lệ').optional(),
   description: z.string().trim().max(300, 'Ghi chú tối đa 300 ký tự').optional(),
+  suggested_category: CategoryKeyZ.optional(),
 });
 
-/** Tháng đã qua chỉ để xem (FLOW 2.3), ngày tương lai chưa chi → chỉ ghi / sửa được từ đầu tháng này tới hôm nay. */
-function assertEditableDate(date: string, message: string) {
+/** Kỳ đã qua chỉ để xem (FLOW 2.3), ngày tương lai chưa chi → chỉ ghi / sửa được từ đầu kỳ này tới hôm nay. */
+function assertEditableDate(date: string, message: string, cycle: Cycle) {
   const today = todayVN();
-  if (date > today || date < firstDayOfMonth(monthOf(today))) throw new HttpError(400, 'invalid_date', message);
+  // Ngày lương = 1 giữ nguyên câu chữ cũ ("tháng"); kỳ lương khác thì nói "kỳ".
+  const text = cycle.payday === 1 ? message.replace(/kỳ/g, 'tháng') : message;
+  if (date > today || date < cycle.start(cycle.of(today))) throw new HttpError(400, 'invalid_date', text);
 }
 
 export function buildRouter(d: Deps): Router {
   const r = Router();
   const auth = requireAuth(d.cfg.JWT_SECRET, d.cfg.DEMO_MODE);
 
-  async function monthViews(userId: string, month: string) {
-    const last = month === currentMonthVN() ? todayVN() : addDays(firstDayOfMonth(nextMonth(month)), -1);
+  /** Kỳ ngân sách của user theo ngày lương (payday 1 = tháng dương lịch). */
+  const cycleFor = async (userId: string): Promise<Cycle> => cycleOf(await d.repo.getPayday(userId));
+
+  async function monthViews(userId: string, month: string, cycle?: Cycle) {
+    const c = cycle ?? (await cycleFor(userId));
+    const last = month === c.current() ? todayVN() : c.end(month);
     const [budgets, txns, alerts] = await Promise.all([
       d.repo.listBudgets(userId, month),
-      d.repo.listTransactions(userId, firstDayOfMonth(month), last),
+      d.repo.listTransactions(userId, c.start(month), last),
       d.repo.listAlerts(userId, month),
     ]);
     return { budgets, txns, alerts, views: buildCategoryViews(budgets, txns, alerts) };
@@ -126,7 +136,7 @@ export function buildRouter(d: Deps): Router {
     user: { id: u.id, name: u.name, email: u.email },
     has_budget: hasBudget,
   });
-  const hasBudget = async (userId: string) => (await d.repo.listBudgets(userId, currentMonthVN())).some((b) => (b.limit ?? 0) > 0);
+  const hasBudget = async (userId: string) => (await d.repo.listBudgets(userId, (await cycleFor(userId)).current())).some((b) => (b.limit ?? 0) > 0);
 
   r.post('/auth/register', authLimiter, async (req, res) => {
     const b = z
@@ -176,7 +186,13 @@ export function buildRouter(d: Deps): Router {
     .string({ error: 'Mật khẩu tối thiểu 6 ký tự' })
     .min(6, 'Mật khẩu tối thiểu 6 ký tự')
     .refine((p) => Buffer.byteLength(p) <= MAX_PASSWORD_BYTES, 'Mật khẩu quá dài, tối đa 72 ký tự không dấu');
-  const me = (u: UserRow): MeResponse => ({ id: u.id, name: u.name, email: u.email, demo: u.demoTemplate !== null || u.passwordHash === null });
+  const me = async (u: UserRow): Promise<MeResponse> => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    demo: u.demoTemplate !== null || u.passwordHash === null,
+    payday: await d.repo.getPayday(u.id),
+  });
   async function currentUser(res: express.Response): Promise<UserRow> {
     const u = await d.repo.getUser(userIdOf(res));
     if (!u) throw new HttpError(401, 'unauthorized', 'Phiên đăng nhập không còn hợp lệ');
@@ -192,15 +208,22 @@ export function buildRouter(d: Deps): Router {
   }
 
   r.get('/me', auth, async (_req, res) => {
-    res.json(me(await currentUser(res)));
+    res.json(await me(await currentUser(res)));
   });
 
   r.patch('/me', auth, async (req, res) => {
     const u = await currentUser(res);
     const b = z
-      .object({ name: z.string({ error: 'Vui lòng nhập tên' }).trim().min(1, 'Vui lòng nhập tên').max(80, 'Tên tối đa 80 ký tự') })
+      .object({
+        name: z.string({ error: 'Vui lòng nhập tên' }).trim().min(1, 'Vui lòng nhập tên').max(80, 'Tên tối đa 80 ký tự').optional(),
+        payday: z.number('Ngày lương từ 1 tới 28').int('Ngày lương từ 1 tới 28').min(1, 'Ngày lương từ 1 tới 28').max(28, 'Ngày lương từ 1 tới 28').optional(),
+      })
+      .refine((x) => x.name !== undefined || x.payday !== undefined, 'Không có gì để cập nhật')
       .parse(req.body);
-    res.json(me((await d.repo.updateUser(u.id, { name: b.name })) ?? u));
+    let user = u;
+    if (b.name !== undefined) user = (await d.repo.updateUser(u.id, { name: b.name })) ?? u;
+    if (b.payday !== undefined) await d.repo.setPayday(u.id, b.payday);
+    res.json(await me(user));
   });
 
   r.post('/me/password', auth, authLimiter, async (req, res) => {
@@ -237,8 +260,9 @@ export function buildRouter(d: Deps): Router {
   }
 
   r.get('/budget', auth, async (req, res) => {
-    const month = Month.optional().parse(req.query.month) ?? currentMonthVN();
-    res.json(await budgetView(userIdOf(res), month));
+    const userId = userIdOf(res);
+    const month = Month.optional().parse(req.query.month) ?? (await cycleFor(userId)).current();
+    res.json(await budgetView(userId, month));
   });
 
   const BudgetItemZ = z.object({
@@ -251,7 +275,7 @@ export function buildRouter(d: Deps): Router {
   r.post('/budget', auth, async (req, res) => {
     const userId = userIdOf(res);
     const b = z.object({ month: Month, items: z.array(BudgetItemZ).min(1).max(30) }).parse(req.body);
-    if (b.month < currentMonthVN()) throw new HttpError(400, 'past_month', 'Chỉ sửa được ngân sách từ tháng này trở đi');
+    if (b.month < (await cycleFor(userId)).current()) throw new HttpError(400, 'past_month', 'Chỉ sửa được ngân sách từ tháng này trở đi');
     if (new Set(b.items.map((i) => i.key)).size !== b.items.length) throw new HttpError(400, 'duplicate_category', 'Danh mục bị trùng');
     if (!b.items.some((i) => (i.limit ?? 0) > 0)) throw new HttpError(400, 'empty_budget', 'Nhập ngân sách cho ít nhất 1 danh mục');
     const rows: BudgetRow[] = b.items.map((i) => {
@@ -268,12 +292,13 @@ export function buildRouter(d: Deps): Router {
   /** Onboarding bước 3B: thêm giao dịch mẫu theo ngân sách vừa đặt. Chỉ chạy khi tháng này chưa có giao dịch. */
   r.post('/transactions/seed-demo', auth, async (_req, res) => {
     const userId = userIdOf(res);
-    const month = currentMonthVN();
+    const cycle = await cycleFor(userId);
+    const month = cycle.current();
     const today = todayVN();
-    const first = firstDayOfMonth(month);
+    const first = cycle.start(month);
     const [budgets, existing] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, first, today)]);
     if (existing.length > 0) throw new HttpError(409, 'has_transactions', 'Tháng này đã có giao dịch nên không thêm dữ liệu mẫu nữa.');
-    const rows = sampleTransactions(budgets, first, today, daysInMonth(month));
+    const rows = sampleTransactions(budgets, first, today, cycle.days(month));
     for (const t of rows) await d.repo.addTransaction({ ...t, userId });
     const body: SeedDemoResponse = { added: rows.length };
     res.status(201).json(body);
@@ -283,30 +308,32 @@ export function buildRouter(d: Deps): Router {
   r.post('/transactions/import', auth, express.text({ type: ['text/csv', 'text/plain'], limit: CSV_MAX_BYTES }), async (req, res) => {
     if (typeof req.body !== 'string') throw new HttpError(415, 'invalid_csv', `${CSV_FORMAT_ERROR} Gửi nội dung file với content-type text/csv.`);
     const userId = userIdOf(res);
-    const month = currentMonthVN();
+    const cycle = await cycleFor(userId);
+    const month = cycle.current();
     const budgets = await d.repo.listBudgets(userId, month);
     const categories = withDefaults(budgets).map((b) => ({ key: b.key, label: b.label }));
-    const range = { from: firstDayOfMonth(addMonths(month, -IMPORT_MONTHS_BACK)), to: todayVN() };
+    const range = { from: cycle.start(addMonths(month, -IMPORT_MONTHS_BACK)), to: todayVN() };
     const { rows, errors } = parseTransactionsCsv(req.body, categories, range);
     if (errors.length > 0) {
       const more = errors.length > 1 ? ` (và ${errors.length - 1} lỗi khác)` : '';
       throw new HttpError(400, 'invalid_csv', `${CSV_FORMAT_ERROR} ${errors[0]!.message}${more}`);
     }
     await d.repo.addTransactions(rows.map((t) => ({ userId, amount: t.amount, category: t.category, merchant: t.merchant, date: t.date, description: t.description, isIncome: false })));
-    const body: ImportTransactionsResponse = { added: rows.length, months: [...new Set(rows.map((t) => monthOf(t.date)))].sort() };
+    const body: ImportTransactionsResponse = { added: rows.length, months: [...new Set(rows.map((t) => cycle.of(t.date)))].sort() };
     res.status(201).json(body);
   });
 
   // ───── Streak (US-05, FLOW 6) ─────
   async function streakInput(userId: string): Promise<StreakInput> {
     const today = todayVN();
-    const months = lookbackMonths(today);
+    const cycle = await cycleFor(userId);
+    const months = lookbackMonths(today, cycle);
     const [txns, override, ...budgets] = await Promise.all([
       d.repo.listTransactions(userId, addDays(today, -lookbackDays()), today),
       d.repo.getDailyGoal(userId),
       ...months.map((m) => d.repo.listBudgets(userId, m)),
     ]);
-    return { today, txns, override, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) };
+    return { today, txns, override, cycle, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) };
   }
 
   /**
@@ -327,9 +354,9 @@ export function buildRouter(d: Deps): Router {
       if (m === s.count) justEarned.push(code);
     }
     const badges = added ? await d.repo.listBadges(userId) : have;
-    const month = monthOf(input.today);
+    const month = (input.cycle ?? cycleOf(1)).of(input.today);
     const t = s.today;
-    const base = autoGoal(input.budgets[month] ?? [], month);
+    const base = autoGoal(input.budgets[month] ?? [], month, input.cycle);
     const overridden = !!input.override && input.today >= input.override.from;
     return {
       streak_count: s.count,
@@ -392,9 +419,11 @@ export function buildRouter(d: Deps): Router {
 
   // ───── Dashboard (US-01) ─────
   r.get('/dashboard', auth, async (req, res) => {
-    const month = Month.optional().parse(req.query.month) ?? currentMonthVN();
-    const { budgets, txns, alerts } = await monthViews(userIdOf(res), month);
-    res.json(buildDashboard(month, budgets, txns, alerts));
+    const userId = userIdOf(res);
+    const cycle = await cycleFor(userId);
+    const month = Month.optional().parse(req.query.month) ?? cycle.current();
+    const { budgets, txns, alerts } = await monthViews(userId, month, cycle);
+    res.json({ ...buildDashboard(month, budgets, txns, alerts), period: periodInfo(cycle, month) });
   });
 
   // ───── Giao dịch + cảnh báo (US-03 trigger) ─────
@@ -402,7 +431,8 @@ export function buildRouter(d: Deps): Router {
     const userId = userIdOf(res);
     const body = TxBody.parse(req.body);
     const date = body.date ?? todayVN();
-    assertEditableDate(date, 'Chỉ thêm được khoản chi từ đầu tháng này tới hôm nay');
+    const cycle = await cycleFor(userId);
+    assertEditableDate(date, 'Chỉ thêm được khoản chi từ đầu kỳ này tới hôm nay', cycle);
     const tx = await d.repo.addTransaction({
       userId,
       amount: body.amount,
@@ -412,13 +442,16 @@ export function buildRouter(d: Deps): Router {
       description: body.description || null,
       isIncome: false,
     });
+    // Đo tỉ lệ người dùng giữ nguyên danh mục app gợi ý (không log nội dung giao dịch).
+    if (body.suggested_category) req.log?.info({ categorySuggestion: { accepted: body.suggested_category === body.category } }, 'category_suggestion');
     res.status(201).json(await withAlert(userId, tx));
   });
 
   /** Tính lại danh mục của khoản vừa ghi; chạm 90% hoặc vượt lần đầu ở mức đó → lưu cảnh báo và trả kèm (US-03 rule 1–2). */
   async function withAlert(userId: string, tx: TransactionRow): Promise<CreateTransactionResponse> {
-    const month = monthOf(tx.date);
-    const { views, alerts } = await monthViews(userId, month);
+    const cycle = await cycleFor(userId);
+    const month = cycle.of(tx.date);
+    const { views, alerts } = await monthViews(userId, month, cycle);
     const view = views.find((v) => v.key === tx.category);
     const hit = view ? evaluateAlert(view, month, alerts) : null;
     if (hit) await d.repo.addAlert({ ...hit.event, userId, createdAt: new Date().toISOString() });
@@ -430,20 +463,21 @@ export function buildRouter(d: Deps): Router {
     const id = z.uuid().safeParse(rawId);
     const tx = id.success ? await d.repo.getTransaction(userId, id.data) : null;
     if (!tx || tx.isIncome) throw new HttpError(404, 'not_found', 'Không tìm thấy khoản chi này');
-    assertEditableDate(tx.date, 'Khoản chi của tháng đã qua chỉ để xem, không sửa hay xoá được');
+    assertEditableDate(tx.date, 'Khoản chi của kỳ đã qua chỉ để xem, không sửa hay xoá được', await cycleFor(userId));
     return tx;
   }
 
   // ───── Lịch sử giao dịch ─────
   r.get('/transactions', auth, async (req, res) => {
     const userId = userIdOf(res);
-    const current = currentMonthVN();
+    const cycle = await cycleFor(userId);
+    const current = cycle.current();
     const month = Month.optional().parse(req.query.month) ?? current;
     if (month > current || month < addMonths(current, -IMPORT_MONTHS_BACK)) {
       throw new HttpError(400, 'invalid_month', 'Chỉ xem được 12 tháng gần nhất');
     }
-    const last = month === current ? todayVN() : addDays(firstDayOfMonth(nextMonth(month)), -1);
-    const [budgets, txns] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, firstDayOfMonth(month), last)]);
+    const last = month === current ? todayVN() : cycle.end(month);
+    const [budgets, txns] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, cycle.start(month), last)]);
     const meta = new Map(budgets.map((b) => [b.key, b]));
     const items: TransactionView[] = txns
       .filter((t) => !t.isIncome)
@@ -471,7 +505,7 @@ export function buildRouter(d: Deps): Router {
     const userId = userIdOf(res);
     const tx = await editableTx(userId, req.params.id);
     const body = TxBody.partial().parse(req.body);
-    if (body.date !== undefined) assertEditableDate(body.date, 'Chỉ chọn được ngày từ đầu tháng này tới hôm nay');
+    if (body.date !== undefined) assertEditableDate(body.date, 'Chỉ chọn được ngày từ đầu kỳ này tới hôm nay', await cycleFor(userId));
     const patch: TransactionPatch = {};
     if (body.amount !== undefined) patch.amount = body.amount;
     if (body.category !== undefined) patch.category = body.category as never;
@@ -494,7 +528,7 @@ export function buildRouter(d: Deps): Router {
   r.post('/reallocation/suggest', auth, async (req, res) => {
     const userId = userIdOf(res);
     const { exceeded_category } = z.object({ exceeded_category: CategoryKeyZ }).parse(req.body);
-    const month = currentMonthVN();
+    const month = (await cycleFor(userId)).current();
     const { views } = await monthViews(userId, month);
     const s = suggestReallocation(views, exceeded_category as never);
     const last = (await d.repo.listReallocations(userId, 1))[0];
@@ -513,7 +547,7 @@ export function buildRouter(d: Deps): Router {
     const b = z
       .object({ from_category: CategoryKeyZ, to_category: CategoryKeyZ, transfer_amount: Money })
       .parse(req.body);
-    const month = currentMonthVN();
+    const month = (await cycleFor(userId)).current();
     const { views } = await monthViews(userId, month);
     const from = views.find((v) => v.key === b.from_category);
     const to = views.find((v) => v.key === b.to_category);
@@ -541,7 +575,8 @@ export function buildRouter(d: Deps): Router {
 
   r.post('/reallocation/dismiss', auth, async (req, res) => {
     const { category } = z.object({ category: CategoryKeyZ }).parse(req.body);
-    await d.repo.setAlertStatus(userIdOf(res), currentMonthVN(), category as never, 'dismissed');
+    const userId = userIdOf(res);
+    await d.repo.setAlertStatus(userId, (await cycleFor(userId)).current(), category as never, 'dismissed');
     res.json({ ok: true });
   });
 
@@ -565,6 +600,9 @@ export function buildRouter(d: Deps): Router {
     };
     res.json(out);
   });
+
+  // ───── Trợ lý ngoài khung chat: nhận định, dự báo, thử trước khi chi, ghi chi bằng lời, đề xuất ngân sách ─────
+  r.use(buildAssistantRouter({ cfg: d.cfg, repo: d.repo, llm: d.llm }, auth));
 
   // ───── Chat (US-04 + US-06) ─────
   const chatLimiter = rateLimit({
@@ -594,11 +632,7 @@ export function buildRouter(d: Deps): Router {
     res.json(req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
   });
 
+  r.use(groupRouter(d.repo, auth));
+
   return r;
 }
-
-function nextMonth(month: string): string {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
-}
-

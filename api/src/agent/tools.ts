@@ -19,8 +19,11 @@ import { neutralize } from './policy';
 import type { ExternalSources } from '../external';
 import { ExternalError } from '../external/http';
 import { extractMoneyAmounts } from '../lib/money';
-import { addDays, daysInMonth, daysLeftInMonth, firstDayOfMonth, formatTimeVN, previousMonth, weekStartOf } from '../lib/time';
+import { addDays, formatTimeVN, previousMonth, weekStartOf } from '../lib/time';
 import { buildCategoryViews } from '../services/budget';
+import { frequencyVsTicket, weekdayBreakdown } from '../services/analysis';
+import { forecastCategories } from '../services/insights';
+import { planSavings, spentMap } from '../services/planning';
 import { suggestReallocation } from '../services/reallocation';
 import { computeStreak, lookbackDays, lookbackMonths, nextMilestone } from '../services/streak';
 
@@ -184,7 +187,7 @@ const getSpending: AgentTool<{ period: keyof typeof PERIODS; category?: string }
     .strict(),
   async run({ period, category }, { repo, userId, ctx }) {
     const from =
-      period === 'today' ? ctx.today : period === 'week' ? weekStartOf(ctx.today) : period === '7d' ? addDays(ctx.today, -6) : firstDayOfMonth(ctx.month);
+      period === 'today' ? ctx.today : period === 'week' ? weekStartOf(ctx.today) : period === '7d' ? addDays(ctx.today, -6) : ctx.periodStart;
     const filterKey = category ? resolveCategory(ctx, category).key : null;
     const txns = (await repo.listTransactions(userId, from, ctx.today)).filter(
       (t) => !t.isIncome && (!filterKey || t.category === filterKey),
@@ -220,7 +223,7 @@ const listTransactions: AgentTool<{ category?: string; limit?: number }> = {
     .strict(),
   async run({ category, limit = 5 }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
-    const txns = (await repo.listTransactions(userId, firstDayOfMonth(ctx.month), ctx.today))
+    const txns = (await repo.listTransactions(userId, ctx.periodStart, ctx.today))
       .filter((t) => !t.isIncome && (!key || t.category === key))
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, limit);
@@ -244,7 +247,7 @@ const simulateSpending: AgentTool<{ category: string; amount: number }> = {
       return { amounts: [amount, c.spent + amount], content: json({ danh_muc: c.label, ngan_sach: 'chưa đặt', da_chi_sau: money(c.spent + amount) }) };
     }
     const after = (c.remaining ?? 0) - amount;
-    const days = daysLeftInMonth(ctx.today);
+    const days = ctx.daysLeft;
     const perDay = after > 0 ? Math.floor(after / days / 1000) * 1000 : 0;
     return {
       amounts: [amount, c.limit, c.spent + amount, Math.abs(after), perDay, Math.abs(c.remaining ?? 0)],
@@ -295,7 +298,7 @@ const suggestReallocationTool: AgentTool<{ category: string }> = {
     const c = resolveCategory(ctx, category);
     const [budgets, txns] = await Promise.all([
       repo.listBudgets(userId, ctx.month),
-      repo.listTransactions(userId, firstDayOfMonth(ctx.month), ctx.today),
+      repo.listTransactions(userId, ctx.periodStart, ctx.today),
     ]);
     const r = suggestReallocation(buildCategoryViews(budgets, txns), c.key);
     if (r.excess === 0) {
@@ -380,13 +383,15 @@ const compareWithLastMonth: AgentTool<{ category?: string }> = {
   schema: z.object({ category: optionalCategoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
-    const day = Number(ctx.today.slice(8, 10));
+    const elapsed = ctx.periodDays - ctx.daysLeft + 1;
     const prev = previousMonth(ctx.month);
-    const prevTo = `${prev}-${String(Math.min(day, daysInMonth(prev))).padStart(2, '0')}`;
+    const prevStart = ctx.cycle.start(prev);
+    const prevEnd = addDays(prevStart, elapsed - 1);
+    const prevTo = prevEnd < ctx.cycle.end(prev) ? prevEnd : ctx.cycle.end(prev);
     const keep = (t: { isIncome: boolean; category: string }) => !t.isIncome && (!key || t.category === key);
     const [cur, old] = await Promise.all([
-      repo.listTransactions(userId, firstDayOfMonth(ctx.month), ctx.today),
-      repo.listTransactions(userId, firstDayOfMonth(prev), prevTo),
+      repo.listTransactions(userId, ctx.periodStart, ctx.today),
+      repo.listTransactions(userId, prevStart, prevTo),
     ]);
     const a = sumBy(cur.filter(keep));
     const b = sumBy(old.filter(keep));
@@ -399,8 +404,8 @@ const compareWithLastMonth: AgentTool<{ category?: string }> = {
     return {
       amounts: [tNow, tBefore, Math.abs(tNow - tBefore), ...rows.flatMap((r) => [r.now, r.before, Math.abs(r.now - r.before)])],
       content: json({
-        ky_nay: `${firstDayOfMonth(ctx.month)} → ${ctx.today}`,
-        cung_ky_thang_truoc: `${firstDayOfMonth(prev)} → ${prevTo}`,
+        ky_nay: `${ctx.periodStart} → ${ctx.today}`,
+        cung_ky_thang_truoc: `${prevStart} → ${prevTo}`,
         tong_ky_nay: money(tNow),
         tong_thang_truoc: money(tBefore),
         ...diff(tNow, tBefore),
@@ -416,32 +421,131 @@ const forecastMonthEnd: AgentTool<{ category?: string }> = {
   name: 'forecast_month_end',
   kind: 'finance',
   description:
-    'Dự báo cuối tháng nếu giữ nhịp chi như hiện tại: mỗi danh mục dự kiến chi bao nhiêu, có vượt ngân sách không và vượt bao nhiêu. Hóa đơn (chi cố định) không ngoại suy. Dùng cho câu "cứ tiêu thế này cuối tháng có vượt không".',
+    'Dự báo cuối kỳ (cuối tháng, hoặc tới ngày lương kế tiếp nếu người dùng đặt kỳ lương) nếu giữ nhịp chi 7 ngày gần nhất: mỗi danh mục dự kiến chi bao nhiêu, có vượt không, vượt bao nhiêu và ngày dự kiến chạm hạn mức. Hóa đơn (chi cố định) không ngoại suy. Dùng cho câu "cứ tiêu thế này cuối tháng có vượt không".',
   schema: z.object({ category: optionalCategoryArg }).strict(),
-  run({ category }, { ctx }) {
-    const cats = category ? [resolveCategory(ctx, category)] : ctx.categories;
-    const dim = daysInMonth(ctx.month);
-    const elapsed = dim - ctx.daysLeft + 1;
-    const rows = cats.map((c) => {
-      const projected = isFixedCost(c.key) ? c.spent : round1k((c.spent / elapsed) * dim);
-      const over = c.limit === null ? null : projected - c.limit;
-      return { c, projected, over };
-    });
+  async run({ category }, { repo, userId, ctx }) {
+    const key = category ? resolveCategory(ctx, category).key : null;
+    const [budgets, txns] = await Promise.all([repo.listBudgets(userId, ctx.month), repo.listTransactions(userId, ctx.periodStart, ctx.today)]);
+    const rows = forecastCategories(buildCategoryViews(budgets, txns), txns, ctx.today, ctx.cycle).filter((f) => !key || f.key === key);
+    const fixed = ctx.categories.filter((c) => isFixedCost(c.key) && (!key || c.key === key));
     return {
-      amounts: rows.flatMap((r) => [r.projected, r.c.spent, ...(r.c.limit !== null ? [r.c.limit] : []), ...(r.over !== null ? [Math.abs(r.over)] : [])]),
+      amounts: [...rows.flatMap((r) => [r.projected, r.spent, r.limit, r.dailyRate, Math.abs(r.projected - r.limit)]), ...fixed.map((c) => c.spent)],
       content: json({
-        da_qua: `${elapsed}/${dim} ngày`,
-        cach_tinh: 'Ước tính theo nhịp chi trung bình mỗi ngày từ đầu tháng; Hóa đơn giữ nguyên số đã chi.',
-        du_bao: rows.map(({ c, projected, over }) => ({
-          danh_muc: c.label,
-          da_chi: money(c.spent),
-          du_kien_cuoi_thang: money(projected),
-          ...(c.limit === null
-            ? { ngan_sach: 'chưa đặt' }
-            : over! > 0
-              ? { ngan_sach: money(c.limit), du_kien_vuot: money(over!) }
-              : { ngan_sach: money(c.limit), du_kien_con_du: money(-over!) }),
+        da_qua: `${ctx.periodDays - ctx.daysLeft + 1}/${ctx.periodDays} ngày`,
+        het_ky: ctx.periodEnd,
+        cach_tinh: 'Theo tốc độ chi trung bình 7 ngày gần nhất; Hóa đơn giữ nguyên số đã chi; danh mục chưa đặt ngân sách không dự báo.',
+        du_bao: rows.map((r) => ({
+          danh_muc: r.label,
+          da_chi: money(r.spent),
+          moi_ngay_gan_day: money(r.dailyRate),
+          du_kien_cuoi_ky: money(r.projected),
+          ngan_sach: money(r.limit),
+          ...(r.projected > r.limit
+            ? { du_kien_vuot: money(r.projected - r.limit), ngay_du_kien_cham_han_muc: r.date100 }
+            : { du_kien_con_du: money(r.limit - r.projected) }),
         })),
+        ...(fixed.length ? { chi_co_dinh: fixed.map((c) => ({ danh_muc: c.label, da_chi: money(c.spent) })) } : {}),
+      }),
+    };
+  },
+};
+
+// ───────── Phân tích "vì sao vượt" ─────────
+
+const frequencyVsTicketTool: AgentTool<{ category: string }> = {
+  name: 'frequency_vs_ticket',
+  kind: 'finance',
+  description:
+    'Tách nguyên nhân chi nhiều của một danh mục so với CÙNG SỐ NGÀY kỳ trước: do chi NHIỀU LẦN hơn hay MỖI LẦN chi nhiều tiền hơn (số lần, giá trị trung bình mỗi lần, phần chênh lệch do mỗi yếu tố), kèm các khoản lớn bất thường. Dùng cho câu "sao tháng này ăn uống vượt", "vì sao tiêu nhiều thế". Thường gọi cùng breakdown_by_weekday.',
+  schema: z.object({ category: categoryArg }).strict(),
+  async run({ category }, { repo, userId, ctx }) {
+    const c = resolveCategory(ctx, category);
+    const elapsed = ctx.periodDays - ctx.daysLeft + 1;
+    const prev = previousMonth(ctx.month);
+    const prevStart = ctx.cycle.start(prev);
+    const prevEnd = addDays(prevStart, elapsed - 1) < ctx.cycle.end(prev) ? addDays(prevStart, elapsed - 1) : ctx.cycle.end(prev);
+    const [cur, old] = await Promise.all([repo.listTransactions(userId, ctx.periodStart, ctx.today), repo.listTransactions(userId, prevStart, prevEnd)]);
+    const r = frequencyVsTicket(cur, old, c.key);
+    const DRIVER = {
+      frequency: 'chủ yếu do chi NHIỀU LẦN hơn',
+      ticket: 'chủ yếu do MỖI LẦN chi nhiều tiền hơn',
+      both: 'do cả số lần lẫn số tiền mỗi lần đều tăng/giảm',
+      none: 'gần như không đổi so với kỳ trước',
+      no_history: 'kỳ trước chưa có dữ liệu để so',
+    } as const;
+    const diff = r.current.total - r.previous.total;
+    return {
+      amounts: [r.current.total, r.previous.total, Math.abs(diff), r.current.avgTicket, r.previous.avgTicket, Math.abs(r.fromFrequency), Math.abs(r.fromTicket), ...r.outliers.map((o) => o.amount)],
+      content: json({
+        danh_muc: c.label,
+        ky_nay: { tu: ctx.periodStart, den: ctx.today, so_lan: r.current.count, tong: money(r.current.total), trung_binh_moi_lan: money(r.current.avgTicket) },
+        cung_ky_truoc: { tu: prevStart, den: prevEnd, so_lan: r.previous.count, tong: money(r.previous.total), trung_binh_moi_lan: money(r.previous.avgTicket) },
+        ...(diff >= 0 ? { nhieu_hon: money(diff) } : { it_hon: money(-diff) }),
+        phan_do_so_lan: (r.fromFrequency >= 0 ? '+' : '-') + money(Math.abs(r.fromFrequency)),
+        phan_do_moi_lan: (r.fromTicket >= 0 ? '+' : '-') + money(Math.abs(r.fromTicket)),
+        ket_luan: DRIVER[r.driver],
+        khoan_bat_thuong: r.outliers.map((o) => ({ ngay: o.date, so_tien: money(o.amount), gap_trung_vi: `${o.timesMedian} lần` })),
+      }),
+    };
+  },
+};
+
+const breakdownByWeekday: AgentTool<{ category?: string; range?: 'period' | '30d' }> = {
+  name: 'breakdown_by_weekday',
+  kind: 'finance',
+  description:
+    'Chi tiêu theo thứ trong tuần (thứ hai → chủ nhật): tổng, số lần, trung bình mỗi ngày của thứ đó, thứ chi nhiều nhất. range = period (từ đầu kỳ này) hoặc 30d (30 ngày qua, mặc định). Dùng để xem chi "dồn vào ngày nào", "cuối tuần có tiêu nhiều không".',
+  schema: z.object({ category: optionalCategoryArg, range: z.enum(['period', '30d']).optional() }).strict(),
+  async run({ category, range = '30d' }, { repo, userId, ctx }) {
+    const key = category ? resolveCategory(ctx, category).key : null;
+    const from = range === 'period' ? ctx.periodStart : addDays(ctx.today, -29);
+    const txns = await repo.listTransactions(userId, from, ctx.today);
+    const r = weekdayBreakdown(txns, key, from, ctx.today);
+    const label = key ? (ctx.categories.find((c) => c.key === key)?.label ?? key) : 'tất cả danh mục';
+    return {
+      amounts: [r.total, ...r.rows.flatMap((x) => [x.total, x.avgPerDay])],
+      content: json({
+        danh_muc: label,
+        tu: from,
+        den: ctx.today,
+        tong: money(r.total),
+        theo_thu: r.rows.map((x) => ({ thu: x.name, tong: money(x.total), so_lan: x.count, trung_binh_moi_ngay: money(x.avgPerDay), ty_trong: `${Math.round(x.share * 100)}%` })),
+        chi_nhieu_nhat: r.peak ? { thu: r.peak.name, trung_binh_moi_ngay: money(r.peak.avgPerDay) } : null,
+      }),
+    };
+  },
+};
+
+// ───────── Mô phỏng mục tiêu tiết kiệm ─────────
+
+const planSavingsGoal: AgentTool<{ amount: number; months: number }> = {
+  name: 'plan_savings_goal',
+  kind: 'finance',
+  description:
+    'Tính phương án để dành một khoản trong N tháng: mỗi kỳ cần để dành bao nhiêu và 3 phương án cắt giảm theo mức ưu tiên (cắt ưu tiên thấp trước, chia đều theo hạn mức, dùng phần dư thường có), mỗi phương án cắt danh mục nào bao nhiêu. Dùng cho câu "muốn để dành 3 triệu trong 2 tháng thì sao". Chỉ tính, không đổi ngân sách.',
+  schema: z.object({ amount: amountArg, months: z.number().int().min(1).max(24) }).strict(),
+  async run({ amount, months }, { repo, userId, ctx }) {
+    const prev = previousMonth(ctx.month);
+    const old = await repo.listTransactions(userId, ctx.cycle.start(prev), ctx.cycle.end(prev));
+    const prevSpent = spentMap(old);
+    const cats = ctx.categories
+      .filter((c) => c.limit !== null && c.limit > 0)
+      .map((c) => ({ key: c.key, label: c.label, priority: c.priority, limit: c.limit!, avgSpent: prevSpent.get(c.key) ?? c.spent }));
+    const p = planSavings(amount, months, cats);
+    return {
+      amounts: [amount, p.perMonth, p.flexibleTotal, ...p.options.flatMap((o) => [o.monthlySaving, ...o.cuts.flatMap((x) => [x.cut, x.newLimit])])],
+      content: json({
+        muc_tieu: money(amount),
+        so_thang: months,
+        moi_ky_can_de_danh: money(p.perMonth),
+        phuong_an: p.options.map((o) => ({
+          ten: o.title,
+          kha_thi: o.feasible,
+          moi_ky_de_danh_duoc: money(o.monthlySaving),
+          cat: o.cuts.map((x) => ({ danh_muc: x.label, bot: money(x.cut), han_muc_moi: money(x.newLimit) })),
+          ghi_chu: o.note,
+        })),
+        ghi_chu: 'Chỉ là tính thử. Muốn áp dụng, người dùng sửa hạn mức trong Thiết lập ngân sách.',
       }),
     };
   },
@@ -465,17 +569,17 @@ const getSpendingTrend: AgentTool<{ category?: string }> = {
       return m;
     });
     const [old, cur] = await Promise.all([
-      repo.listTransactions(userId, firstDayOfMonth(past[0]!), addDays(firstDayOfMonth(ctx.month), -1)),
-      repo.listTransactions(userId, firstDayOfMonth(ctx.month), ctx.today),
+      repo.listTransactions(userId, ctx.cycle.start(past[0]!), addDays(ctx.periodStart, -1)),
+      repo.listTransactions(userId, ctx.periodStart, ctx.today),
     ]);
     const keep = (t: { isIncome: boolean; category: string }) => !t.isIncome && (!key || t.category === key);
-    const dim = daysInMonth(ctx.month);
+    const dim = ctx.periodDays;
     const elapsed = dim - ctx.daysLeft + 1;
     const cats = key ? [key] : [...new Set([...old, ...cur].filter(keep).map((t) => t.category))];
     const label = (k: string) => ctx.categories.find((c) => c.key === k)?.label ?? CATEGORY_LABELS[k as DefaultCategoryKey] ?? k;
     const amounts: number[] = [];
     const rows = cats.map((k) => {
-      const byMonth = past.map((m) => old.filter((t) => keep(t) && t.category === k && t.date.startsWith(m)).reduce((s, t) => s + t.amount, 0));
+      const byMonth = past.map((m) => old.filter((t) => keep(t) && t.category === k && ctx.cycle.of(t.date) === m).reduce((s, t) => s + t.amount, 0));
       const spent = cur.filter((t) => keep(t) && t.category === k).reduce((s, t) => s + t.amount, 0);
       const projected = isFixedCost(k) ? spent : round1k((spent / elapsed) * dim);
       const withData = byMonth.filter((v) => v > 0);
@@ -613,13 +717,13 @@ const getStreakStatus: AgentTool<Record<string, never>> = {
   schema: z.object({}).strict(),
   async run(_args, { repo, userId, ctx }) {
     const today = ctx.today;
-    const months = lookbackMonths(today);
+    const months = lookbackMonths(today, ctx.cycle);
     const [txns, override, ...budgets] = await Promise.all([
       repo.listTransactions(userId, addDays(today, -lookbackDays()), today),
       repo.getDailyGoal(userId),
       ...months.map((m) => repo.listBudgets(userId, m)),
     ]);
-    const s = computeStreak({ today, txns, override, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) });
+    const s = computeStreak({ today, txns, override, cycle: ctx.cycle, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) });
     const t = s.today;
     const next = nextMilestone(s.count, s.plan.milestones);
     const base = { streak_ngay: s.count, moc_ke_tiep: next, con_ngay_toi_moc: next === null ? null : next - s.count, ho_so: PROFILE_LABELS[s.plan.profile] };
@@ -684,6 +788,9 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   getSafeToSpend,
   compareWithLastMonth,
   forecastMonthEnd,
+  frequencyVsTicketTool,
+  breakdownByWeekday,
+  planSavingsGoal,
   getStreakStatus,
   getSpendingTrend,
   getExchangeRate,

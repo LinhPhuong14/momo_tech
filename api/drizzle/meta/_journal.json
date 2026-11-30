@@ -22,6 +22,20 @@
       "when": 1795883197569,
       "tag": "0002_user_daily_goal",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796004217056,
+      "tag": "0003_user_payday",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796006010804,
+      "tag": "0005_group_streak",
+      "breakpoints": true
     }
   ]
 }

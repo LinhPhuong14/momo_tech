@@ -6,6 +6,7 @@ import type { CategoryKey, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
 import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
+import { PgGroupRepo } from './pgGroupRepo';
 import * as s from './schema';
 
 type Db = NodePgDatabase<typeof s>;
@@ -13,10 +14,12 @@ type Db = NodePgDatabase<typeof s>;
 export class PgRepo implements Repo {
   readonly db: Db;
   readonly pool: pg.Pool;
+  readonly groups: PgGroupRepo;
 
   constructor(url: string) {
     this.pool = new pg.Pool({ connectionString: url, max: 5, ssl: /sslmode=require|neon\.tech/.test(url) ? { rejectUnauthorized: false } : undefined });
     this.db = drizzle(this.pool, { schema: s });
+    this.groups = new PgGroupRepo(this.db);
   }
 
   async close() {
@@ -190,6 +193,15 @@ export class PgRepo implements Repo {
       .where(eq(s.users.id, userId));
   }
 
+  async getPayday(userId: string): Promise<number> {
+    const [u] = await this.db.select({ payday: s.users.payday }).from(s.users).where(eq(s.users.id, userId));
+    return u?.payday ?? 1;
+  }
+
+  async setPayday(userId: string, payday: number) {
+    await this.db.update(s.users).set({ payday }).where(eq(s.users.id, userId));
+  }
+
   async listBadges(userId: string): Promise<BadgeRow[]> {
     const rows = await this.db.select().from(s.badges).where(eq(s.badges.userId, userId)).orderBy(s.badges.earnedAt);
     return rows.map((r) => ({ code: r.code, earnedAt: r.earnedAt }));
@@ -227,6 +239,7 @@ export class PgRepo implements Repo {
   async cloneDemo(template: 'demo1' | 'demo2') {
     return this.loadSeed(template, `u_${template}_${randomUUID().slice(0, 8)}`);
   }
+
 }
 
 function toTx(r: typeof s.transactions.$inferSelect): TransactionRow {

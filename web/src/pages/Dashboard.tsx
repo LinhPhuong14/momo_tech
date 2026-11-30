@@ -4,6 +4,8 @@ import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { dashboardHref, MONTHS_BACK, shiftMonth, viewMonthOf } from '../app/month';
 import { CategoryRow, QuickAction } from '../components/Budget';
+import { GroupCard } from '../components/GroupCard';
+import { InsightPanel } from '../components/InsightPanel';
 import { Icon } from '../components/Icon';
 import { Flame } from '../components/StreakArt';
 import { useCountUp } from '../components/useCountUp';
@@ -110,7 +112,7 @@ export function Dashboard() {
 
       <section className="relative -mt-10 px-4" aria-label={`Tổng quan tháng ${monthSlash(month)}`}>
         <div data-tour="summary" className="rise-in rounded-panel border border-line bg-white p-4 shadow-lift">
-          <MonthSwitch month={month} current={current} onChange={go} />
+          <MonthSwitch month={month} current={current} onChange={go} payday={dash.period?.payday} />
           {view ? (
             <Summary view={view} isPast={isPast} onAdd={openAdd} onBack={() => go(current)} />
           ) : (
@@ -130,6 +132,9 @@ export function Dashboard() {
           )}
         </div>
       </section>
+
+      {!isPast && <InsightPanel />}
+      {!isPast && <GroupCard className="mx-4 mt-5" />}
 
       {view && view.categories.length > 0 && (
         <section className="mt-5 px-4" aria-labelledby="cats-h">
@@ -178,7 +183,7 @@ function rowAction(c: CategoryBudgetView): { onAction?: () => void; actionLabel?
 }
 
 /** ← Tháng 11/2026 → (spec US-01). Lùi tối đa 12 tháng, không tiến quá tháng này. */
-export function MonthSwitch({ month, current, onChange }: { month: string; current: string; onChange: (m: string) => void }) {
+export function MonthSwitch({ month, current, onChange, payday = 1 }: { month: string; current: string; onChange: (m: string) => void; payday?: number }) {
   const canPrev = month > shiftMonth(current, -MONTHS_BACK);
   const canNext = month < current;
   const btn = 'grid h-10 w-10 place-items-center rounded-full text-heading hover:bg-well disabled:pointer-events-none disabled:opacity-30';
@@ -188,7 +193,7 @@ export function MonthSwitch({ month, current, onChange }: { month: string; curre
         <Icon name="chevron-left" size={20} />
       </button>
       <p className="flex items-center gap-2 text-[15px] font-bold text-heading" aria-live="polite">
-        Tháng {monthSlash(month)}
+        {periodLabel(month, payday)}
         {month !== current && <span className="rounded-full bg-well px-2 py-0.5 text-[11.5px] font-semibold text-body">Đã qua</span>}
       </p>
       <button onClick={() => onChange(shiftMonth(month, 1))} disabled={!canNext} aria-label="Xem tháng sau" className={btn}>
@@ -196,6 +201,16 @@ export function MonthSwitch({ month, current, onChange }: { month: string; curre
       </button>
     </div>
   );
+}
+
+/** payday 1: "Tháng 11/2026"; ngày lương khác: "Kỳ 10/11 – 09/12" (kỳ mang khoá tháng chứa ngày đầu kỳ). */
+export function periodLabel(month: string, payday = 1): string {
+  if (payday <= 1) return `Tháng ${monthSlash(month)}`;
+  const dd = String(payday).padStart(2, '0');
+  const start = new Date(`${month}-${dd}T00:00:00Z`);
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, payday - 1));
+  const f = (d: Date) => `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  return `Kỳ ${f(start)} – ${f(end)}`;
 }
 
 function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isPast: boolean; onAdd: () => void; onBack: () => void }) {

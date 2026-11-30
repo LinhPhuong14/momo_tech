@@ -12,6 +12,8 @@ export const users = pgTable('users', {
   /** Mục tiêu ngày tự đặt (US-05), áp dụng từ daily_goal_from; null = tự tính. */
   dailyGoal: bigint('daily_goal', { mode: 'number' }),
   dailyGoalFrom: date('daily_goal_from', { mode: 'string' }),
+  /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này; 1 = tháng dương lịch. */
+  payday: smallint('payday').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   // Bản sao demo dùng chung email mẫu (demo1@test.com) nên chỉ ràng buộc tài khoản thật.
@@ -84,3 +86,5 @@ export const badges = pgTable(
   },
   (t) => [uniqueIndex('badge_user_code').on(t.userId, t.code)],
 );
+
+export * from './groupSchema';

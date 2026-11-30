@@ -96,7 +96,7 @@ export function Transactions() {
       />
       <div className="min-h-0 flex-1 overflow-y-auto pb-8">
         <section className="border-b border-line bg-white px-4 pb-3 pt-3">
-          <MonthSwitch month={month} current={current} onChange={(m) => navigate(m === current ? '/transactions' : `/transactions?month=${m}`, { replace: true })} />
+          <MonthSwitch month={month} current={current} payday={dash?.period?.payday} onChange={(m) => navigate(m === current ? '/transactions' : `/transactions?month=${m}`, { replace: true })} />
           {shown && (
             <p className="num mt-1 text-center text-[13px] text-body" aria-live="polite">
               {filter ? `${cats.find((c) => c.key === filter)?.label ?? ''}: ` : 'Tổng chi '}
@@ -158,6 +158,7 @@ export function Transactions() {
         <AddSheet
           categories={dash.categories}
           initial={editing}
+          periodStart={dash.period?.start}
           onClose={() => setEditing(null)}
           onSubmit={async (amount, category, extra) => {
             const r = await api.updateTransaction(editing.id, { amount, category, ...extra });

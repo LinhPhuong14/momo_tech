@@ -45,6 +45,11 @@ const EnvSchema = z.object({
   WEB_SEARCH_API_KEY: z.string().optional(),
   /** "vnexpress.net=VnExpress,cafef.vn=CafeF"; bỏ trống = danh sách mặc định. */
   WEB_SEARCH_DOMAINS: z.string().optional(),
+  /** true = bật đọc ảnh hoá đơn (POST /api/transactions/parse-receipt) bằng model tier smart; chỉ bật khi model nhận ảnh. */
+  RECEIPT_VISION: z
+    .string()
+    .default('false')
+    .transform((v) => v === 'true'),
   /** true = /api/chat?debug=1 trả kèm mode/tool/lý do lui. Chỉ bật khi dev/eval: lộ tên tool và lý do chặn giúp người dò luật. */
   CHAT_DEBUG: z
     .string()

@@ -37,7 +37,9 @@ export function createApp({ cfg, repo, llm, logger }: AppOptions) {
   app.set('trust proxy', 1); // Render/Vercel đứng sau proxy → rate limit theo IP thật
   app.use(helmet());
   app.use(cors({ origin: cfg.CORS_ORIGIN.split(','), credentials: false }));
-  app.use(express.json({ limit: '100kb' }));
+  const json = express.json({ limit: '100kb' });
+  // Ảnh hoá đơn (≤ 4MB) có parser riêng với giới hạn lớn hơn ở route của nó.
+  app.use((req, res, next) => (req.path === '/api/transactions/parse-receipt' ? next() : json(req, res, next)));
   app.use(pinoHttp({ logger: log, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
 
   app.use('/api', buildRouter(deps));

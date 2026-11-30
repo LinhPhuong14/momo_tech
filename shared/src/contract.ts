@@ -71,10 +71,14 @@ export interface MeResponse {
   name: string;
   email: string;
   demo: boolean;
+  /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này (1 = tháng dương lịch). */
+  payday: number;
 }
-/** PATCH /api/me { name } → MeResponse. POST /api/me/password { current_password, new_password } → 204. DELETE /api/me { password } → 204. */
+/** PATCH /api/me { name?, payday? } → MeResponse. POST /api/me/password { current_password, new_password } → 204. DELETE /api/me { password } → 204. */
 export interface UpdateMeRequest {
-  name: string;
+  name?: string;
+  /** 1..28. Đổi ngày lương thì kỳ ngân sách hiện tại đổi theo; kỳ chưa có ngân sách sẽ điền sẵn từ kỳ trước. */
+  payday?: number;
 }
 export interface ChangePasswordRequest {
   current_password: string;
@@ -114,8 +118,26 @@ export interface CategoryBudgetView {
   hasAlert: boolean;
 }
 
+/**
+ * Kỳ ngân sách theo ngày lương. `key` là 'YYYY-MM' của tháng chứa ngày đầu kỳ, dùng ở mọi chỗ trước đây là `month`.
+ * payday 10: kỳ '2026-11' = 2026-11-10 → 2026-12-09.
+ */
+export interface PeriodInfo {
+  key: string;
+  payday: number;
+  start: string;
+  end: string;
+  days: number;
+  /** Tính cả hôm nay; 0 với kỳ đã qua. */
+  daysLeft: number;
+  /** Hôm nay là ngày thứ mấy của kỳ (1-based); 0 với kỳ chưa tới, = days với kỳ đã qua. */
+  dayIndex: number;
+}
+
 export interface DashboardResponse {
+  /** Khoá kỳ ('YYYY-MM'); với payday = 1 đúng là tháng dương lịch. */
   month: string;
+  period?: PeriodInfo;
   totalLimit: number;
   totalSpent: number;
   categories: CategoryBudgetView[]; // đã sắp xếp: vượt/gần hết lên đầu
@@ -175,6 +197,8 @@ export interface CreateTransactionRequest {
   merchant?: string;
   date?: string; // mặc định hôm nay (VN)
   description?: string;
+  /** Danh mục app đã gợi ý (GET /api/categorize); chỉ để đo tỉ lệ người dùng giữ nguyên gợi ý, không lưu. */
+  suggested_category?: CategoryKey;
 }
 
 /** Cảnh báo trả kèm khi tạo giao dịch (US-03 rule 1–2). */
@@ -339,6 +363,150 @@ export interface StreakHistoryResponse {
 /** PATCH /api/streak/goal. null = dùng lại mức tự tính. */
 export interface StreakGoalRequest {
   daily_goal: number | null;
+}
+
+// ───────── Trợ lý tài chính trên Tổng quan (nhận định, dự báo, nhịp chi) ─────────
+/**
+ * Cảnh báo tiêu nhanh đầu kỳ: tỉ lệ ngân sách linh hoạt (không tính Hóa đơn) đã chi vượt xa tỉ lệ ngày đã qua.
+ * Ví dụ "Đã tiêu 45% ngân sách sau 5/30 ngày". Chỉ bật trong nửa đầu kỳ.
+ */
+export interface PaceAlert {
+  spentPct: number;
+  dayIndex: number;
+  days: number;
+  spent: number;
+  budget: number;
+  message: string;
+}
+
+/** Dự báo một danh mục tới cuối kỳ theo tốc độ chi trung bình 7 ngày gần nhất. Không tính Hóa đơn & Tiện ích. */
+export interface CategoryForecast {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  limit: number;
+  spent: number;
+  /** VND/ngày, trung bình 7 ngày gần nhất (tính cả hôm nay). */
+  dailyRate: number;
+  /** Dự kiến chi tới cuối kỳ. */
+  projected: number;
+  /** projected − limit, 0 nếu không vượt. */
+  overBy: number;
+  /** Ngày dự kiến chạm 90% / 100%; null nếu không chạm trong kỳ. Đã chạm thì là hôm nay. */
+  date90: string | null;
+  date100: string | null;
+}
+
+export type InsightKind = 'forecast_over' | 'pace' | 'week_jump' | 'weekday_pattern' | 'per_day' | 'on_track';
+export type InsightActionKind = 'simulate' | 'reallocate' | 'budget' | 'transactions';
+export interface DailyInsight {
+  kind: InsightKind;
+  /** Một câu ngắn. Số liệu do code tính; LLM (nếu bật) chỉ viết lại và bị kiểm số. */
+  text: string;
+  /** Câu mẫu do code ghép, luôn có (dùng khi LLM lỗi). */
+  fallback: string;
+  category: CategoryKey | null;
+  action: { kind: InsightActionKind; label: string; category: CategoryKey | null } | null;
+  /** 'template' | 'llm'. */
+  source: 'template' | 'llm';
+}
+
+/** GET /api/insights: một lần gọi khi mở Tổng quan, không cần cron. */
+export interface InsightsResponse {
+  period: PeriodInfo;
+  /** Ngân sách linh hoạt còn lại chia đều cho số ngày còn lại của kỳ, làm tròn xuống 1.000đ; null nếu chưa có ngân sách. */
+  perDayLeft: number | null;
+  flexibleRemaining: number | null;
+  pace: PaceAlert | null;
+  forecast: CategoryForecast[];
+  insight: DailyInsight | null;
+}
+
+// ───────── Thử trước khi chi ─────────
+/** POST /api/simulate: chỉ tính, không ghi gì. */
+export interface SimulateSpendRequest {
+  amount: number;
+  category: CategoryKey;
+}
+export interface SimulateSpendResponse {
+  amount: number;
+  category: CategoryKey;
+  label: string;
+  /** null nếu danh mục chưa đặt ngân sách. */
+  limit: number | null;
+  remainingBefore: number | null;
+  remainingAfter: number | null;
+  status: 'ok' | 'near' | 'over' | 'no_budget';
+  /** Mỗi ngày còn chi được (ngân sách linh hoạt) trước / sau khoản này, tới hết kỳ. */
+  perDayBefore: number | null;
+  perDayAfter: number | null;
+  /** Streak: chi cố định (Hóa đơn) không ảnh hưởng. */
+  streak: { count: number; dailyGoal: number | null; todaySpent: number; breaks: boolean; affected: boolean };
+  /** Nguồn lấy bù khi khoản này làm danh mục vượt (engine tái phân bổ). */
+  suggestions: ReallocationSuggestion[];
+  noSource: boolean;
+  /** Câu tóm tắt do code ghép. */
+  summary: string;
+}
+
+// ───────── Gợi ý danh mục, ghi chi bằng lời / ảnh ─────────
+export type CategorizeSource = 'rule' | 'history' | 'llm';
+/** GET /api/categorize?merchant=&description=: luật từ khoá → lịch sử của chính người dùng → LLM (không gửi tên nơi chi). */
+export interface CategorizeResponse {
+  category: CategoryKey | null;
+  label: string | null;
+  source: CategorizeSource | null;
+}
+
+export interface ParsedTransaction {
+  amount: number;
+  category: CategoryKey;
+  label: string;
+  date: string;
+  description: string;
+  merchant: string | null;
+  /** Đoạn chữ gốc đã tách ra khoản này. */
+  text: string;
+}
+/** POST /api/transactions/parse { text } hoặc /parse-receipt { image }: chỉ đề xuất, người dùng bấm "Lưu" mới ghi. */
+export interface ParseTransactionsResponse {
+  items: ParsedTransaction[];
+  source: 'parser' | 'llm' | 'vision';
+  /** Câu báo khi không tách được gì. */
+  message: string | null;
+}
+export interface ParseTransactionsRequest {
+  text: string;
+}
+/** image: data URL base64 (jpeg/png/webp, ≤ 4MB). 501 `vision_disabled` khi chưa cấu hình mô hình đọc ảnh. */
+export interface ParseReceiptRequest {
+  image: string;
+}
+
+// ───────── Đề xuất ngân sách kỳ sau ─────────
+export interface BudgetProposalItem {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  priority: Priority;
+  current: number | null;
+  proposed: number | null;
+  /** Trung bình đã chi các kỳ gần nhất (tối đa 3). */
+  avgSpent: number;
+  /** Lần tái phân bổ nhận vào (+) / cho đi (−) trong các kỳ đó. */
+  reallocIn: number;
+  reallocOut: number;
+  reason: string | null;
+}
+/** GET /api/budget/proposal: đề xuất cho kỳ kế tiếp; tổng không vượt tổng hiện tại (thấp hơn = phần có thể để dành). Lưu bằng POST /api/budget. */
+export interface BudgetProposalResponse {
+  month: string;
+  basedOn: string[];
+  totalCurrent: number;
+  totalProposed: number;
+  items: BudgetProposalItem[];
+  /** false khi chưa đủ dữ liệu (chưa có kỳ nào trọn vẹn). */
+  ready: boolean;
 }
 
 // ───────── Chat (US-06) ─────────

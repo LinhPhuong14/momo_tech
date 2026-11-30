@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { formatVND, type CategoryBudgetView, type CategoryKey, type ReallocationSuggestResponse, type TransactionView } from '@app/shared';
-import type { TransactionExtra } from '../api';
+import { formatVND, type CategoryBudgetView, type CategoryKey, type ParsedTransaction, type ReallocationSuggestResponse, type SimulateSpendResponse, type TransactionView } from '@app/shared';
+import { api, type TransactionExtra } from '../api';
+import { QuickCapture, SimResult } from './AssistSheet';
 import { todayVN } from '../demo/time';
 import { Icon } from './Icon';
 import { Vi } from './Vi';
@@ -45,8 +46,17 @@ export function AddSheet({
   onClose,
   onSubmit,
   onDelete,
+  periodStart,
+  assistant = false,
+  onSaveMany,
 }: {
   categories: Pick<CategoryBudgetView, 'key' | 'label' | 'icon'>[];
+  /** Ngày đầu kỳ ngân sách (theo ngày lương); thiếu = ngày 1 của tháng. */
+  periodStart?: string;
+  /** true (app): gợi ý danh mục, "Tính thử" trước khi chi, ghi bằng lời / ảnh hoá đơn. /demo giữ nguyên. */
+  assistant?: boolean;
+  /** Lưu các khoản đã tách từ câu nói / ảnh (chế độ "Ghi bằng lời"). */
+  onSaveMany?: (items: ParsedTransaction[]) => Promise<void>;
   /** true (app): thêm Tên nơi, Ngày, Ghi chú theo FLOW 2.2. /demo giữ sheet gọn cho kịch bản chấm. */
   details?: boolean;
   /** Có thì sheet ở chế độ sửa: điền sẵn, luôn có các ô chi tiết, gửi cả ô trống (để xoá tên nơi / ghi chú). */
@@ -67,27 +77,80 @@ export function AddSheet({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [mode, setMode] = useState<'form' | 'words'>('form');
+  const [picked, setPicked] = useState(editing);
+  const [suggested, setSuggested] = useState<{ key: CategoryKey; label: string } | null>(null);
+  const [sim, setSim] = useState<SimulateSpendResponse | null>(null);
+  const [simBusy, setSimBusy] = useState(false);
+  const minDate = periodStart ?? `${today.slice(0, 7)}-01`;
+  const smart = assistant && !editing;
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!editing) inputRef.current?.focus({ preventScroll: true });
-  }, [editing]);
+    if (!editing && mode === 'form') inputRef.current?.focus({ preventScroll: true });
+  }, [editing, mode]);
+  // Gợi ý danh mục theo tên nơi / ghi chú (luật → lịch sử → LLM ở server); người dùng đã tự chọn thì thôi.
+  useEffect(() => {
+    if (!smart || picked || (!merchant.trim() && !note.trim())) return;
+    const t = setTimeout(() => {
+      api.categorize(merchant.trim(), note.trim()).then(
+        (r) => {
+          if (r.category && r.label && categories.some((c) => c.key === r.category)) {
+            setCategory(r.category);
+            setSuggested({ key: r.category, label: r.label });
+          }
+        },
+        () => undefined,
+      );
+    }, 400);
+    return () => clearTimeout(t);
+  }, [smart, picked, merchant, note, categories]);
+  useEffect(() => setSim(null), [amount, category]);
   // Danh mục của khoản cũ đã bị xoá khỏi ngân sách: vẫn hiện để không đổi danh mục ngoài ý muốn.
   const options = initial && !categories.some((c) => c.key === initial.category) ? [...categories, { key: initial.category, label: initial.label, icon: initial.icon }] : categories;
 
   return (
     <SheetFrame title={editing ? 'Sửa khoản chi' : 'Thêm khoản chi'} onClose={onClose}>
+      {smart && onSaveMany && (
+        <div role="tablist" aria-label="Cách nhập" className="mt-3 grid grid-cols-2 gap-1 rounded-well bg-well p-1">
+          {(
+            [
+              ['form', 'Nhập số'],
+              ['words', 'Ghi bằng lời'],
+            ] as const
+          ).map(([m, label]) => (
+            <button
+              key={m}
+              role="tab"
+              type="button"
+              aria-selected={mode === m}
+              onClick={() => setMode(m)}
+              className={`min-h-[38px] rounded-[10px] text-[14px] font-bold ${mode === m ? 'bg-white text-heading shadow-panel' : 'text-body hover:text-heading'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === 'words' && onSaveMany ? (
+        <QuickCapture categories={categories} today={today} minDate={minDate} onSave={onSaveMany} />
+      ) : (
       <form
         className="mt-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (amount <= 0) return setErr('Nhập số tiền lớn hơn 0đ');
-          if (withDetails && (!date || date > today || date < `${today.slice(0, 7)}-01`)) return setErr('Chọn ngày từ đầu tháng này tới hôm nay');
+          if (withDetails && (!date || date > today || date < minDate)) return setErr(periodStart && !periodStart.endsWith('-01') ? 'Chọn ngày từ đầu kỳ này tới hôm nay' : 'Chọn ngày từ đầu tháng này tới hôm nay');
           setBusy(true);
           setErr(null);
           const extra: TransactionExtra = editing
             ? { merchant: merchant.trim(), date, description: note.trim() }
             : details
-              ? { merchant: merchant.trim() || undefined, date: date === today ? undefined : date, description: note.trim() || undefined }
+              ? {
+                  merchant: merchant.trim() || undefined,
+                  date: date === today ? undefined : date,
+                  description: note.trim() || undefined,
+                  ...(suggested ? { suggested_category: suggested.key } : {}),
+                }
               : {};
           try {
             await onSubmit(amount, category, extra);
@@ -135,12 +198,27 @@ export function AddSheet({
                   category === c.key ? 'border-primary bg-blush text-primary' : 'border-line text-heading'
                 }`}
               >
-                <input type="radio" name="cat" value={c.key} checked={category === c.key} onChange={() => setCategory(c.key)} className="sr-only" />
+                <input
+                  type="radio"
+                  name="cat"
+                  value={c.key}
+                  checked={category === c.key}
+                  onChange={() => {
+                    setCategory(c.key);
+                    setPicked(true);
+                  }}
+                  className="sr-only"
+                />
                 <Icon name={c.icon} size={20} />
                 <span className="leading-tight">{c.label}</span>
               </label>
             ))}
           </div>
+          {smart && suggested && !picked && category === suggested.key && (
+            <p className="mt-2 text-[12.5px] font-semibold text-mintink" aria-live="polite">
+              Ví gợi ý {suggested.label} theo tên nơi / ghi chú. Chạm danh mục khác để đổi.
+            </p>
+          )}
         </fieldset>
         {withDetails && (
           <div className="mt-4 grid grid-cols-2 gap-x-2 gap-y-3">
@@ -153,7 +231,7 @@ export function AddSheet({
               <input
                 type="date"
                 value={date}
-                min={`${today.slice(0, 7)}-01`}
+                min={minDate}
                 max={today}
                 required
                 onChange={(e) => setDate(e.target.value)}
@@ -166,17 +244,41 @@ export function AddSheet({
             </label>
           </div>
         )}
+        {sim && <SimResult r={sim} />}
         {err && (
           <p role="alert" className="mt-3 text-[14px] font-semibold text-danger">
             {err}
           </p>
         )}
-        <button
-          disabled={busy}
-          className="press mt-5 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-60"
-        >
-          {busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Thêm khoản chi'}
-        </button>
+        <div className={smart ? 'mt-5 grid grid-cols-[auto_1fr] gap-2' : 'mt-5'}>
+          {smart && (
+            <button
+              type="button"
+              disabled={simBusy || busy}
+              onClick={async () => {
+                if (amount <= 0) return setErr('Nhập số tiền để tính thử');
+                setSimBusy(true);
+                setErr(null);
+                try {
+                  setSim(await api.simulate(amount, category));
+                } catch (x) {
+                  setErr((x as Error).message);
+                } finally {
+                  setSimBusy(false);
+                }
+              }}
+              className="min-h-[48px] rounded-well border border-primary/40 px-4 text-[15px] font-bold text-primary hover:bg-blush disabled:opacity-60"
+            >
+              {simBusy ? 'Đang tính…' : 'Tính thử'}
+            </button>
+          )}
+          <button
+            disabled={busy}
+            className="press min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-60"
+          >
+            {busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Thêm khoản chi'}
+          </button>
+        </div>
         {onDelete && (
           <button
             type="button"
@@ -200,6 +302,7 @@ export function AddSheet({
           </button>
         )}
       </form>
+      )}
     </SheetFrame>
   );
 }

@@ -123,6 +123,12 @@ for (const suite of suites) {
   const derived = (
     await Promise.all(['get_safe_to_spend', 'forecast_month_end', 'compare_with_last_month', 'get_spending_trend'].map((n) => runTool(n, {}, { repo, userId: USER, ctx })))
   ).flatMap((o) => o.amounts);
+  // Phân tích "vì sao vượt" theo từng danh mục.
+  for (const c of ctx.categories) {
+    for (const name of ['frequency_vs_ticket', 'forecast_month_end']) derived.push(...(await runTool(name, { category: c.key }, { repo, userId: USER, ctx })).amounts);
+    derived.push(...(await runTool('breakdown_by_weekday', { category: c.key }, { repo, userId: USER, ctx })).amounts);
+  }
+  derived.push(...(await runTool('breakdown_by_weekday', {}, { repo, userId: USER, ctx })).amounts);
   const streak = (await runTool('get_streak_status', {}, { repo, userId: USER, ctx })).amounts;
   const spending = (
     await Promise.all((['today', 'week', '7d', 'month'] as const).map((period) => runTool('get_spending', { period }, { repo, userId: USER, ctx })))

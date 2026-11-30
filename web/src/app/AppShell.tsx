@@ -25,6 +25,7 @@ import { Account } from '../pages/Account';
 import { Streak } from '../pages/Streak';
 import { Suggestions } from '../pages/Suggestions';
 import { Transactions } from '../pages/Transactions';
+import { Group } from '../pages/Group';
 import { Link, navigate, useLocation } from '../router';
 import { clearSession, getSession, updateSessionUser, type SessionUser } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
@@ -176,6 +177,22 @@ export function AppShell({ path }: { path: string }) {
           <AddSheet
             categories={dash.categories.length > 0 ? dash.categories : DEFAULT_VIEWS}
             details
+            assistant
+            periodStart={dash.period?.start}
+            onSaveMany={async (items) => {
+              // Lưu lần lượt từng khoản người dùng đã xác nhận; khoản nào làm vượt thì mở màn tái phân bổ sau cùng.
+              let over: (typeof items)[number]['category'] | null = null;
+              let near: string | null = null;
+              for (const it of items) {
+                const r = await api.addTransaction(it.amount, it.category, { date: it.date, description: it.description || undefined, merchant: it.merchant ?? undefined });
+                if (r.alert?.level === 'over') over = it.category;
+                else if (r.alert) near = r.alert.message;
+              }
+              await refresh();
+              if (over) return navigate(reallocationHref(over));
+              setSheet(null);
+              toast(near ?? `Đã thêm ${items.length} khoản, ${formatVND(items.reduce((x, i) => x + i.amount, 0))}`, near ? 'warn' : 'ok');
+            }}
             onClose={() => setSheet(null)}
             onSubmit={async (amount, category, extra) => {
               const r = await api.addTransaction(amount, category, extra);
@@ -212,6 +229,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <Streak />;
     case '/transactions':
       return <Transactions />;
+    case '/group':
+      return <Group />;
     case '/settings':
       return <Settings />;
     case '/settings/account':

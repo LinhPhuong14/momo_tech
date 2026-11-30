@@ -75,6 +75,12 @@ export function toOpenAIMessage(m: LlmMessage): OpenAI.Chat.ChatCompletionMessag
       })),
     };
   }
+  if (m.role === 'user' && m.images?.length) {
+    return {
+      role: 'user',
+      content: [{ type: 'text', text: m.content }, ...m.images.map((url) => ({ type: 'image_url' as const, image_url: { url } }))],
+    };
+  }
   return { role: m.role, content: m.content };
 }
 

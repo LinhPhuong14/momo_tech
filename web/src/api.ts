@@ -1,4 +1,7 @@
 import type {
+  CreateGroupRequest,
+  GroupReasonCode,
+  GroupResponse,
   BudgetResponse,
   BudgetUpsertRequest,
   CategoryKey,
@@ -19,10 +22,15 @@ import type {
   SuggestionsResponse,
   TransactionsResponse,
   UpdateTransactionRequest,
+  BudgetProposalResponse,
+  CategorizeResponse,
+  InsightsResponse,
+  ParseTransactionsResponse,
+  SimulateSpendResponse,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
-export type TransactionExtra = Pick<CreateTransactionRequest, 'merchant' | 'date' | 'description'>;
+export type TransactionExtra = Pick<CreateTransactionRequest, 'merchant' | 'date' | 'description' | 'suggested_category'>;
 
 /** Prod: VITE_API_URL=https://<api>.onrender.com ; dev: rỗng → proxy /api của Vite. */
 const BASE = import.meta.env.VITE_API_URL ?? '';
@@ -114,12 +122,37 @@ export const api = {
   streakHistory: (days = 30) => call<StreakHistoryResponse>(`/streak/history?days=${days}`),
   setStreakGoal: (daily_goal: number | null) =>
     call<StreakResponse>('/streak/goal', { method: 'PATCH', body: JSON.stringify({ daily_goal }) }),
+  group: () => call<GroupResponse>('/groups/me'),
+  createGroup: (body: CreateGroupRequest) => call<GroupResponse>('/groups', post(body)),
+  joinGroup: (code: string) => call<GroupResponse>('/groups/join', post({ code })),
+  updateGroup: (body: { cap?: number; share_amounts?: boolean; daily_cap?: number; name?: string }) =>
+    call<GroupResponse>('/groups/me', { method: 'PATCH', body: JSON.stringify(body) }),
+  leaveGroup: () => call<GroupResponse>('/groups/me', { method: 'DELETE' }),
+  newInvite: () => call<GroupResponse>('/groups/invite', { method: 'POST' }),
+  nudge: (to: string) => call<GroupResponse>('/groups/nudge', post({ to })),
+  seenNudges: () => call<GroupResponse>('/groups/nudges/seen', { method: 'POST' }),
+  requestException: (body: { date?: string; reason_code: GroupReasonCode; reason_text?: string }) => call<GroupResponse>('/groups/exceptions', post(body)),
+  voteException: (id: string, approve: boolean) => call<GroupResponse>(`/groups/exceptions/${id}/vote`, post({ approve })),
+  giftCoins: (to: string, amount: number) => call<GroupResponse>('/coins/gift', post({ to, amount })),
+  buyPetItem: (item: string) => call<GroupResponse>('/groups/pet/buy', post({ item })),
   seedDemo: () => call<SeedDemoResponse>('/transactions/seed-demo', { method: 'POST' }),
   /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú (FLOW 2.2). */
   addTransaction: (amount: number, category: CategoryKey, extra: TransactionExtra = {}) =>
     call<CreateTransactionResponse>('/transactions', post({ amount, category, ...extra } satisfies CreateTransactionRequest)),
   me: () => call<MeResponse>('/me'),
   updateMe: (name: string) => call<MeResponse>('/me', { method: 'PATCH', body: JSON.stringify({ name }) }),
+  /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này. */
+  updatePayday: (payday: number) => call<MeResponse>('/me', { method: 'PATCH', body: JSON.stringify({ payday }) }),
+  /** Nhịp chi, dự báo cuối kỳ, một nhận định mỗi ngày (Tổng quan). */
+  insights: () => call<InsightsResponse>('/insights'),
+  /** Thử trước khi chi: chỉ tính, không ghi. */
+  simulate: (amount: number, category: CategoryKey) => call<SimulateSpendResponse>('/simulate', post({ amount, category })),
+  categorize: (merchant: string, description: string) =>
+    call<CategorizeResponse>(`/categorize?${new URLSearchParams({ ...(merchant ? { merchant } : {}), ...(description ? { description } : {}) })}`),
+  /** Ghi chi bằng lời: chỉ đề xuất, lưu bằng addTransaction từng khoản. */
+  parseTransactions: (text: string) => call<ParseTransactionsResponse>('/transactions/parse', post({ text }), 15_000),
+  parseReceipt: (image: string) => call<ParseTransactionsResponse>('/transactions/parse-receipt', post({ image }), 30_000),
+  budgetProposal: () => call<BudgetProposalResponse>('/budget/proposal'),
   changePassword: (body: ChangePasswordRequest) => call<void>('/me/password', post(body)),
   /** Xoá tài khoản và toàn bộ dữ liệu; cần mật khẩu hiện tại. */
   deleteMe: (password: string) => call<void>('/me', { method: 'DELETE', body: JSON.stringify({ password }) }),

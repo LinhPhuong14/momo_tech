@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "payday" smallint DEFAULT 1 NOT NULL;

@@ -7,11 +7,16 @@ import { classifyHeuristic, classifyIntent } from '../src/llm/intent';
 import { checkNumbers } from '../src/llm/numberGuard';
 import type { LlmRequest } from '../src/llm/types';
 import { recommend } from '../src/services/recommendation';
+import { CALENDAR } from '../src/lib/time';
 
 const ctx: FinanceContext = {
   month: '2026-11',
   today: '2026-11-27',
   daysLeft: 4,
+  cycle: CALENDAR,
+  periodStart: '2026-11-01',
+  periodEnd: '2026-11-30',
+  periodDays: 30,
   categories: [
     { key: 'food', label: 'Ăn uống', priority: 2, limit: 2_000_000, spent: 1_680_000, remaining: 320_000, pct: 0.84, perDayLeft: 80_000 },
     { key: 'shopping', label: 'Mua sắm', priority: 1, limit: 1_500_000, spent: 1_400_000, remaining: 100_000, pct: 0.93, perDayLeft: 25_000 },

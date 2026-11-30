@@ -421,14 +421,17 @@ describe('tool mới: safe_to_spend, compare_with_last_month, forecast_month_end
     if (!prevIncludesLastDay) expect(c.nhieu_hon).toBe('200.000đ');
   });
 
-  it('forecast_month_end: ngoại suy theo nhịp chi, Hóa đơn giữ nguyên', async () => {
+  it('forecast_month_end: ngoại suy theo nhịp chi 7 ngày gần nhất (dùng chung với Tổng quan), Hóa đơn giữ nguyên', async () => {
     const out = await runTool('forecast_month_end', {}, e);
-    const c = JSON.parse(out.content) as { du_bao: { danh_muc: string; du_kien_cuoi_thang: string }[] };
-    const dim = daysInMonth(month);
-    const elapsed = dim - e.ctx.daysLeft + 1;
-    const food = Math.round(((300_000 / elapsed) * dim) / 1000) * 1000;
+    const c = JSON.parse(out.content) as { du_bao: { danh_muc: string; du_kien_cuoi_ky: string }[]; chi_co_dinh: { danh_muc: string; da_chi: string }[] };
+    // Giao dịch Ăn uống ở ngày đầu kỳ chỉ nằm trong cửa sổ 7 ngày khi hôm nay ≤ ngày 7 của kỳ.
+    const window = Math.min(7, day);
+    const rate = day <= 7 ? Math.round(300_000 / window / 1000) * 1000 : 0;
+    const food = 300_000 + rate * (e.ctx.daysLeft - 1);
     expect(out.amounts).toContain(food);
-    expect(c.du_bao.find((x) => x.danh_muc === 'Hóa đơn & Tiện ích')!.du_kien_cuoi_thang).toBe('500.000đ');
+    expect(c.du_bao.find((x) => x.danh_muc === 'Ăn uống')!.du_kien_cuoi_ky).toBe(formatVND(food));
+    expect(c.du_bao.some((x) => x.danh_muc === 'Hóa đơn & Tiện ích')).toBe(false);
+    expect(c.chi_co_dinh.find((x) => x.danh_muc === 'Hóa đơn & Tiện ích')!.da_chi).toBe('500.000đ');
   });
 
   it('simulate_budget_change: giả sử hạn mức Ăn uống 9 triệu → còn 8.700.000đ, không đổi ngân sách thật', async () => {

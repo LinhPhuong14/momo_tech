@@ -21,7 +21,7 @@ describe('Tài khoản: xem, đổi tên, đổi mật khẩu, xoá', () => {
 
   it('GET /me trả tên, email; tài khoản thật không phải demo', async () => {
     const r = await request(app).get('/api/me').set(H).expect(200);
-    expect(r.body).toEqual({ id: userId, name: 'Lan', email, demo: false });
+    expect(r.body).toEqual({ id: userId, name: 'Lan', email, demo: false, payday: 1 });
   });
 
   it('PATCH /me đổi tên (cắt khoảng trắng); tên rỗng 400', async () => {

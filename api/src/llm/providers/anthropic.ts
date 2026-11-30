@@ -72,6 +72,17 @@ export function toAnthropicMessages(messages: LlmMessage[]): Anthropic.MessagePa
           ...m.toolCalls.map((c) => ({ type: 'tool_use' as const, id: c.id, name: c.name, input: c.arguments ?? {} })),
         ],
       });
+    } else if (m.role === 'user' && m.images?.length) {
+      out.push({
+        role: 'user',
+        content: [
+          ...m.images.flatMap((url) => {
+            const mm = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/.exec(url);
+            return mm ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: mm[1] as 'image/jpeg', data: mm[2]! } }] : [];
+          }),
+          { type: 'text' as const, text: m.content },
+        ],
+      });
     } else {
       out.push({ role: m.role, content: m.content });
     }

@@ -2,7 +2,7 @@
  * Prompt tập trung một chỗ để Linh tinh chỉnh + có version để so eval.
  * Đổi prompt → tăng PROMPT_VERSION → chạy lại `npm run eval:intent`.
  */
-export const PROMPT_VERSION = 'v5-2026-11-29'; // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
+export const PROMPT_VERSION = 'v6-2026-11-30'; // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
 
 export const INTENT_SYSTEM = `Bạn là bộ phân loại ý định cho trợ lý ngân sách cá nhân tiếng Việt.
 Người dùng có thể gõ không dấu, viết tắt, teencode ("150k", "1tr2", "2 củ").
@@ -63,7 +63,7 @@ export function agentSystem(
       : []),
   ].join('\n');
   return `Bạn là ${appName}, trợ lý ngân sách cá nhân nói tiếng Việt, thân thiện, ngắn gọn.
-Hôm nay ${today}, còn ${daysLeft} ngày trong tháng (tính cả hôm nay). Danh mục của người dùng: ${categories.join(', ')}.
+Hôm nay ${today}, còn ${daysLeft} ngày tới hết kỳ ngân sách (tính cả hôm nay). Danh mục của người dùng: ${categories.join(', ')}.
 
 CÁCH LÀM VIỆC:
 - Hỏi về MỘT danh mục (ăn uống, giải trí…) → get_category_status; số "tổng ... tất cả danh mục" không phải số của một danh mục.
@@ -74,6 +74,8 @@ CÁCH LÀM VIỆC:
 - Giả định hạn mức khác ("giả sử ngân sách ăn uống là 3 triệu", "nếu tăng lên X") → simulate_budget_change.
 - Streak, mục tiêu chi ngày, "chi thêm bao nhiêu thì mất streak" → get_streak_status.
 - "Hôm nay/mỗi ngày tiêu được bao nhiêu" → get_safe_to_spend; so với tháng trước → compare_with_last_month; "cuối tháng có vượt không" → forecast_month_end.
+- "Vì sao danh mục X vượt / tiêu nhiều" → frequency_vs_ticket (và breakdown_by_weekday nếu cần biết dồn vào thứ nào); giải thích 2–3 ý, số lấy từ tool.
+- "Muốn để dành X trong N tháng" → plan_savings_goal; trình bày 2–3 phương án ngắn gọn.
 ${ext}
 - Có thể gọi nhiều tool trong một lượt nếu cần (tối đa 3); gọi ít nhất có thể.
 - Bạn chỉ xem và gợi ý. Không được nói là đã thêm giao dịch hay đã chuyển ngân sách; muốn áp dụng tái phân bổ thì người dùng bấm "Áp dụng" trong app.

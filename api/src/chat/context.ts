@@ -1,16 +1,21 @@
 import { formatVND, type CategoryKey, type Priority } from '@app/shared';
 import type { Repo } from '../data/types';
 import { buildCategoryViews } from '../services/budget';
-import { daysLeftInMonth, firstDayOfMonth, monthOf, todayVN } from '../lib/time';
+import { cycleOf, todayVN, type Cycle } from '../lib/time';
 
 /**
  * Ảnh chụp tài chính của user: số liệu do CODE tính, LLM chỉ diễn đạt.
  * Mọi con số LLM được phép nói ra đều phải nằm trong allowedAmounts().
  */
 export interface FinanceContext {
-  month: string; // YYYY-MM
+  /** Khoá kỳ ngân sách 'YYYY-MM' (theo ngày lương; payday 1 = tháng dương lịch). */
+  month: string;
   today: string; // YYYY-MM-DD
-  daysLeft: number; // tính cả hôm nay
+  daysLeft: number; // tính cả hôm nay, tới hết kỳ
+  cycle: Cycle;
+  periodStart: string;
+  periodEnd: string;
+  periodDays: number;
   categories: {
     key: CategoryKey;
     label: string;
@@ -30,13 +35,15 @@ export interface FinanceContext {
 
 export async function buildFinanceContext(repo: Repo, userId: string, now = new Date()): Promise<FinanceContext> {
   const today = todayVN(now);
-  const month = monthOf(today);
+  const cycle = cycleOf(await repo.getPayday(userId));
+  const month = cycle.of(today);
+  const periodStart = cycle.start(month);
   const [budgets, txns] = await Promise.all([
     repo.listBudgets(userId, month),
-    repo.listTransactions(userId, firstDayOfMonth(month), today),
+    repo.listTransactions(userId, periodStart, today),
   ]);
   const views = buildCategoryViews(budgets, txns);
-  const daysLeft = daysLeftInMonth(today);
+  const daysLeft = cycle.daysLeft(today);
   const categories = views.map((v) => ({
     key: v.key,
     label: v.label,
@@ -54,6 +61,10 @@ export async function buildFinanceContext(repo: Repo, userId: string, now = new 
     month,
     today,
     daysLeft,
+    cycle,
+    periodStart,
+    periodEnd: cycle.end(month),
+    periodDays: cycle.days(month),
     categories,
     totalLimit,
     totalSpent,
@@ -80,6 +91,7 @@ export function allowedAmounts(ctx: FinanceContext, extra: number[] = []): numbe
 /** Bản text gọn để nhét vào system prompt (đã format sẵn, LLM chỉ việc chép). */
 export function contextForPrompt(ctx: FinanceContext): string {
   const [y, m] = ctx.month.split('-');
+  const label = ctx.cycle.payday === 1 ? `Tháng ${m}/${y}` : `Kỳ lương ${ctx.periodStart} → ${ctx.periodEnd}`;
   const lines = ctx.categories.map((c) => {
     if (c.limit === null) return `- ${c.label}: đã chi ${formatVND(c.spent)} (chưa đặt ngân sách)`;
     const state =
@@ -89,7 +101,7 @@ export function contextForPrompt(ctx: FinanceContext): string {
     return `- ${c.label} [ưu tiên ${c.priority}]: đã chi ${formatVND(c.spent)} / ngân sách ${formatVND(c.limit)}, ${state}`;
   });
   return [
-    `Tháng ${m}/${y}, hôm nay ${ctx.today}, còn ${ctx.daysLeft} ngày (tính cả hôm nay).`,
+    `${label}, hôm nay ${ctx.today}, còn ${ctx.daysLeft} ngày (tính cả hôm nay).`,
     `Tổng: đã chi ${formatVND(ctx.totalSpent)} / ngân sách ${formatVND(ctx.totalLimit)}, còn lại ${formatVND(ctx.totalRemaining)}.`,
     ctx.top ? `Chi nhiều nhất: ${ctx.top.label} (${formatVND(ctx.top.spent)}).` : 'Chưa có giao dịch tháng này.',
     'Theo danh mục:',

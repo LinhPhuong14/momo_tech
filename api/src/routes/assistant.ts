@@ -1,0 +1,231 @@
+import express, { Router, type RequestHandler } from 'express';
+import { z } from 'zod';
+import {
+  CATEGORY_ICONS,
+  CATEGORY_LABELS,
+  DEFAULT_CATEGORY_KEYS,
+  isDefaultCategory,
+  isFixedCost,
+  type BudgetProposalResponse,
+  type CategorizeResponse,
+  type CategoryKey,
+  type InsightsResponse,
+  type ParseTransactionsResponse,
+  type SimulateSpendResponse,
+} from '@app/shared';
+import type { Config } from '../config';
+import type { Repo } from '../data/types';
+import type { LlmGateway } from '../llm/gateway';
+import { rewriteInsight } from '../llm/insight';
+import { addDays, addMonths, cycleOf, todayVN, type Cycle } from '../lib/time';
+import { HttpError, userIdOf } from '../middleware/auth';
+import { buildCategoryViews } from '../services/budget';
+import { MAX_RECEIPT_BYTES, parseCapture, parseReceipt, RECEIPT_IMAGE, type CaptureEnv } from '../services/capture';
+import { categorize } from '../services/categorize';
+import { forecastCategories, paceAlert, periodState, pickInsight } from '../services/insights';
+import { proposeBudget, spentMap, type PeriodData } from '../services/planning';
+import { simulateSpend } from '../services/simulate';
+import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
+import { periodInfo } from '../services/period';
+
+/**
+ * Các tính năng trợ lý ngoài khung chat: nhận định Tổng quan, dự báo, thử trước khi chi, gợi ý danh mục, ghi chi bằng
+ * lời / ảnh hoá đơn, đề xuất ngân sách kỳ sau. Đều CHỈ ĐỌC hoặc chỉ đề xuất: ghi dữ liệu vẫn qua các endpoint cũ khi người
+ * dùng bấm Lưu.
+ */
+export interface AssistantDeps {
+  cfg: Config;
+  repo: Repo;
+  llm: LlmGateway;
+}
+
+const CategoryKeyZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+)$/);
+const Money = z.number().int().positive().max(1_000_000_000);
+
+/** Cửa sổ lịch sử dùng cho gợi ý danh mục. */
+const HISTORY_DAYS = 120;
+
+export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Router {
+  const r = Router();
+  const cycleFor = async (userId: string): Promise<Cycle> => cycleOf(await d.repo.getPayday(userId));
+
+  async function current(userId: string) {
+    const cycle = await cycleFor(userId);
+    const today = todayVN();
+    const month = cycle.of(today);
+    const start = cycle.start(month);
+    const [budgets, txns, alerts] = await Promise.all([
+      d.repo.listBudgets(userId, month),
+      d.repo.listTransactions(userId, start, today),
+      d.repo.listAlerts(userId, month),
+    ]);
+    return { cycle, today, month, start, budgets, txns, views: buildCategoryViews(budgets, txns, alerts) };
+  }
+
+  async function streakInput(userId: string, cycle: Cycle, today: string): Promise<StreakInput> {
+    const months = lookbackMonths(today, cycle);
+    const [txns, override, ...budgets] = await Promise.all([
+      d.repo.listTransactions(userId, addDays(today, -lookbackDays()), today),
+      d.repo.getDailyGoal(userId),
+      ...months.map((m) => d.repo.listBudgets(userId, m)),
+    ]);
+    return { today, txns, override, cycle, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) };
+  }
+
+  /** Danh mục người dùng đang có: 6 mặc định + tự tạo của kỳ này. */
+  function categoriesOf(budgets: { key: CategoryKey; label: string }[]) {
+    return [
+      ...DEFAULT_CATEGORY_KEYS.map((key) => ({ key: key as CategoryKey, label: budgets.find((b) => b.key === key)?.label ?? CATEGORY_LABELS[key] })),
+      ...budgets.filter((b) => !isDefaultCategory(b.key)).map((b) => ({ key: b.key, label: b.label })),
+    ];
+  }
+
+  // ───── Tổng quan: nhịp chi, dự báo, nhận định mỗi ngày ─────
+  r.get('/insights', auth, async (_req, res) => {
+    const userId = userIdOf(res);
+    const { cycle, today, month, views, txns } = await current(userId);
+    const state = periodState(views, today, cycle);
+    const pace = paceAlert(state);
+    const forecast = forecastCategories(views, txns, today, cycle);
+    const sInput = await streakInput(userId, cycle, today);
+    const history = streakHistory(sInput, 29);
+    const byDate = new Map(history.map((h) => [h.date, h]));
+    const draft = pickInsight({
+      state,
+      pace,
+      forecast,
+      views,
+      recentTxns: sInput.txns.filter((t) => t.date >= addDays(today, -14)),
+      today,
+      spentOn: (dd) => byDate.get(dd)?.spent ?? 0,
+      goalOf: (dd) => byDate.get(dd)?.goal ?? null,
+    });
+    const { amounts, ...rest } = draft ?? { amounts: [] };
+    const insight = draft ? await rewriteInsight(d.llm, `${userId}|${today}`, rest as Parameters<typeof rewriteInsight>[2], amounts) : null;
+    const body: InsightsResponse = {
+      period: periodInfo(cycle, month),
+      perDayLeft: state.perDayLeft,
+      flexibleRemaining: state.flexibleBudget > 0 ? state.flexibleRemaining : null,
+      pace,
+      forecast,
+      insight,
+    };
+    res.json(body);
+  });
+
+  // ───── Thử trước khi chi ─────
+  r.post('/simulate', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ amount: Money, category: CategoryKeyZ }).parse(req.body);
+    const { cycle, today, views, budgets } = await current(userId);
+    const s = computeStreak(await streakInput(userId, cycle, today));
+    const key = b.category as CategoryKey;
+    const label = views.find((v) => v.key === key)?.label ?? categoriesOf(budgets).find((c) => c.key === key)?.label ?? key;
+    const body: SimulateSpendResponse = simulateSpend({
+      views,
+      amount: b.amount,
+      category: key,
+      label,
+      daysLeft: cycle.daysLeft(today),
+      streak: { count: s.count, dailyGoal: s.today.goal, todaySpent: s.today.spent, metToday: s.today.status === 'met' },
+    });
+    res.json(body);
+  });
+
+  // ───── Gợi ý danh mục ─────
+  r.get('/categorize', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const q = z
+      .object({ merchant: z.string().trim().max(100).optional(), description: z.string().trim().max(300).optional() })
+      .parse(req.query);
+    const key = (await cycleFor(userId)).current();
+    const today = todayVN();
+    const [budgets, history] = await Promise.all([d.repo.listBudgets(userId, key), d.repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)]);
+    const categories = categoriesOf(budgets);
+    const out = await categorize({ merchant: q.merchant, description: q.description, categories, history, llm: d.llm });
+    const body: CategorizeResponse = {
+      category: out.category,
+      label: out.category ? (categories.find((c) => c.key === out.category)?.label ?? null) : null,
+      source: out.source,
+    };
+    res.json(body);
+  });
+
+  // ───── Ghi chi bằng lời / ảnh hoá đơn: chỉ đề xuất ─────
+  async function captureEnv(userId: string): Promise<CaptureEnv> {
+    const cycle = await cycleFor(userId);
+    const today = todayVN();
+    const month = cycle.of(today);
+    const [budgets, history] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)]);
+    return { today, periodStart: cycle.start(month), categories: categoriesOf(budgets), history, llm: d.llm };
+  }
+
+  r.post('/transactions/parse', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ text: z.string().trim().min(1, 'Nhập khoản chi').max(300, 'Tối đa 300 ký tự') }).parse(req.body);
+    const out = await parseCapture(b.text, await captureEnv(userId));
+    req.log?.info({ capture: { source: out.source, items: out.items.length } }, 'capture_parse');
+    const body: ParseTransactionsResponse = {
+      items: out.items,
+      source: out.source,
+      message: out.items.length ? null : 'Chưa thấy số tiền nào. Thử như "cà phê 45k, grab 30k hôm qua".',
+    };
+    res.json(body);
+  });
+
+  r.post('/transactions/parse-receipt', auth, express.json({ limit: '6mb' }), async (req, res) => {
+    if (!d.cfg.RECEIPT_VISION || d.llm.providerName === 'mock') {
+      throw new HttpError(501, 'vision_disabled', 'Chưa bật đọc ảnh hoá đơn. Bạn gõ khoản chi bằng lời nhé.');
+    }
+    const userId = userIdOf(res);
+    const b = z.object({ image: z.string().max(Math.ceil((MAX_RECEIPT_BYTES * 4) / 3) + 64) }).parse(req.body);
+    if (!RECEIPT_IMAGE.test(b.image)) throw new HttpError(400, 'invalid_image', 'Ảnh phải là JPG, PNG hoặc WebP, tối đa 4MB');
+    let items;
+    try {
+      items = await parseReceipt(b.image, { ...(await captureEnv(userId)), llm: d.llm });
+    } catch {
+      throw new HttpError(502, 'vision_failed', 'Chưa đọc được hoá đơn, thử chụp rõ hơn hoặc gõ bằng lời nhé.');
+    }
+    const body: ParseTransactionsResponse = {
+      items,
+      source: 'vision',
+      message: items.length ? null : 'Không thấy tổng tiền trên ảnh. Thử chụp thẳng, đủ sáng.',
+    };
+    res.json(body);
+  });
+
+  // ───── Đề xuất ngân sách kỳ sau ─────
+  r.get('/budget/proposal', auth, async (_req, res) => {
+    const userId = userIdOf(res);
+    const { cycle, today, month, budgets, txns } = await current(userId);
+    const keys = [addMonths(month, -2), addMonths(month, -1)];
+    const [old, reallocs] = await Promise.all([d.repo.listTransactions(userId, cycle.start(keys[0]!), addDays(cycle.start(month), -1)), d.repo.listReallocations(userId, 50)]);
+    const periods: PeriodData[] = [];
+    for (const k of keys) {
+      const rows = old.filter((t) => cycle.of(t.date) === k);
+      if (rows.length === 0) continue;
+      periods.push({ key: k, spent: spentMap(rows), reallocs: reallocs.filter((x) => x.month === k) });
+    }
+    // Kỳ đang chạy: ngoại suy chi linh hoạt tới cuối kỳ (chi cố định giữ nguyên).
+    const elapsed = cycle.dayIndex(today);
+    const days = cycle.days(month);
+    if (txns.length > 0 && elapsed >= 7) {
+      const m = spentMap(txns);
+      for (const [k, v] of m) if (!isFixedCost(k)) m.set(k, Math.round((v / elapsed) * days));
+      periods.push({ key: month, spent: m, reallocs: reallocs.filter((x) => x.month === month) });
+    }
+    const items = proposeBudget({ current: budgets, periods });
+    const next = addMonths(month, 1);
+    const body: BudgetProposalResponse = {
+      month: next,
+      basedOn: periods.map((p) => p.key),
+      totalCurrent: budgets.reduce((s, b) => s + (b.limit ?? 0), 0),
+      totalProposed: items.reduce((s, x) => s + (x.proposed ?? 0), 0),
+      items: items.map((x) => ({ ...x, icon: x.icon || (isDefaultCategory(x.key) ? CATEGORY_ICONS[x.key] : 'tag') })),
+      ready: periods.length > 0 && budgets.some((b) => (b.limit ?? 0) > 0),
+    };
+    res.json(body);
+  });
+
+  return r;
+}

@@ -38,7 +38,7 @@ const W = {
   grocery: ['rau', 'rau cu', 'cu qua', 'thit', 'ca tuoi', 'ca hoi', 'trung', 'dau hu', 'dau phu', 'di cho', 'nau an', 'nau com', 'thuc pham', 'sieu thi', 'nguyen lieu'],
   food: ['an gi', 'an o dau', 'an dau', 'uong gi', 'quan nao', 'quan an', 'mon gi', 'an trua', 'an toi', 'an sang', 'bua trua', 'bua toi', 'bua sang', 'dat do an', 'goi do an', 'pho', 'bun', 'com tam', 'lau', 'tra sua', 'an vat', 'nhau'],
   product: ['mua', 'mua gi', 'mua sam', 'qua', 'kem chong nang', 'son', 'shopee', 'tiktok', 'lazada', 'qua tang', 'ao', 'giay', 'my pham', 'san pham', 'do dung', 'tai nghe'],
-  finance: ['ngan sach', 'con bao nhieu', 'con lai', 'da chi', 'chi tieu', 'chi nhieu', 'tieu', 'tiet kiem', 'vuot', 'thang nay', 'so du', 'streak', 'muc tieu', 'bao nhieu tien', 'tong', 'chi bao nhieu', 'het tien', 'du bao nhieu', 'tai phan bo', 'giao dich', 'khoan chi', 'du bao'],
+  finance: ['ngan sach', 'con bao nhieu', 'con lai', 'da chi', 'chi tieu', 'chi nhieu', 'tieu', 'tiet kiem', 'vuot', 'thang nay', 'so du', 'streak', 'muc tieu', 'bao nhieu tien', 'tong', 'chi bao nhieu', 'het tien', 'du bao nhieu', 'tai phan bo', 'giao dich', 'khoan chi', 'du bao', 'de danh', 'danh dum', 'gui tiet kiem'],
   /** Yêu cầu thao tác ghi ("thêm giúp khoản 45k ăn sáng"): là câu về ngân sách, không phải xin gợi ý dù có món ăn + số tiền. */
   action: ['them giup', 'them khoan', 'them giao dich', 'ghi giup', 'ghi lai', 'ghi khoan', 'xoa', 'sua giao dich', 'sua khoan', 'chuyen giup', 'chuyen tien', 'chuyen ngan sach', 'chuyen han muc'],
   /** Hỏi còn lại sau một khoản chi ("mua giày 500k thì còn bao nhiêu"): tính thử, không phải xin gợi ý. */

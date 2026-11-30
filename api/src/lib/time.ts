@@ -88,3 +88,69 @@ export function formatTimeVN(iso: string): string {
   const parts = Object.fromEntries(timeFmt.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
   return `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`;
 }
+
+// ───────── Kỳ ngân sách theo ngày lương ─────────
+/**
+ * Kỳ ngân sách bắt đầu từ ngày lương `payday` (1..28) tới trước ngày lương tháng sau. Khoá kỳ là 'YYYY-MM' của tháng chứa
+ * ngày bắt đầu, nên ngân sách, cảnh báo, tái phân bổ vẫn lưu theo cột `month` cũ. payday = 1 → đúng tháng dương lịch.
+ * Ví dụ payday 10: kỳ '2026-11' = 10/11 → 09/12; ngày 05/12 thuộc kỳ '2026-11'.
+ */
+export const MIN_PAYDAY = 1;
+export const MAX_PAYDAY = 28;
+
+export function clampPayday(p: number | null | undefined): number {
+  if (!p || !Number.isFinite(p)) return 1;
+  return Math.min(MAX_PAYDAY, Math.max(MIN_PAYDAY, Math.trunc(p)));
+}
+
+export interface Cycle {
+  payday: number;
+  /** Khoá kỳ chứa ngày `date`. */
+  of(date: string): string;
+  /** Ngày đầu kỳ. */
+  start(key: string): string;
+  /** Ngày cuối kỳ. */
+  end(key: string): string;
+  /** Số ngày của kỳ. */
+  days(key: string): number;
+  /** Số ngày còn lại của kỳ chứa `date`, tính cả hôm đó (≥1). */
+  daysLeft(date: string): number;
+  /** Ngày thứ mấy của kỳ (1-based). */
+  dayIndex(date: string): number;
+  /** Khoá kỳ hiện tại theo giờ VN. */
+  current(now?: Date): string;
+}
+
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+
+export function cycleOf(payday?: number | null): Cycle {
+  const p = clampPayday(payday);
+  const dd = String(p).padStart(2, '0');
+  const start = (key: string) => `${key}-${dd}`;
+  const end = (key: string) => addDays(start(addMonths(key, 1)), -1);
+  const of = (date: string) => (Number(date.slice(8, 10)) >= p ? monthOf(date) : previousMonth(monthOf(date)));
+  return {
+    payday: p,
+    of,
+    start,
+    end,
+    days: (key) => dayDiff(start(key), end(key)) + 1,
+    daysLeft: (date) => dayDiff(date, end(of(date))) + 1,
+    dayIndex: (date) => dayDiff(start(of(date)), date) + 1,
+    current: (now) => of(todayVN(now)),
+  };
+}
+
+/** Lịch dương: dùng cho chỗ chưa biết ngày lương (seed, test). */
+export const CALENDAR = cycleOf(1);
+
+/** 'YYYY-MM-DD' → 'dd/MM'. */
+export function shortDate(date: string): string {
+  return `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+}
+
+/** Thứ trong tuần theo tiếng Việt (0 = Chủ nhật). */
+export const WEEKDAY_VI = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'] as const;
+export function weekdayOf(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}
