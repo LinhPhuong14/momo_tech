@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
   "installCommand": "cd .. && npm ci --include=dev",
-  "buildCommand": "npm run build",
+  "buildCommand": "npm run build && if [ \"$DATA_SOURCE\" = postgres ]; then npm run db:migrate && npm run db:seed -- --if-missing; fi",
   "outputDirectory": "dist"
 }
