@@ -32,10 +32,10 @@ export class OpenAIProvider implements LlmProvider {
     });
   }
 
-  async complete(model: string, req: LlmRequest) {
-    const res = await this.client.chat.completions.create({
+  private params(model: string, req: LlmRequest) {
+    return {
       model,
-      messages: [{ role: 'system', content: req.system }, ...req.messages.map(toOpenAIMessage)],
+      messages: [{ role: 'system' as const, content: req.system }, ...req.messages.map(toOpenAIMessage)],
       max_completion_tokens: req.maxTokens ?? 300,
       ...(this.sendTemperature && req.temperature !== undefined ? { temperature: req.temperature } : {}),
       ...(req.json ? { response_format: { type: 'json_object' as const } } : {}),
@@ -45,10 +45,41 @@ export class OpenAIProvider implements LlmProvider {
               type: 'function' as const,
               function: { name: t.name, description: t.description, parameters: t.parameters },
             })),
-            tool_choice: req.toolChoice ?? 'auto',
+            tool_choice: req.toolChoice ?? ('auto' as const),
           }
         : {}),
-    });
+    };
+  }
+
+  async stream(model: string, req: LlmRequest, onText: (delta: string) => void) {
+    const s = await this.client.chat.completions.create({ ...this.params(model, req), stream: true, stream_options: { include_usage: true } });
+    let text = '';
+    let inputTokens: number | null = null;
+    let outputTokens: number | null = null;
+    const calls: { id: string; name: string; args: string }[] = [];
+    for await (const chunk of s) {
+      const d = chunk.choices[0]?.delta;
+      if (d?.content) {
+        text += d.content;
+        onText(d.content);
+      }
+      for (const tc of d?.tool_calls ?? []) {
+        const c = (calls[tc.index] ??= { id: '', name: '', args: '' });
+        if (tc.id) c.id = tc.id;
+        if (tc.function?.name) c.name += tc.function.name;
+        if (tc.function?.arguments) c.args += tc.function.arguments;
+      }
+      if (chunk.usage) {
+        inputTokens = chunk.usage.prompt_tokens ?? null;
+        outputTokens = chunk.usage.completion_tokens ?? null;
+      }
+    }
+    const toolCalls: LlmToolCall[] = calls.filter(Boolean).map((c) => ({ id: c.id, name: c.name, arguments: safeParse(c.args) }));
+    return { text, inputTokens, outputTokens, ...(toolCalls.length ? { toolCalls } : {}) };
+  }
+
+  async complete(model: string, req: LlmRequest) {
+    const res = await this.client.chat.completions.create(this.params(model, req));
     const msg = res.choices[0]?.message;
     const toolCalls: LlmToolCall[] = (msg?.tool_calls ?? []).flatMap((tc) =>
       tc.type === 'function' ? [{ id: tc.id, name: tc.function.name, arguments: safeParse(tc.function.arguments) }] : [],

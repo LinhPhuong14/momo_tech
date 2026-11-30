@@ -13,11 +13,11 @@ export class AnthropicProvider implements LlmProvider {
     this.client = new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 1 });
   }
 
-  async complete(model: string, req: LlmRequest) {
+  private params(model: string, req: LlmRequest) {
     const system = req.json
       ? `${req.system}\n\nChỉ trả về đúng 1 object JSON hợp lệ, không có chữ nào khác ngoài JSON.`
       : req.system;
-    const res = await this.client.messages.create({
+    return {
       model,
       system,
       messages: toAnthropicMessages(req.messages),
@@ -35,21 +35,34 @@ export class AnthropicProvider implements LlmProvider {
             tool_choice: req.toolChoice === 'required' ? { type: 'any' as const } : { type: 'auto' as const },
           }
         : {}),
-    });
-    const text = res.content
-      .map((b) => (b.type === 'text' ? b.text : ''))
-      .join('')
-      .trim();
-    const toolCalls: LlmToolCall[] = res.content.flatMap((b) =>
-      b.type === 'tool_use' ? [{ id: b.id, name: b.name, arguments: b.input }] : [],
-    );
-    return {
-      text,
-      inputTokens: res.usage?.input_tokens ?? null,
-      outputTokens: res.usage?.output_tokens ?? null,
-      ...(toolCalls.length ? { toolCalls } : {}),
     };
   }
+
+  async stream(model: string, req: LlmRequest, onText: (delta: string) => void) {
+    const s = this.client.messages.stream(this.params(model, req));
+    s.on('text', (t) => onText(t));
+    return toResult(await s.finalMessage());
+  }
+
+  async complete(model: string, req: LlmRequest) {
+    return toResult(await this.client.messages.create(this.params(model, req)));
+  }
+}
+
+function toResult(res: Anthropic.Message) {
+  const text = res.content
+    .map((b) => (b.type === 'text' ? b.text : ''))
+    .join('')
+    .trim();
+  const toolCalls: LlmToolCall[] = res.content.flatMap((b) =>
+    b.type === 'tool_use' ? [{ id: b.id, name: b.name, arguments: b.input }] : [],
+  );
+  return {
+    text,
+    inputTokens: res.usage?.input_tokens ?? null,
+    outputTokens: res.usage?.output_tokens ?? null,
+    ...(toolCalls.length ? { toolCalls } : {}),
+  };
 }
 
 /** Kết quả tool liên tiếp phải gom vào MỘT user message chứa các tool_result. */

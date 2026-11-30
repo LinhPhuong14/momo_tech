@@ -1,5 +1,7 @@
 import { CHAT_MAX_TURNS, type ChatResponse } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
+import { fastReply } from '../agent/router';
+import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
 import type { Repo } from '../data/types';
 import { answerFinancial } from '../llm/answer';
@@ -45,6 +47,8 @@ export async function handleChat(
   userId: string,
   sessionId: string,
   message: string,
+  /** Có thì stream tiến trình và câu trả lời (agent); đường nhanh và pipeline chỉ trả kết quả cuối. */
+  onEvent?: (e: AgentEvent) => void,
 ): Promise<ChatResponse & { debug?: Record<string, unknown> }> {
   const session = deps.sessions.get(userId, sessionId);
   if (deps.sessions.isFull(session)) {
@@ -57,10 +61,14 @@ export async function handleChat(
   let out: ChatResult;
   let fallbackDetail: unknown;
   const started = Date.now();
-  if (useAgent) {
+  // Router: câu không cần function calling (chào, lệnh ghi, gợi ý rõ ràng, ngoài phạm vi) → trả lời ngay, không gọi LLM.
+  const fast = isQuickReply(message) ? null : fastReply(message, session.history, ctx);
+  if (fast) {
+    out = { reply: fast.reply, intent: fast.intent, recommendation_cards: fast.cards, debug: { mode: 'fast', route: fast.kind, usedLlm: false } };
+  } else if (useAgent) {
     const t0 = Date.now();
     try {
-      const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext }, message, session.history, deps.agent!);
+      const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext }, message, session.history, { ...deps.agent!, onEvent });
       out = {
         reply: a.reply,
         intent: a.intent,
@@ -83,6 +91,7 @@ export async function handleChat(
     {
       chat: {
         mode: d.mode ?? 'pipeline',
+        route: (out.debug as { route?: string }).route ?? null,
         intent: out.intent,
         tools: d.toolsUsed ?? [],
         steps: d.steps ?? null,

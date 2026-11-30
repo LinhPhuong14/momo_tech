@@ -617,6 +617,45 @@ export function buildRouter(d: Deps): Router {
     skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
     message: { error: { code: 'rate_limited', message: 'Bạn hỏi hơi nhiều, thử lại sau ít phút nhé.' } },
   });
+  /**
+   * Bản stream của /chat (Server-Sent Events): `status` (caption tiến trình khi gọi tool), `delta` (câu trả lời theo
+   * từng câu đã qua number guard), `reset` (xoá phần đã hiện vì câu bị chặn, sẽ có câu khác), `done` (ChatResponse cuối,
+   * luôn là bản chuẩn), `error`. Đường nhanh và pipeline chỉ gửi `done`.
+   */
+  r.post('/chat/stream', auth, chatLimiter, async (req, res) => {
+    const b = z.object({ message: z.string().trim().min(1).max(500), session_id: z.string().min(1).max(100) }).parse(req.body);
+    res.status(200).set({
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      'x-accel-buffering': 'no',
+      connection: 'keep-alive',
+    });
+    res.flushHeaders();
+    const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    try {
+      const out = await handleChat(
+        {
+          repo: d.repo,
+          llm: d.llm,
+          sessions: d.sessions,
+          agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS } : undefined,
+          log: req.log,
+          ext: d.ext,
+        },
+        userIdOf(res),
+        b.session_id,
+        b.message,
+        (e) => send(e.type, e),
+      );
+      const { debug, ...body } = out;
+      send('done', req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
+    } catch (err) {
+      req.log?.error({ err }, 'chat_stream_failed');
+      send('error', { message: 'Lỗi hệ thống, thử lại sau.' });
+    }
+    res.end();
+  });
+
   r.post('/chat', auth, chatLimiter, async (req, res) => {
     const b = z.object({ message: z.string().trim().min(1).max(500), session_id: z.string().min(1).max(100) }).parse(req.body);
     const out = await handleChat(

@@ -52,6 +52,8 @@ export interface LlmResult {
 export interface LlmProvider {
   readonly name: string;
   complete(model: string, req: LlmRequest): Promise<Omit<LlmResult, 'provider' | 'model' | 'latencyMs'>>;
+  /** Như complete nhưng gọi onText với từng đoạn chữ khi model sinh ra (tool call vẫn trả ở kết quả cuối). */
+  stream?(model: string, req: LlmRequest, onText: (delta: string) => void): Promise<Omit<LlmResult, 'provider' | 'model' | 'latencyMs'>>;
 }
 
 export class LlmError extends Error {

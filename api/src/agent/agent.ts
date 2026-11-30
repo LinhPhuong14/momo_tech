@@ -10,6 +10,7 @@ import { extractMoneyAmounts, parseMoney } from '../lib/money';
 import { normalizeVN, truncateWords } from '../lib/text';
 import { detectInjection, MAX_HISTORY_CHARS, neutralize, outputViolation, safeLabel } from './policy';
 import { availableTools, runTool, toolSpecs, type AgentTool, type ToolEnv, type ToolKind } from './tools';
+import { GuardedStreamer, toolCaption, type AgentEvent } from './stream';
 
 export interface AgentOptions {
   /** Tổng thời gian cho cả vòng lặp, gồm cả thời gian chạy tool (ms). */
@@ -18,6 +19,8 @@ export interface AgentOptions {
   appName?: string;
   tools?: AgentTool<any>[];
   now?: () => number;
+  /** Có thì stream: caption khi gọi tool, câu trả lời theo từng câu đã kiểm (SSE ở /api/chat/stream). */
+  onEvent?: (e: AgentEvent) => void;
 }
 
 /** Số tool call tối đa model được gọi trong một lượt / cả vòng lặp. Phần vượt nhận lỗi, không chạy. */
@@ -118,35 +121,48 @@ export async function runAgent(
   let mustCallTool = needsData;
   const messages: LlmMessage[] = [...sanitizeHistory(history), { role: 'user', content: message }];
 
+  const emit = opts.onEvent;
+  emit?.({ type: 'status', text: 'Ví đang đọc câu hỏi…' });
+
   for (let step = 1; step <= opts.maxSteps; step++) {
     if (deadline - now() <= 0) throw new AgentFailure('timeout', toolsUsed);
+    if (step > 1 && kinds.size > 0) emit?.({ type: 'status', text: 'Đang soạn câu trả lời…' });
 
+    // Stream câu trả lời khi đã có số liệu từ tool (hoặc câu không cần dữ liệu); số bên ngoài cần nêu nguồn nên chờ duyệt đủ câu.
+    const streamer = emit
+      ? new GuardedStreamer(() => allowed, toolNames, (text) => emit({ type: 'delta', text }), (kinds.size > 0 || !needsData) && external.amounts.length === 0)
+      : null;
     let res;
     try {
-      res = await withTimeout(
-        llm.complete({
-          tag: 'agent',
-          tier: 'smart',
-          system,
-          messages,
-          tools: specs,
-          toolChoice: mustCallTool ? 'required' : 'auto',
-          maxTokens: 400,
-          temperature: 0.2,
-          mock: () => '',
-        }),
-        deadline - now(),
-      );
+      const req: Parameters<LlmGateway['complete']>[0] = {
+        tag: 'agent',
+        tier: 'smart',
+        system,
+        messages,
+        tools: specs,
+        toolChoice: mustCallTool ? 'required' : 'auto',
+        maxTokens: 400,
+        temperature: 0.2,
+        mock: () => '',
+      };
+      res = await withTimeout(streamer ? llm.stream(req, (d) => streamer.push(d)) : llm.complete(req), deadline - now());
+      streamer?.end();
     } catch (err) {
+      if (streamer?.emitted) emit?.({ type: 'reset' });
       throw new AgentFailure(err instanceof TimeoutError ? 'timeout' : 'llm_error', toolsUsed, err);
     }
 
     if (res.toolCalls?.length) {
+      if (streamer?.emitted) emit?.({ type: 'reset' });
       mustCallTool = false;
       messages.push({ role: 'assistant', content: res.text, toolCalls: res.toolCalls });
       const budget = Math.min(MAX_CALLS_PER_STEP, callsLeft);
       const runnable = res.toolCalls.slice(0, budget);
       callsLeft -= runnable.length;
+      for (const c of runnable) {
+        const cap = toolCaption(c.name, c.arguments, env);
+        if (cap) emit?.({ type: 'status', text: cap });
+      }
       // Tool chỉ đọc nên chạy song song; deadline tính cả thời gian này.
       let outcomes;
       try {
@@ -180,6 +196,7 @@ export async function runAgent(
     const reply = truncateWords(res.text.replace(/[*#`]/g, '').trim(), MAX_WORDS);
     if (!reply) throw new AgentFailure('empty', toolsUsed);
     const problem = reviewReply(reply, needsData, kinds, allowed, toolNames, external);
+    if (problem && streamer?.emitted) emit?.({ type: 'reset' });
     if (problem) {
       // Cho model sửa đúng 1 lần (nếu còn lượt và còn thời gian), sau đó lui về pipeline.
       if (!retried && step < opts.maxSteps) {

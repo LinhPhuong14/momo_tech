@@ -91,12 +91,52 @@ export class LlmGateway {
     }
   }
 
-  private async call(route: Route, req: LlmRequest): Promise<LlmResult> {
+  /**
+   * Như complete nhưng đẩy từng đoạn chữ qua onText khi provider hỗ trợ stream; mock/không hỗ trợ thì gọi onText một lần
+   * với cả câu (khi không có tool call). Lỗi provider chính → dự phòng (onText có thể đã nhận một phần, người gọi tự reset).
+   */
+  async stream(req: LlmRequest, onText: (delta: string) => void): Promise<LlmResult> {
+    const emitWhole = (r: LlmResult) => {
+      if (!r.toolCalls?.length && r.text) onText(r.text);
+      return r;
+    };
+    this.usage.calls++;
+    // Không có provider thật: đi qua complete (test có thể thay complete bằng kịch bản) rồi đẩy cả câu một lần.
+    if (!this.primary) return emitWhole(await this.complete(req));
+    this.usage.calls++;
+    const skipPrimary = this.fallback !== null && this.now() < this.primaryDownUntil;
+    if (!skipPrimary) {
+      try {
+        return await this.call(this.primary, req, onText);
+      } catch (err) {
+        if (!this.fallback) {
+          this.usage.failures++;
+          throw err;
+        }
+        this.primaryDownUntil = this.now() + (this.cfg.LLM_FALLBACK_COOLDOWN_MS ?? 60_000);
+      }
+    }
+    this.usage.fallbacks++;
+    try {
+      return await this.call(this.fallback!, req, onText);
+    } catch (err) {
+      this.usage.failures++;
+      throw err;
+    }
+  }
+
+  private async call(route: Route, req: LlmRequest, onText?: (delta: string) => void): Promise<LlmResult> {
     const started = this.now();
     const model = route.models[req.tier];
     const provider = route.provider.name;
     try {
-      const out = await route.provider.complete(model, req);
+      const out =
+        onText && route.provider.stream
+          ? await route.provider.stream(model, req, onText)
+          : await route.provider.complete(model, req).then((r) => {
+              if (onText && !r.toolCalls?.length && r.text) onText(r.text);
+              return r;
+            });
       const result: LlmResult = { ...out, provider, model, latencyMs: this.now() - started };
       this.usage.inputTokens += out.inputTokens ?? 0;
       this.usage.outputTokens += out.outputTokens ?? 0;
