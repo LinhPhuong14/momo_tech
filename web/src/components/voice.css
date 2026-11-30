@@ -114,3 +114,29 @@
 .voice-orb[data-state='thinking'] .orb-ring-2 {
   opacity: 0.12;
 }
+
+/* Dòng trạng thái trong chat: chữ có vệt sáng chạy qua khi Ví đang làm (như phiên chat có công cụ). */
+.shimmer-text {
+  background: linear-gradient(90deg, #5a4752 0%, #5a4752 38%, #d4007a 50%, #5a4752 62%, #5a4752 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer-text 1.6s linear infinite;
+}
+@keyframes shimmer-text {
+  from { background-position: 110% 0; }
+  to { background-position: -110% 0; }
+}
+.step-in {
+  animation: step-in 220ms ease-out both;
+}
+@keyframes step-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-text { animation: none; background: none; color: #24091a; }
+  .step-in { animation: none; }
+}
+

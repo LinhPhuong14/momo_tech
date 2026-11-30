@@ -49,7 +49,17 @@ export function toolCaption(name: string, args: unknown, env: Pick<ToolEnv, 'ctx
  * Stream câu trả lời cuối theo từng câu, MỖI CÂU phải qua number guard và kiểm tra đầu ra trước khi hiện. Gặp câu không
  * qua thì dừng hiện (câu trả lời đầy đủ vẫn được duyệt lại ở cuối; agent có thể sửa hoặc lui về câu mẫu và gửi `reset`).
  */
+/**
+ * Stream câu trả lời của model mà vẫn chặn số bịa:
+ * - phần câu CHƯA có chữ số được đẩy ra theo từng từ ngay khi model viết (mượt như đang gõ);
+ * - câu có chữ số thì giữ phần còn lại tới hết câu, kiểm cả câu bằng numberGuard rồi mới đẩy;
+ * - mỗi lần đẩy đều kiểm vi phạm (từ cấm, lộ tên tool) trên phần đã có của câu.
+ * Vi phạm hoặc số không có trong dữ liệu → dừng (blocked); agent gửi 'reset' và thay bằng câu trả lời an toàn.
+ */
 export class GuardedStreamer {
+  /** Phần của câu hiện tại đã đẩy ra. */
+  private sent = '';
+  /** Phần của câu hiện tại chưa đẩy. */
   private buf = '';
   emitted = 0;
   blocked = false;
@@ -67,30 +77,42 @@ export class GuardedStreamer {
     // Câu kết thúc bằng . ! ? hoặc xuống dòng, theo sau là khoảng trắng (không cắt "240.000đ").
     let m: RegExpExecArray | null;
     while ((m = /[.!?…\n](?=\s)/.exec(this.buf))) {
-      const sentence = this.buf.slice(0, m.index + 1);
+      const rest = this.buf.slice(0, m.index + 1);
       this.buf = this.buf.slice(m.index + 1);
-      if (!this.flushSentence(sentence)) return;
+      if (!this.flush(rest, true)) return;
+    }
+    // Câu đang viết dở: chưa có chữ số thì đẩy các từ đã trọn (tới khoảng trắng cuối).
+    if (!/\d/.test(this.sent + this.buf)) {
+      const cut = this.buf.search(/\s\S*$/);
+      if (cut > 0) {
+        const words = this.buf.slice(0, cut);
+        this.buf = this.buf.slice(cut);
+        this.flush(words, false);
+      }
     }
   }
 
   /** Phần còn lại khi model nói xong. */
   end() {
-    if (!this.enabled || this.blocked || !this.buf.trim()) return;
-    this.flushSentence(this.buf);
+    if (!this.enabled || this.blocked) return;
+    if (this.buf.trim() || this.sent) this.flush(this.buf, true);
     this.buf = '';
   }
 
-  private flushSentence(s: string): boolean {
-    if (!s.trim()) {
-      this.emit(s);
-      return true;
+  /** Đẩy `text` (phần tiếp theo của câu hiện tại); `done` = hết câu thì kiểm cả câu. */
+  private flush(text: string, done: boolean): boolean {
+    const sentence = this.sent + text;
+    if (sentence.trim()) {
+      if ((done && !checkNumbers(sentence, this.allowed()).ok) || hardViolation(sentence, this.toolNames)) {
+        this.blocked = true;
+        return false;
+      }
     }
-    if (!checkNumbers(s, this.allowed()).ok || hardViolation(s, this.toolNames)) {
-      this.blocked = true;
-      return false;
+    if (text) {
+      this.emit(text);
+      if (text.trim()) this.emitted++;
     }
-    this.emit(s);
-    this.emitted++;
+    this.sent = done ? '' : sentence;
     return true;
   }
 }

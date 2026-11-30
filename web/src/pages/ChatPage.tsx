@@ -11,6 +11,8 @@ import { useBargeIn } from '../voice/useBargeIn';
 import { useListen, useSpeak, type SpeechStream } from '../voice/useSpeech';
 
 const MODE_KEY = 'vi.chat.mode';
+/** Thời gian tối thiểu mỗi bước xử lý được hiện (ms). */
+const STEP_MIN_MS = 320;
 const VOICE_KEY = 'vi.chat.voice';
 
 interface Msg {
@@ -24,6 +26,9 @@ interface Msg {
   live?: boolean;
   /** Tin mới trong phiên này: chữ hiện dần như đang gõ. Lời chào và lịch sử thì hiện ngay. */
   typed?: boolean;
+  /** Lúc gửi và tổng thời gian xử lý (để hiện "Đã tra N bước · X giây"). */
+  startedAt?: number;
+  elapsedMs?: number;
   /** Đề xuất đổi ngân sách kèm theo câu trả lời: chờ người dùng xác nhận. */
   proposal?: BudgetChangeProposal | null;
   proposalState?: ProposalState;
@@ -136,7 +141,32 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         setMsgs((m) => settleProposals([...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards, typed: true, ...proposal(r) }], r));
         if (voiceOn) speak(r.reply, afterSpeak);
       } else {
-        setMsgs((m) => [...m, { role: 'bot', text: '', steps: [], live: true, typed: true }]);
+        setMsgs((m) => [...m, { role: 'bot', text: '', steps: [], live: true, typed: true, startedAt: Date.now() }]);
+        // Mỗi bước hiện ít nhất STEP_MIN_MS để kịp đọc (đường nhanh trả lời trong vài ms vẫn thấy Ví làm gì).
+        const queue: string[] = [];
+        let timer: number | null = null;
+        let lastShown = 0;
+        const pump = () => {
+          if (queue.length === 0) {
+            timer = null;
+            return;
+          }
+          timer = window.setTimeout(() => {
+            const next = queue.shift()!;
+            lastShown = performance.now();
+            patchLive((m) => ({ ...m, steps: [...(m.steps ?? []), next] }));
+            pump();
+          }, Math.max(0, lastShown + STEP_MIN_MS - performance.now()));
+        };
+        const pushStep = (text: string) => {
+          queue.push(text);
+          if (timer === null) pump();
+        };
+        const drained = () =>
+          new Promise<void>((resolve) => {
+            const check = () => (queue.length === 0 && timer === null ? window.setTimeout(resolve, lastShown ? Math.max(0, lastShown + STEP_MIN_MS - performance.now()) : 0) : window.setTimeout(check, 40));
+            check();
+          });
         // Đọc theo luồng: câu nào về (đã qua kiểm số ở máy chủ) là đọc câu đó, không đợi hết câu trả lời.
         let voice: SpeechStream | null = voiceOn ? speakStream() : null;
         let spoken = '';
@@ -145,7 +175,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             t,
             sessionId,
             (e) => {
-              if (e.type === 'status') patchLive((m) => ({ ...m, steps: [...(m.steps ?? []), e.text] }));
+              if (e.type === 'status') pushStep(e.text);
               else if (e.type === 'delta') {
                 patchLive((m) => ({ ...m, text: m.text + e.text }));
                 voice?.push(e.text);
@@ -166,7 +196,8 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           if (voice) cancel();
           throw err;
         }
-        patchLive((m) => ({ ...m, text: r.reply, cards: r.recommendation_cards, ...proposal(r), live: false }));
+        await drained();
+        patchLive((m) => ({ ...m, text: r.reply, cards: r.recommendation_cards, ...proposal(r), live: false, elapsedMs: m.startedAt ? Date.now() - m.startedAt : undefined }));
         setMsgs((ms) => settleProposals(ms, r));
         if (voice) {
           // Câu trả lời cuối khác phần đã stream (trả lời nhanh không stream, hoặc bị thay): đọc câu cuối.
@@ -296,7 +327,9 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex items-end gap-1.5'}>
             {m.role === 'bot' && <Vi mood={mood} size={28} labelled={false} className="mb-0.5" />}
             <div className={m.role === 'bot' ? 'min-w-0 flex-1' : 'contents'}>
-            {m.steps && m.steps.length > 0 && <Steps steps={m.steps} live={!!m.live && !m.text} />}
+            {m.role === 'bot' && (m.live || (m.steps && m.steps.length > 0)) && (
+              <Steps steps={m.steps ?? []} live={!!m.live && !m.text} startedAt={m.startedAt} elapsedMs={m.elapsedMs} />
+            )}
             {(m.role === 'user' || m.text || !m.live) && (
             <div
               className={
@@ -422,39 +455,64 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
  * Caption tiến trình khi trợ lý tra số liệu (như phiên chat có tool): bước đang chạy có chấm nhấp nháy, bước xong có dấu
  * tick. Trả lời xong thì thu gọn thành một dòng.
  */
-function Steps({ steps, live }: { steps: string[]; live: boolean }) {
+/**
+ * Các bước Ví đang làm, như phiên chat có công cụ: bước hiện tại chạy chữ ánh sáng và đếm giây, bước xong có dấu tích.
+ * Chưa có bước nào thì hiện "Ví đang suy nghĩ…". Xong thì thu gọn thành "Đã tra N bước · X giây", bấm để xem lại.
+ */
+function Steps({ steps, live, startedAt, elapsedMs }: { steps: string[]; live: boolean; startedAt?: number; elapsedMs?: number }) {
   const [open, setOpen] = useState(false);
-  if (!live && !open) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, [live]);
+  const secs = (ms: number) => `${(Math.round(ms / 100) / 10).toString().replace('.', ',')} giây`;
+  if (!live) {
+    if (steps.length === 0) return null;
     return (
-      <button onClick={() => setOpen(true)} className="mb-1 inline-flex items-center gap-1 rounded-full px-1 text-[12px] font-semibold text-body hover:text-heading">
-        <Icon name="check" size={13} duo={false} /> Đã tra {steps.length} bước <Icon name="chevron-down" size={13} duo={false} />
-      </button>
+      <div className="mb-1">
+        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1 rounded-full px-1 text-[12px] font-semibold text-body hover:text-heading">
+          <Icon name="check" size={13} duo={false} className="text-success" /> Đã tra {steps.length} bước
+          {elapsedMs ? ` · ${secs(elapsedMs)}` : ''}
+          <Icon name="chevron-down" size={13} duo={false} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && (
+          <ol className="mt-1 space-y-0.5 border-l-2 border-line pl-2.5">
+            {steps.map((s, i) => (
+              <li key={i} className="flex items-center gap-1.5 text-[12.5px] text-body">
+                <Icon name="check" size={13} duo={false} className="text-success" /> {s}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
     );
   }
+  const waited = startedAt ? now - startedAt : 0;
+  const current = steps.at(-1) ?? 'Ví đang suy nghĩ…';
   return (
-    <ol className="mb-1.5 space-y-0.5" aria-live="polite" aria-label="Các bước trợ lý đang làm">
-      {steps.map((s, i) => {
-        const current = live && i === steps.length - 1;
-        return (
-          <li key={i} className={`flex items-center gap-1.5 text-[12.5px] ${current ? 'font-semibold text-heading' : 'text-body'}`}>
-            {current ? (
-              <span className="grid h-3.5 w-3.5 place-items-center" aria-hidden>
-                <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
-              </span>
-            ) : (
-              <Icon name="check" size={14} duo={false} className="text-success" />
-            )}
-            {s}
-          </li>
-        );
-      })}
+    <ol className="mb-1.5 space-y-0.5" aria-label="Các bước trợ lý đang làm">
+      {steps.slice(0, -1).map((s, i) => (
+        <li key={i} className="step-in flex items-center gap-1.5 text-[12.5px] text-body">
+          <Icon name="check" size={14} duo={false} className="text-success" />
+          {s}
+        </li>
+      ))}
+      <li className="step-in flex items-center gap-1.5 text-[12.5px] font-semibold" aria-live="polite">
+        <span className="grid h-3.5 w-3.5 place-items-center" aria-hidden>
+          <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
+        </span>
+        <span className="shimmer-text">{current}</span>
+        {waited >= 1500 && <span className="num font-normal text-body">· {Math.floor(waited / 1000)} giây</span>}
+      </li>
     </ol>
   );
 }
 
 /**
- * Chữ hiện dần như đang gõ: tốc độ nền ~40 ký tự/giây, càng dồn nhiều chữ chưa hiện thì càng nhanh (để không tụt quá xa
- * so với máy chủ). Câu bị rút lại (chữ ngắn đi) thì gõ lại từ đầu. Giảm chuyển động thì hiện ngay.
+ * Chữ hiện dần như đang gõ, bám theo chữ máy chủ gửi về: phần chưa hiện càng nhiều thì hiện càng nhanh, tối thiểu ~30
+ * ký tự/giây. Câu bị rút lại (chữ ngắn đi) thì gõ lại từ đầu. Giảm chuyển động thì hiện ngay.
  */
 function Typed({ text, live }: { text: string; live: boolean }) {
   const [n, setN] = useState(0);
@@ -476,7 +534,10 @@ function Typed({ text, live }: { text: string; live: boolean }) {
     const step = (now: number) => {
       const backlog = text.length - shown.current;
       if (backlog <= 0) return;
-      acc += ((40 + backlog * 3) * (now - last)) / 1000;
+      // Bám đuổi êm: luôn hiện thêm một phần của phần còn lại (hằng số thời gian ~0,3 giây), tối thiểu ~30 ký tự/giây,
+      // nên chữ về theo cụm vẫn chảy đều chứ không giật.
+      const dt = Math.min(0.1, (now - last) / 1000);
+      acc += Math.max(30 * dt, backlog * (1 - Math.exp(-dt / 0.3)));
       last = now;
       const k = Math.floor(acc);
       if (k > 0) {

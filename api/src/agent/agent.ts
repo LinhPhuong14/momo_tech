@@ -125,6 +125,7 @@ export async function runAgent(
 
   const emit = opts.onEvent;
   emit?.({ type: 'status', text: 'Ví đang đọc câu hỏi…' });
+  emit?.({ type: 'status', text: needsData ? 'Đang chọn số liệu cần tra…' : 'Đang nghĩ cách trả lời…' });
 
   for (let step = 1; step <= opts.maxSteps; step++) {
     if (deadline - now() <= 0) throw new AgentFailure('timeout', toolsUsed);
@@ -204,12 +205,14 @@ export async function runAgent(
 
     const reply = truncateWords(res.text.replace(/[*#`]/g, '').trim(), MAX_WORDS);
     if (!reply) throw new AgentFailure('empty', toolsUsed);
+    if (!streamer?.emitted) emit?.({ type: 'status', text: 'Đang kiểm tra lại các con số…' });
     const problem = reviewReply(reply, needsData, kinds, allowed, toolNames, external);
     if (problem && streamer?.emitted) emit?.({ type: 'reset' });
     if (problem) {
       // Cho model sửa đúng 1 lần (nếu còn lượt và còn thời gian), sau đó lui về pipeline.
       if (!retried && step < opts.maxSteps) {
         retried = true;
+        emit?.({ type: 'status', text: 'Đang sửa lại cho khớp số liệu…' });
         mustCallTool = problem.reason === 'no_tool';
         messages.push({ role: 'assistant', content: reply }, { role: 'user', content: problem.nudge });
         continue;

@@ -95,6 +95,14 @@ export interface ChatOptions {
  *    - Ngược lại → pipeline: phân loại intent (quick reply → LLM → heuristic), rồi
  *      financial: LLM diễn đạt + number guard; recommendation: dataset + câu dẫn mẫu; out_of_scope: câu mẫu.
  */
+/** Các bước hiện khi đi đường nhanh (code trả lời, không gọi LLM). */
+const FAST_STEPS: Partial<Record<string, string[]>> = {
+  recommendation: ['Ví đang đọc câu hỏi…', 'Đang tìm chỗ chi hợp túi tiền…', 'Đang so với ngân sách còn lại…'],
+  write_action: ['Ví đang đọc câu hỏi…', 'Đang xem cách làm trong app…'],
+  budget_change: ['Ví đang đọc câu hỏi…', 'Đang xem ngân sách các danh mục…', 'Đang soạn đề xuất đổi ngân sách…'],
+  out_of_scope: ['Ví đang đọc câu hỏi…'],
+};
+
 export async function handleChat(
   deps: ChatDeps,
   userId: string,
@@ -116,7 +124,9 @@ export async function handleChat(
   // Trả lời "đồng ý" / "thôi" ngay sau một đề xuất đổi ngân sách: code xử lý, không qua LLM.
   const pendingId = opts.pendingProposalId;
   const answer = pendingId ? confirmationOf(message) : null;
+  const status = (text: string) => onEvent?.({ type: 'status', text });
   if (pendingId && answer) {
+    status(answer === 'yes' ? 'Đang áp dụng thay đổi ngân sách…' : 'Đang huỷ đề xuất…');
     const r = await resolveBudgetChange(deps, userId, pendingId, answer === 'yes' ? 'confirm' : 'cancel');
     out = {
       reply: r.reply,
@@ -127,10 +137,13 @@ export async function handleChat(
     };
   } else {
     const ctx = await buildFinanceContext(deps.repo, userId);
+    const routeKind = isQuickReply(message) ? null : routeMessage(message, session.history);
     // Router: câu không cần function calling (chào, lệnh ghi, đổi ngân sách đọc được, gợi ý rõ ràng, ngoài phạm vi) →
     // trả lời ngay, không gọi LLM.
     const fast = isQuickReply(message) ? null : fastReply(message, session.history, ctx, { agent: useAgent });
     if (fast) {
+      // Đường nhanh vẫn báo vài bước như khi tra dữ liệu, để người dùng thấy Ví đang làm gì.
+      for (const t of FAST_STEPS[fast.kind] ?? []) status(t);
       out = {
         reply: fast.reply,
         intent: fast.intent,
@@ -152,14 +165,17 @@ export async function handleChat(
       } catch (err) {
         if (!(err instanceof AgentFailure)) throw err;
         // Lệnh đổi ngân sách mà agent không xử lý được: gợi ý cách nói thay vì trả lời số liệu lạc đề.
+        status('Đang trả lời bằng cách dự phòng…');
         const p: ChatResult =
-          routeMessage(message, session.history) === 'budget_change'
+          routeKind === 'budget_change'
             ? { reply: BUDGET_COMMAND_HINT, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'budget_change', usedLlm: false } }
             : await runPipeline(OFFLINE_LLM, ctx, message, session.history);
         out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, ms: Date.now() - t0 } };
         fallbackDetail = logDetail(err.detail);
       }
     } else {
+      status('Ví đang đọc câu hỏi…');
+      status('Đang tra số liệu ngân sách…');
       out = await runPipeline(deps.llm, ctx, message, session.history);
     }
   }

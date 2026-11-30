@@ -95,13 +95,41 @@ describe('streaming', () => {
     expect(toolCaption('decline_out_of_scope', {}, { ctx })).toBeNull();
   });
 
-  it('GuardedStreamer: hiện từng câu đã kiểm, dừng ở câu có số lạ', () => {
+  it('GuardedStreamer: số lạ không bao giờ lộ ra; dừng ngay ở câu đó', () => {
     const out: string[] = [];
     const s = new GuardedStreamer(() => [240_000], [], (t) => out.push(t), true);
     for (const ch of 'Ăn uống còn 240.000đ. Mỗi ngày tiêu 999.000đ nhé. Câu sau.'.match(/.{1,5}/g)!) s.push(ch);
     s.end();
-    expect(out.join('')).toBe('Ăn uống còn 240.000đ.');
+    const shown = out.join('');
+    expect(shown.startsWith('Ăn uống còn 240.000đ.')).toBe(true);
+    expect(shown).not.toContain('999');
+    expect(shown).not.toContain('Câu sau');
     expect(s.blocked).toBe(true);
+  });
+
+  it('GuardedStreamer: phần chưa có số đẩy ra theo từng từ, không chờ hết câu', () => {
+    const out: string[] = [];
+    const s = new GuardedStreamer(() => [240_000], [], (t) => out.push(t), true);
+    s.push('Bạn đang chi ');
+    expect(out.join('')).toBe('Bạn đang chi');
+    s.push('khá đều ');
+    expect(out.join('')).toBe('Bạn đang chi khá đều');
+    s.push('tay, còn ');
+    s.push('240.0');
+    // Đã có chữ số: giữ tới hết câu để kiểm.
+    expect(out.join('')).toBe('Bạn đang chi khá đều tay, còn');
+    s.push('00đ cho Ăn uống. ');
+    expect(out.join('')).toBe('Bạn đang chi khá đều tay, còn 240.000đ cho Ăn uống.');
+    s.end();
+    expect(s.blocked).toBe(false);
+  });
+
+  it('GuardedStreamer: từ cấm trong câu đang viết thì dừng ngay', () => {
+    const out: string[] = [];
+    const s = new GuardedStreamer(() => [], [], (t) => out.push(t), true);
+    s.push('Mình là trợ lý AI của bạn ');
+    expect(s.blocked).toBe(true);
+    expect(out.join('')).not.toContain('AI');
   });
 
   it('agent: status trước, delta sau, done khớp câu cuối', async () => {
