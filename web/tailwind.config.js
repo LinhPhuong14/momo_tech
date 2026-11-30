@@ -14,11 +14,11 @@ export default {
         danger: '#E53935',
         muted: '#757575',
         // Trung tính phái sinh từ primary (landing + demo)
-        canvas: '#F7F4F6', // nền trang: trung tính ngả mận rất nhẹ, để magenta nổi lên thay vì chìm trong hồng
+        canvas: '#F9F4F7', // nền trang: trung tính ngả mận rất nhẹ, để magenta nổi lên thay vì chìm trong hồng
         heading: '#24091A', // tiêu đề, gần đen ngả mận
         body: '#5A4752', // chữ thân, 7:1 trên canvas
-        line: '#ECE3E8', // viền panel
-        well: '#F3EEF1', // panel lồng
+        line: '#F1E8ED', // viền panel
+        well: '#F6EFF3', // panel lồng
         blush: '#FCE4F1', // nền nhấn nhẹ
         warnink: '#8F5600', // chữ trên nền warning (4.5:1)
         caution: '#F2661B', // ≥ 90%: cam đậm, khác hẳn màu thương hiệu
@@ -38,11 +38,11 @@ export default {
         sans: ['Manrope', 'system-ui', '-apple-system', 'Segoe UI', 'Arial', 'sans-serif'],
       },
       borderRadius: {
-        panel: '20px',
-        well: '12px',
+        panel: '26px',
+        well: '16px',
       },
       boxShadow: {
-        panel: '0 1px 2px rgba(36,9,26,0.05), 0 12px 32px -18px rgba(107,0,64,0.16)',
+        panel: '0 1px 2px rgba(36,9,26,0.03), 0 18px 40px -26px rgba(165,0,100,0.24)',
         lift: '0 2px 4px rgba(36,9,26,0.06), 0 24px 48px -20px rgba(165,0,100,0.32)',
         cta: '0 2px 6px rgba(165,0,100,0.25), 0 12px 24px -10px rgba(212,0,122,0.45)',
         phone: '0 4px 12px rgba(36,9,26,0.08), 0 40px 80px -30px rgba(165,0,100,0.35)',

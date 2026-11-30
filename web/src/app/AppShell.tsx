@@ -283,40 +283,48 @@ const TABS = [
   { href: '/streak', icon: 'flame', label: 'Streak' },
 ] as const;
 
-/** 4 tab + nút thêm chi nổi ở giữa (DESIGN.md · App bottom nav). Cài đặt (/settings) mở từ nút bánh răng trên Tổng quan. */
+/**
+ * Dock điều hướng nổi (DESIGN.md · App bottom nav): viên thuốc trắng lơ lửng trên nền pastel, các nút tròn chỉ có icon;
+ * tab đang mở nở ra thành viên thuốc có nhãn. Nút thêm chi tiêu là vòng tròn magenta ở giữa.
+ * Cài đặt (/settings) mở từ nút bánh răng trên Tổng quan.
+ */
 function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void; addDisabled: boolean }) {
-  const tab = (t: (typeof TABS)[number]) => (
-    <Link
-      key={t.href}
-      href={t.href}
-      aria-current={path === t.href ? 'page' : undefined}
-      className={`press flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-[11.5px] font-semibold ${path === t.href ? 'text-primary' : 'text-body hover:text-heading'}`}
-    >
-      <span className="relative grid h-7 w-12 place-items-center">
-        {path === t.href && <span aria-hidden className="tab-pill absolute inset-0 rounded-full bg-blush" />}
-        <Icon name={t.icon} size={22} className="relative" />
-      </span>
-      {t.label}
-    </Link>
-  );
+  const tab = (t: (typeof TABS)[number]) => {
+    const on = path === t.href;
+    return (
+      <Link
+        key={t.href}
+        href={t.href}
+        aria-current={on ? 'page' : undefined}
+        aria-label={t.label}
+        title={t.label}
+        className={`press dock-tab flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold transition-colors duration-200 ${
+          on ? 'dock-on pl-3 pr-4 text-primary' : 'w-12 text-heading/70 hover:text-primary'
+        }`}
+      >
+        <Icon name={t.icon} size={21} />
+        {on && <span className="dock-label whitespace-nowrap">{t.label}</span>}
+      </Link>
+    );
+  };
   return (
-    <nav aria-label="Điều hướng app" className="relative z-10 flex items-end border-t border-line/60 bg-white px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_-18px_rgba(107,0,64,0.28)]">
-      {tab(TABS[0])}
-      {tab(TABS[1])}
-      <div className="flex flex-1 justify-center">
+    <div className="relative z-10 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5">
+      <nav aria-label="Điều hướng app" className="dock flex items-center gap-1 rounded-full p-1.5">
+        {tab(TABS[0])}
+        {tab(TABS[1])}
         <button
           data-tour="add"
           onClick={onAdd}
           disabled={addDisabled}
           aria-label={addDisabled ? 'Thêm chi tiêu (chỉ thêm được cho tháng này)' : 'Thêm chi tiêu'}
-          title={addDisabled ? 'Chỉ thêm được cho tháng này' : undefined}
-          className="press -mt-6 mb-1 grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-white shadow-cta ring-4 ring-white hover:brightness-110 disabled:from-body/40 disabled:to-body/40 disabled:shadow-none"
+          title={addDisabled ? 'Chỉ thêm được cho tháng này' : 'Thêm chi tiêu'}
+          className="press mx-0.5 grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-white shadow-cta hover:brightness-110 disabled:from-body/40 disabled:to-body/40 disabled:shadow-none"
         >
-          <Icon name="plus" size={26} />
+          <Icon name="plus" size={24} duo={false} />
         </button>
-      </div>
-      {tab(TABS[2])}
-      {tab(TABS[3])}
-    </nav>
+        {tab(TABS[2])}
+        {tab(TABS[3])}
+      </nav>
+    </div>
   );
 }

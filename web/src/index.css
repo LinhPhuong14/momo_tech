@@ -238,11 +238,68 @@ textarea {
 /* ───── App: dải màu và chuyển động (DESIGN.md · Motion) ───── */
 
 /* Dải header (Tổng quan, Streak): magenta có chiều sâu thay cho nền phẳng: quầng orchid trên phải, ánh vàng khoá Ví dưới trái */
+/* ───── Vibe pastel (tham chiếu 30/11): nền loang màu, header sáng, chip viên thuốc chuyển sắc, dock nổi ───── */
+.device-screen {
+  background:
+    radial-gradient(80% 32% at 0% 0%, rgba(255, 196, 228, 0.55) 0%, rgba(255, 196, 228, 0) 70%),
+    radial-gradient(70% 30% at 100% 6%, rgba(255, 214, 196, 0.45) 0%, rgba(255, 214, 196, 0) 70%),
+    linear-gradient(180deg, #fbf2f7 0%, #f9f4f7 45%, #f8f3f6 100%);
+}
+/* Header Tổng quan: mây magenta loang ở góc phải trên, hồng phấn bên trái, chân trắng sữa */
+.wash-head {
+  background:
+    radial-gradient(58% 70% at 100% 0%, rgba(232, 40, 150, 0.42) 0%, rgba(232, 40, 150, 0) 70%),
+    radial-gradient(60% 60% at 0% 0%, rgba(255, 186, 222, 0.9) 0%, rgba(255, 186, 222, 0) 72%),
+    radial-gradient(50% 50% at 80% 100%, rgba(255, 214, 190, 0.7) 0%, rgba(255, 214, 190, 0) 70%),
+    linear-gradient(180deg, #fde3f0 0%, #fbeaf3 60%, #f9eef4 100%);
+}
+/* Chip thao tác: chuyển sắc ngang từ đậm sang nhạt như chip "Services" của tham chiếu */
+.chip-primary {
+  background: linear-gradient(100deg, #d4007a 0%, #e8459c 70%, #f27bb7 100%);
+  box-shadow: 0 10px 22px -14px rgba(165, 0, 100, 0.6);
+}
+.chip-blush {
+  background: linear-gradient(100deg, #fbd3e8 0%, #fde8f3 100%);
+}
+.chip-gold {
+  background: linear-gradient(100deg, #ffe7b0 0%, #fff4dc 100%);
+}
+.chip-mint {
+  background: linear-gradient(100deg, #c9f1e2 0%, #e7f9f2 100%);
+}
+/* Dock điều hướng nổi */
+.dock {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 2px 6px rgba(107, 0, 64, 0.06),
+    0 18px 36px -18px rgba(165, 0, 100, 0.38);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+.dock-tab:not(.dock-on) {
+  background: #fbeff5;
+}
+.dock-on {
+  background: linear-gradient(100deg, #fbd3e8 0%, #fde9f3 100%);
+}
+.dock-label {
+  animation: dock-label 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes dock-label {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-label { animation: none; }
+}
+
 .band {
   background:
-    radial-gradient(90% 70% at 100% 0%, rgba(240, 58, 160, 0.55) 0%, rgba(240, 58, 160, 0) 60%),
-    radial-gradient(70% 60% at 0% 100%, rgba(255, 193, 77, 0.2) 0%, rgba(255, 193, 77, 0) 65%),
-    linear-gradient(165deg, #b5006d 0%, #a50064 48%, #6b0040 100%);
+    radial-gradient(70% 80% at 100% 0%, rgba(255, 150, 205, 0.55) 0%, rgba(255, 150, 205, 0) 65%),
+    radial-gradient(60% 70% at 0% 100%, rgba(255, 200, 150, 0.28) 0%, rgba(255, 200, 150, 0) 65%),
+    radial-gradient(50% 60% at 20% 10%, rgba(230, 60, 160, 0.5) 0%, rgba(230, 60, 160, 0) 70%),
+    linear-gradient(150deg, #c0107a 0%, #a8006a 50%, #84004f 100%);
 }
 
 /* Quầng sáng sau Ví khi Ví đứng trên dải magenta: thân Ví cùng tông với nền nên cần một vùng sáng để tách hình.

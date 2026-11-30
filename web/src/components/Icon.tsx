@@ -102,7 +102,7 @@ export function Icon({ name, size = 20, className = '', label, duo = true }: { n
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.8}
+      strokeWidth={1.45}
       strokeLinecap="round"
       strokeLinejoin="round"
       data-icon={name}
@@ -112,7 +112,7 @@ export function Icon({ name, size = 20, className = '', label, duo = true }: { n
       aria-hidden={label ? undefined : true}
     >
       <g className="ico-g">
-        {fill && <path d={fill} fill="currentColor" fillOpacity={0.18} stroke="none" />}
+        {fill && <path d={fill} fill="currentColor" fillOpacity={0.2} stroke="none" />}
         <path d={d} />
       </g>
     </svg>

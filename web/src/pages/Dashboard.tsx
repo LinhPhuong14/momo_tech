@@ -77,25 +77,25 @@ export function Dashboard() {
 
   return (
     <div className="h-full overflow-y-auto pb-6">
-      <section className="band relative overflow-hidden px-4 pb-16 pt-[max(1rem,env(safe-area-inset-top))] text-white">
+      <section className="wash-head relative overflow-hidden rounded-b-[34px] px-5 pb-16 pt-[max(1rem,env(safe-area-inset-top))] text-heading">
         <div className="relative flex items-center gap-2">
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-white/20 text-[15px] font-bold" aria-hidden>
+          <span className="grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-[15px] font-bold text-white ring-[3px] ring-white" aria-hidden>
             {initials}
           </span>
           <div className="ml-1 min-w-0 flex-1">
-            <p className="text-[12px] text-white/80">{greetingVN()}</p>
-            <p className="truncate text-[16px] font-bold">{name}</p>
+            <p className="text-[12.5px] text-body">{greetingVN()}</p>
+            <p className="truncate text-[17px] font-semibold tracking-[-0.01em]">{name}</p>
           </div>
           {streak && streak.daily_goal !== null && (
             <Link
               href="/streak"
               aria-label={`Streak ${streak.streak_count} ngày`}
-              className="press num inline-flex h-10 items-center gap-1 rounded-full bg-white/15 pl-2.5 pr-3 text-[15px] font-bold ring-1 ring-white/20 hover:bg-white/25"
+              className="press num inline-flex h-11 items-center gap-1 rounded-full bg-white pl-2.5 pr-3.5 text-[15px] font-semibold text-heading shadow-[0_6px_16px_-8px_rgba(165,0,100,0.35)] hover:bg-white/90"
             >
-              <Flame size={20} lit={streak.streak_count > 0} className="text-white/80" /> {streak.streak_count}
+              <Flame size={20} lit={streak.streak_count > 0} className="text-primary/50" /> {streak.streak_count}
             </Link>
           )}
-          <Link href="/settings" aria-label="Cài đặt" className="press grid h-10 w-10 place-items-center rounded-full bg-white/15 ring-1 ring-white/20 hover:bg-white/25">
+          <Link href="/settings" aria-label="Cài đặt" className="press grid h-11 w-11 place-items-center rounded-full bg-white text-heading shadow-[0_6px_16px_-8px_rgba(165,0,100,0.35)] hover:bg-white/90">
             <Icon name="settings" size={20} />
           </Link>
         </div>
@@ -103,9 +103,9 @@ export function Dashboard() {
           <span className="vi-halo -mb-2 shrink-0">
             <Vi mood={mood.mood} size={104} labelled={false} />
           </span>
-          <div className="relative mb-3 min-w-0 flex-1 rounded-[18px] rounded-bl-[6px] bg-white px-4 py-3 text-heading shadow-lift">
+          <div className="relative mb-3 min-w-0 flex-1 rounded-[22px] rounded-bl-[8px] bg-white/90 px-4 py-3 text-heading shadow-[0_14px_30px_-18px_rgba(165,0,100,0.45)] backdrop-blur-sm">
             <p className="sr-only">Ví đang {MOOD_LABELS[mood.mood]}.</p>
-            <p key={mood.line} className="say-in text-[16px] font-bold leading-snug" aria-live="polite">
+            <p key={mood.line} className="say-in text-[16px] font-semibold leading-snug" aria-live="polite">
               {mood.line}
             </p>
           </div>
@@ -113,7 +113,7 @@ export function Dashboard() {
       </section>
 
       <section className="relative -mt-10 px-4" aria-label={`Tổng quan tháng ${monthSlash(month)}`}>
-        <div data-tour="summary" className="rise-in rounded-panel border border-line bg-white p-4 shadow-lift">
+        <div data-tour="summary" className="rise-in rounded-panel bg-white p-5 shadow-panel">
           <MonthSwitch month={month} current={current} onChange={go} payday={dash.period?.payday} />
           {view ? (
             <Summary view={view} isPast={isPast} onAdd={openAdd} onBack={() => go(current)} />
@@ -161,7 +161,7 @@ export function Dashboard() {
               {isPast ? `Tháng ${monthSlash(month)} không có giao dịch.` : 'Chưa có giao dịch tháng này. Thêm giao dịch đầu tiên!'}
             </p>
           )}
-          <div className="mt-2 divide-y divide-line rounded-panel border border-line bg-white px-4 shadow-panel">
+          <div className="mt-2 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
             {view.categories.map((c, i) => (
               <div key={`${view.month}-${c.key}`} data-tour={i === 0 ? 'category' : undefined} className="rise-in" style={{ '--i': i + 1 } as CSSProperties}>
                 <CategoryRow c={c} index={i} {...(isPast ? {} : rowAction(c))} />
@@ -248,7 +248,7 @@ function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isP
   return (
     <>
       <p className="mt-1 text-[13px] font-semibold text-body">{isPast ? (left >= 0 ? 'Còn dư cuối tháng' : 'Vượt ngân sách') : 'Còn chi được'}</p>
-      <p className={`num mt-0.5 text-[30px] font-extrabold tracking-[-0.03em] ${left < 0 ? 'text-danger' : 'text-heading'}`}>
+      <p className={`num mt-0.5 text-[32px] font-bold tracking-[-0.035em] ${left < 0 ? 'text-danger' : 'text-heading'}`}>
         <span className="sr-only">{formatVND(isPast ? Math.abs(left) : left)}</span>
         <span aria-hidden>{formatVND(isPast ? Math.abs(shownLeft) : shownLeft)}</span>
       </p>
@@ -265,7 +265,7 @@ function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isP
       {isPast ? (
         <BackToNow onClick={onBack} />
       ) : (
-        <div className="mt-4 grid grid-cols-4 gap-1 border-t border-line pt-3">
+        <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
           <QuickAction icon="plus" label="Thêm chi tiêu" onClick={onAdd} strong />
           <QuickAction icon="chat" label="Hỏi trợ lý" tone="mint" onClick={() => navigate('/chat')} />
           <QuickAction icon="tag" label="Gợi ý chi tiêu" tone="gold" onClick={() => navigate('/suggestions')} />

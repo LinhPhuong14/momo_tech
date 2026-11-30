@@ -326,7 +326,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
           <p className="num mt-1.5 text-[12px] text-body">
             Đã chi {formatVND(dash.totalSpent)} / {formatVND(dash.totalLimit)}
           </p>
-          <div className="mt-4 grid grid-cols-4 gap-1 border-t border-line pt-3">
+          <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
             <QuickAction icon="plus" label="Thêm chi tiêu" onClick={onAdd} strong />
             <QuickAction icon="chat" label="Hỏi trợ lý" tone="mint" onClick={onChat} />
             <QuickAction icon="refresh" label="Khôi phục dữ liệu" tone="gold" onClick={onReset} />

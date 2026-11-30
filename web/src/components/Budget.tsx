@@ -65,24 +65,25 @@ export function CategoryRow({ c, onAction, actionLabel, index = 0 }: { c: Catego
   );
 }
 
-/** Ô thao tác nhanh trong thẻ tóm tắt (icon 44px + nhãn). */
-/** Màu ô thao tác nhanh: magenta cho việc chính, vàng / bạc hà của Ví cho việc phụ, trung tính cho cài đặt. */
+/** Màu chip thao tác nhanh: magenta cho việc chính, vàng / bạc hà của Ví cho việc phụ, trung tính cho cài đặt. */
 export type ActionTone = 'primary' | 'blush' | 'gold' | 'mint' | 'neutral';
-const ACTION_TONE: Record<ActionTone, string> = {
-  primary: 'bg-gradient-to-br from-accent to-primary text-white shadow-cta',
-  blush: 'bg-blush text-primary',
-  gold: 'bg-goldsoft text-goldink',
-  mint: 'bg-mintsoft text-mintink',
-  neutral: 'bg-well text-heading',
+const ACTION_TONE: Record<ActionTone, { pill: string; icon: string }> = {
+  primary: { pill: 'chip-primary text-white', icon: 'bg-white/95 text-primary' },
+  blush: { pill: 'chip-blush text-heading', icon: 'bg-white text-primary' },
+  gold: { pill: 'chip-gold text-heading', icon: 'bg-white text-goldink' },
+  mint: { pill: 'chip-mint text-heading', icon: 'bg-white text-mintink' },
+  neutral: { pill: 'bg-well text-heading', icon: 'bg-white text-heading' },
 };
 
+/** Chip thao tác nhanh dạng viên thuốc: nền màu nhạt chuyển sắc, icon trong vòng tròn trắng, nhãn một dòng. */
 export function QuickAction({ icon, label, onClick, strong = false, tone }: { icon: string; label: string; onClick: () => void; strong?: boolean; tone?: ActionTone }) {
+  const t = ACTION_TONE[tone ?? (strong ? 'primary' : 'blush')];
   return (
-    <button onClick={onClick} className="press group flex flex-col items-center gap-1.5 rounded-well px-1 py-1.5 text-center hover:bg-well">
-      <span className={`tile-soft grid h-11 w-11 place-items-center rounded-[14px] transition-transform duration-200 ease-out group-hover:-translate-y-0.5 ${ACTION_TONE[tone ?? (strong ? 'primary' : 'blush')]}`}>
-        <Icon name={icon} size={20} />
+    <button onClick={onClick} className={`press group inline-flex h-12 shrink-0 items-center gap-2 rounded-full pl-1.5 pr-4 text-[14px] font-semibold transition-[filter] hover:brightness-[1.03] ${t.pill}`}>
+      <span className={`grid h-9 w-9 place-items-center rounded-full shadow-[0_2px_6px_-2px_rgba(107,0,64,0.2)] ${t.icon}`}>
+        <Icon name={icon} size={18} />
       </span>
-      <span className="text-[11.5px] font-semibold leading-tight text-heading">{label}</span>
+      <span className="whitespace-nowrap">{label}</span>
     </button>
   );
 }
