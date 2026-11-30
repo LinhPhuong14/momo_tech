@@ -12,6 +12,7 @@ import {
   type InsightsResponse,
   type ParseTransactionsResponse,
   type SimulateSpendResponse,
+  type SpendSimResponse,
 } from '@app/shared';
 import type { Config } from '../config';
 import type { Repo } from '../data/types';
@@ -25,6 +26,7 @@ import { categorize } from '../services/categorize';
 import { forecastCategories, paceAlert, periodState, pickInsight } from '../services/insights';
 import { proposeBudget, spentMap, type PeriodData } from '../services/planning';
 import { simulateSpend } from '../services/simulate';
+import { HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
 import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
 import { periodInfo } from '../services/period';
@@ -131,6 +133,40 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
       streak: { count: s.count, dailyGoal: s.today.goal, todaySpent: s.today.spent, metToday: s.today.status === 'met' },
     });
     body.vouchers = matchVouchers({ category: key, today, amount: b.amount, limit: 2 });
+    res.json(body);
+  });
+
+  // ───── Mô phỏng tới cuối kỳ theo nhịp chi ─────
+  r.post('/simulate/period', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z
+      .object({
+        planned: z
+          .object({ amount: Money, category: CategoryKeyZ, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+          .nullish(),
+        target: z.enum(['current', 'next']).default('current'),
+      })
+      .parse(req.body ?? {});
+    const cycle = await cycleFor(userId);
+    const today = todayVN();
+    const cur = cycle.of(today);
+    const key = b.target === 'next' ? cycle.of(addDays(cycle.end(cur), 1)) : cur;
+    const first = b.target === 'next' ? cycle.start(key) : addDays(today, 1);
+    if (b.planned && (b.planned.date < first || b.planned.date > cycle.end(key))) {
+      throw new HttpError(400, 'invalid_date', 'Ngày dự định chi phải nằm trong kỳ đang mô phỏng, từ ngày mai trở đi.');
+    }
+    const [own, txns] = await Promise.all([d.repo.listBudgets(userId, key), d.repo.listTransactions(userId, addDays(today, -SIM_HISTORY_DAYS), today)]);
+    // Kỳ tới chưa đặt ngân sách thì tạm dùng ngân sách kỳ này.
+    const budgets = own.length > 0 || key === cur ? own : await d.repo.listBudgets(userId, cur);
+    const body: SpendSimResponse = simulatePeriod({
+      userId,
+      today,
+      cycle,
+      budgets,
+      txns,
+      target: b.target,
+      planned: b.planned ? { amount: b.planned.amount, category: b.planned.category as CategoryKey, date: b.planned.date } : null,
+    });
     res.json(body);
   });
 

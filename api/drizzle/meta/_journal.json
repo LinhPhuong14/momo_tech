@@ -43,6 +43,13 @@
       "when": 1796006010804,
       "tag": "0005_group_streak",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796022219286,
+      "tag": "0006_bank_links",
+      "breakpoints": true
     }
   ]
 }

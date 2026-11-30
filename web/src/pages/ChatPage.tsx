@@ -46,7 +46,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
   const [avatar, setAvatar] = useState(() => !send && localStorage.getItem(MODE_KEY) === 'avatar');
   const [readAloud, setReadAloud] = useState(() => localStorage.getItem(VOICE_KEY) === 'on');
   const [heard, setHeard] = useState('');
-  const { speak, cancel, speaking, supported: canSpeakVi } = useSpeak();
+  const { speak, cancel, speaking, speakingId, supported: canSpeakVi } = useSpeak();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
   const listen = useListen({
@@ -199,6 +199,18 @@ export function ChatPage({ send, mood = 'calm', embedded = false }: Props) {
               {m.text}
               {m.live && m.text && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-primary/60" aria-hidden />}
             </div>
+            )}
+            {m.role === 'bot' && !m.live && m.text && canSpeakVi && (
+              <button
+                onClick={() => (speakingId === String(i) ? cancel() : speak(m.text, undefined, String(i)))}
+                aria-label={speakingId === String(i) ? 'Dừng đọc' : 'Nghe câu trả lời này'}
+                className={`mt-1 inline-flex min-h-[32px] items-center gap-1 rounded-full px-2 text-[12.5px] font-semibold transition-colors ${
+                  speakingId === String(i) ? 'bg-blush text-primary' : 'text-body hover:bg-well hover:text-primary'
+                }`}
+              >
+                <Icon name={speakingId === String(i) ? 'volume-off' : 'volume'} size={14} duo={false} />
+                {speakingId === String(i) ? 'Dừng' : 'Nghe'}
+              </button>
             )}
             {m.failed && (
               <button

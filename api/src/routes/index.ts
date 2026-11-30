@@ -29,6 +29,10 @@ import type { Config } from '../config';
 import { challengeRouter } from './challenge';
 import { wrappedRouter } from './wrapped';
 import { groupRouter } from './group';
+import { banksRouter } from './banks';
+import { ttsRouter } from './tts';
+import type { TtsService } from '../external/tts';
+import type pino from 'pino';
 import type { ExternalSources } from '../external';
 import { handleChat } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
@@ -54,6 +58,9 @@ export interface Deps {
   sessions: SessionStore;
   /** Nguồn bên ngoài cho agent (tỷ giá, tìm kiếm web); thiếu → agent không có các tool đó. */
   ext?: ExternalSources;
+  /** Giọng đọc tiếng Việt ở máy chủ; null = tắt. */
+  tts?: TtsService | null;
+  log?: pino.Logger;
 }
 
 const Month = z.string().regex(/^\d{4}-\d{2}$/);
@@ -113,7 +120,7 @@ export function buildRouter(d: Deps): Router {
 
   // ───── Health ─────
   r.get('/health', (_req, res) => {
-    res.json({ ok: true, provider: d.llm.providerName, dataSource: d.cfg.DATA_SOURCE, llmUsage: d.llm.usage });
+    res.json({ ok: true, provider: d.llm.providerName, dataSource: d.cfg.DATA_SOURCE, tts: d.tts?.provider ?? 'none', llmUsage: d.llm.usage });
   });
 
   // ───── Auth demo (T06 của Thắng sẽ thêm login email/password) ─────
@@ -678,6 +685,8 @@ export function buildRouter(d: Deps): Router {
   r.use(challengeRouter(d.repo, auth));
   r.use(wrappedRouter(d.repo, auth, d.llm));
   r.use(groupRouter(d.repo, auth));
+  r.use(banksRouter(d.repo, auth, d.cfg.JWT_SECRET));
+  r.use(ttsRouter(d.tts ?? null, auth, d.log));
 
   return r;
 }

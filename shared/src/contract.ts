@@ -745,3 +745,138 @@ export interface CreateGroupRequest {
   name: string;
   daily_cap: number;
 }
+
+// ───────── Mô phỏng chi tiêu tới cuối kỳ theo nhịp tiêu dùng ─────────
+/**
+ * POST /api/simulate/period: mô phỏng Monte Carlo phần còn lại của kỳ lương. Mỗi ngày tương lai lấy mẫu từ những ngày
+ * cùng thứ (và cùng giai đoạn sau lương) trong lịch sử của chính người dùng, nên cuối tuần, ngày sau lương hay các khoản
+ * định kỳ hiện đúng chỗ, không chia đều. Chỉ tính, không ghi gì.
+ */
+export interface SpendSimRequest {
+  /** Khoản dự định chi (tuỳ chọn) để xem tác động. `date` trong phần còn lại của kỳ. */
+  planned?: { amount: number; category: CategoryKey; date: string } | null;
+  /** current: phần còn lại của kỳ này (mặc định); next: trọn kỳ sau. */
+  target?: 'current' | 'next';
+}
+export interface SpendSimDay {
+  date: string;
+  /** 0 = Chủ nhật … 6 = Thứ bảy. */
+  weekday: number;
+  /** Ngày đã qua: số thực chi (linh hoạt). Ngày tới: null. */
+  actual: number | null;
+  /** Ngày tới: trung vị / khoảng 10–90% chi linh hoạt của ngày đó. Ngày đã qua: bằng actual. */
+  expected: number;
+  low: number;
+  high: number;
+  /** Cộng dồn chi linh hoạt từ đầu kỳ (trung vị, 10%, 90%). */
+  cumExpected: number;
+  cumLow: number;
+  cumHigh: number;
+  /** Khoản định kỳ (hoá đơn) dự kiến rơi vào ngày này, không cộng vào chi linh hoạt. */
+  bills: number;
+  /** Khoản dự định chi của người dùng rơi vào ngày này. */
+  planned: number;
+  /** Mức nên chi hôm đó để vừa ngân sách, chia theo nhịp chi (ngày tới); null cho ngày đã qua. */
+  allowance: number | null;
+}
+export interface SpendSimCategory {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  limit: number | null;
+  spent: number;
+  projected: number;
+  low: number;
+  high: number;
+  /** Xác suất vượt hạn mức tới cuối kỳ (0..1); null nếu chưa đặt hạn mức. */
+  overProb: number | null;
+}
+export interface SpendPatternSummary {
+  /** Trung bình một ngày cuối tuần / một ngày thường; null nếu chưa đủ dữ liệu. */
+  weekendRatio: number | null;
+  /** 3 ngày đầu kỳ (sau lương) so với các ngày còn lại; null nếu chưa đủ dữ liệu. */
+  paydayLift: number | null;
+  /** Thứ chi nhiều nhất (0 = Chủ nhật). */
+  peakWeekday: number | null;
+  /** Trung bình chi linh hoạt theo thứ, 0 = Chủ nhật. */
+  weekdayAvg: number[];
+  /** Khoản định kỳ còn lại trong kỳ. */
+  recurring: { label: string; category: CategoryKey; amount: number; date: string }[];
+}
+export interface SpendSimResponse {
+  period: { start: string; end: string; today: string; daysLeft: number };
+  target: 'current' | 'next';
+  /** history: học từ lịch sử của người dùng; default: lịch sử còn ít nên dùng nhịp chi phổ biến (cuối tuần, sau lương). */
+  source: 'history' | 'default';
+  historyDays: number;
+  runs: number;
+  /** Tổng hạn mức các danh mục linh hoạt; null nếu chưa đặt. */
+  flexibleBudget: number | null;
+  spentSoFar: number;
+  projected: number;
+  low: number;
+  high: number;
+  /** Xác suất tổng chi linh hoạt vượt tổng hạn mức; null nếu chưa đặt. */
+  overProb: number | null;
+  /** Ngày (trung vị) chạm tổng hạn mức trong các lần mô phỏng có vượt; null nếu đa số không vượt. */
+  overDate: string | null;
+  days: SpendSimDay[];
+  categories: SpendSimCategory[];
+  patterns: SpendPatternSummary;
+  /** Mức nên chi hôm nay (null khi mô phỏng kỳ tới); trung bình một ngày thường / cuối tuần còn lại; chia theo nhịp chi. */
+  allowance: { today: number | null; weekday: number | null; weekend: number | null };
+  planned: { amount: number; category: CategoryKey; label: string; date: string } | null;
+  /** Các câu nhận định do code ghép. */
+  highlights: string[];
+  summary: string;
+}
+
+// ───────── Liên kết ngân hàng (mô phỏng) ─────────
+/**
+ * Bản mô phỏng luồng liên kết tài khoản ngân hàng: không kết nối ngân hàng thật, không lưu số tài khoản đầy đủ
+ * (chỉ 4 số cuối), OTP và số dư đều do máy chủ mô phỏng sinh ra.
+ */
+export interface BankInfo {
+  code: string;
+  name: string;
+  shortName: string;
+}
+export interface LinkedBank {
+  id: string;
+  bankCode: string;
+  bankName: string;
+  shortName: string;
+  /** Ví dụ "•••• 6789". */
+  accountMask: string;
+  /** Số dư mô phỏng, VND. */
+  balance: number;
+  /** Thời điểm cập nhật số dư (ISO). */
+  updatedAt: string;
+  linkedAt: string;
+  simulated: true;
+}
+/** GET /api/banks */
+export interface BanksResponse {
+  banks: BankInfo[];
+  linked: LinkedBank[];
+  total: number;
+  maxLinks: number;
+}
+/** POST /api/banks/link/start */
+export interface BankLinkStartRequest {
+  bankCode: string;
+  accountNumber: string;
+  holderName: string;
+}
+export interface BankLinkStartResponse {
+  /** Mã phiên ngắn hạn, gửi lại ở bước xác nhận. */
+  pendingId: string;
+  /** Mã OTP mô phỏng, hiển thị như tin nhắn ngân hàng gửi về. */
+  demoOtp: string;
+  expiresInSec: number;
+}
+/** POST /api/banks/link/confirm */
+export interface BankLinkConfirmRequest {
+  pendingId: string;
+  otp: string;
+}

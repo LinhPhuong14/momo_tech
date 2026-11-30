@@ -101,4 +101,17 @@ export const weeklyChallenges = pgTable(
   (t) => [uniqueIndex('challenge_user_week').on(t.userId, t.weekStart)],
 );
 
+/** Liên kết ngân hàng mô phỏng: chỉ 4 số cuối tài khoản. */
+export const bankLinks = pgTable(
+  'bank_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    bankCode: varchar('bank_code', { length: 16 }).notNull(),
+    last4: varchar('last4', { length: 4 }).notNull(),
+    linkedAt: timestamp('linked_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('bank_link_user_account').on(t.userId, t.bankCode, t.last4)],
+);
+
 export * from './groupSchema';

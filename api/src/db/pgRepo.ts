@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
 import { PgGroupRepo } from './pgGroupRepo';
 import * as s from './schema';
@@ -261,6 +261,21 @@ export class PgRepo implements Repo {
   async listChallenges(userId: string): Promise<ChallengeRow[]> {
     const rows = await this.db.select().from(s.weeklyChallenges).where(eq(s.weeklyChallenges.userId, userId)).orderBy(desc(s.weeklyChallenges.weekStart));
     return rows.map(toChallenge);
+  }
+
+  async listBankLinks(userId: string): Promise<BankLinkRow[]> {
+    const rows = await this.db.select().from(s.bankLinks).where(eq(s.bankLinks.userId, userId)).orderBy(s.bankLinks.linkedAt);
+    return rows.map((r) => ({ id: r.id, userId: r.userId, bankCode: r.bankCode, last4: r.last4, linkedAt: new Date(r.linkedAt).toISOString() }));
+  }
+
+  async addBankLink(row: Omit<BankLinkRow, 'id' | 'linkedAt'>): Promise<BankLinkRow> {
+    const [r] = await this.db.insert(s.bankLinks).values(row).returning();
+    return { id: r!.id, userId: r!.userId, bankCode: r!.bankCode, last4: r!.last4, linkedAt: new Date(r!.linkedAt).toISOString() };
+  }
+
+  async deleteBankLink(userId: string, id: string): Promise<boolean> {
+    const rows = await this.db.delete(s.bankLinks).where(and(eq(s.bankLinks.userId, userId), eq(s.bankLinks.id, id))).returning({ id: s.bankLinks.id });
+    return rows.length > 0;
   }
 }
 

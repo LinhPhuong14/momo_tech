@@ -143,3 +143,19 @@ export interface Repo {
   /** Chuỗi chung nhóm/cặp, thú nuôi, xu (xem groupTypes.ts). */
   readonly groups: GroupRepo;
 }
+
+/** Liên kết ngân hàng mô phỏng: chỉ lưu 4 số cuối tài khoản, không lưu số đầy đủ hay tên chủ tài khoản. */
+export interface BankLinkRow {
+  id: string;
+  userId: string;
+  bankCode: string;
+  last4: string;
+  linkedAt: string; // ISO
+}
+export interface BankLinkRepo {
+  /** Cũ nhất trước. */
+  listBankLinks(userId: string): Promise<BankLinkRow[]>;
+  addBankLink(row: Omit<BankLinkRow, 'id' | 'linkedAt'>): Promise<BankLinkRow>;
+  deleteBankLink(userId: string, id: string): Promise<boolean>;
+}
+export interface Repo extends BankLinkRepo {}

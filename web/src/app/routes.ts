@@ -21,6 +21,8 @@ export const APP_ROUTES: Record<string, AppRoute> = {
   '/settings/account': { title: 'Tài khoản', chrome: 'bare' },
   '/wrapped': { title: 'Tổng kết tháng', chrome: 'bare' },
   '/group': { title: 'Chuỗi chung', chrome: 'bare' },
+  '/simulate': { title: 'Mô phỏng tới cuối kỳ', chrome: 'bare' },
+  '/banks': { title: 'Liên kết ngân hàng', chrome: 'bare' },
 };
 
 export const HOME_ROUTE = '/dashboard';

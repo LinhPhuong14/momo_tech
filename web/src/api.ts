@@ -29,6 +29,13 @@ import type {
   InsightsResponse,
   ParseTransactionsResponse,
   SimulateSpendResponse,
+  SpendSimRequest,
+  SpendSimResponse,
+  BanksResponse,
+  BankLinkStartRequest,
+  BankLinkStartResponse,
+  BankLinkConfirmRequest,
+  LinkedBank,
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
@@ -87,6 +94,34 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 12_000)
 /** persist = false: phiên riêng của tab (/demo); true: đăng nhập trong app (/auth). */
 function keep(r: LoginResponse, persist: boolean) {
   saveSession(r.token, r.user, persist);
+}
+
+/**
+ * Giọng đọc tiếng Việt ở máy chủ (POST /api/tts → mp3). null khi máy chủ chưa bật (501) hoặc lỗi: web lui về giọng của
+ * trình duyệt. Nhớ trạng thái "chưa bật" để không gọi lại mỗi câu.
+ */
+let ttsDisabled = false;
+export const ttsKnownDisabled = () => ttsDisabled;
+async function tts(text: string): Promise<Blob | null> {
+  if (ttsDisabled) return null;
+  const token = getSession()?.token;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10_000);
+  try {
+    const res = await fetch(`${BASE}/api/tts`, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ text }),
+    });
+    if (res.status === 501 || res.status === 404) ttsDisabled = true;
+    if (!res.ok) return null;
+    return await res.blob();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
@@ -202,6 +237,13 @@ export const api = {
   insights: () => call<InsightsResponse>('/insights'),
   /** Thử trước khi chi: chỉ tính, không ghi. */
   simulate: (amount: number, category: CategoryKey) => call<SimulateSpendResponse>('/simulate', post({ amount, category })),
+  simulatePeriod: (planned: SpendSimRequest['planned'] = null, target: SpendSimRequest['target'] = 'current') =>
+    call<SpendSimResponse>('/simulate/period', post({ planned, target })),
+  banks: () => call<BanksResponse>('/banks'),
+  bankLinkStart: (b: BankLinkStartRequest) => call<BankLinkStartResponse>('/banks/link/start', post(b)),
+  bankLinkConfirm: (b: BankLinkConfirmRequest) => call<LinkedBank>('/banks/link/confirm', post(b)),
+  bankUnlink: (id: string) => call<void>(`/banks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  tts,
   categorize: (merchant: string, description: string) =>
     call<CategorizeResponse>(`/categorize?${new URLSearchParams({ ...(merchant ? { merchant } : {}), ...(description ? { description } : {}) })}`),
   /** Ghi chi bằng lời: chỉ đề xuất, lưu bằng addTransaction từng khoản. */

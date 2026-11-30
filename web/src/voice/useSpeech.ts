@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { speakableVI } from '@app/shared';
+import { api, ttsKnownDisabled } from '../api';
 
 /**
  * Giọng nói cho trợ lý Ví, dùng Web Speech API của trình duyệt (không qua server của app, không tốn tiền):
  * - nghe: SpeechRecognition tiếng Việt (Chrome, Edge, Safari; Firefox không có → ẩn nút mic);
- * - đọc: speechSynthesis với giọng vi-VN nếu máy có, không có thì không đọc.
+ * - đọc: giọng tiếng Việt của máy chủ (POST /api/tts) nếu bật, không thì speechSynthesis với giọng vi-VN của máy.
  * Lưu ý quyền riêng tư: Chrome/Edge gửi âm thanh tới máy chủ nhận dạng của trình duyệt; UI phải nói rõ điều này.
  */
 
@@ -97,43 +98,130 @@ function viVoice(): SpeechSynthesisVoice | null {
   return voices.find((v) => v.lang?.toLowerCase().startsWith('vi')) ?? null;
 }
 
-/** Đọc câu trả lời bằng giọng tiếng Việt; `speaking` để avatar nhép miệng. */
+/**
+ * Phát âm thanh giọng đọc của máy chủ qua một thẻ <audio> dùng chung, nối vào AnalyserNode để vòng sáng nhún theo
+ * âm lượng thật khi Ví nói (giọng của trình duyệt thì không đọc được âm lượng, vòng sáng dùng nhịp giả lập).
+ */
+let audioEl: HTMLAudioElement | null = null;
+let audioCtx: AudioContext | null = null;
+let analyser: AnalyserNode | null = null;
+let playingServer = false;
+
+function audioOut(): HTMLAudioElement {
+  if (!audioEl) {
+    audioEl = new Audio();
+    audioEl.preload = 'auto';
+    try {
+      audioCtx = new AudioContext();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      audioCtx.createMediaElementSource(audioEl).connect(analyser);
+      analyser.connect(audioCtx.destination);
+    } catch {
+      audioCtx = null;
+      analyser = null; // không có Web Audio: vẫn phát bình thường
+    }
+  }
+  return audioEl;
+}
+
+/** AnalyserNode của giọng máy chủ khi đang phát; null nếu đang dùng giọng trình duyệt hoặc im lặng. */
+export function speechAnalyser(): AnalyserNode | null {
+  return playingServer ? analyser : null;
+}
+
+function stopAll() {
+  if (audioEl) {
+    audioEl.pause();
+    audioEl.removeAttribute('src');
+  }
+  playingServer = false;
+  if (canSpeak()) window.speechSynthesis.cancel();
+}
+
+/**
+ * Đọc câu trả lời bằng giọng tiếng Việt: ưu tiên giọng tự nhiên của máy chủ (POST /api/tts), máy chủ chưa bật hoặc lỗi
+ * thì dùng giọng vi-VN có sẵn của trình duyệt; không có cả hai thì bỏ qua. `speakingId` cho biết câu nào đang được đọc.
+ */
 export function useSpeak() {
   const [speaking, setSpeaking] = useState(false);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [hasVoice, setHasVoice] = useState(() => canSpeak() && viVoice() !== null);
+  const [serverVoice, setServerVoice] = useState(() => !ttsKnownDisabled());
+  const token = useRef(0);
 
   useEffect(() => {
     if (!canSpeak()) return;
     const update = () => setHasVoice(viVoice() !== null);
     update();
     window.speechSynthesis.addEventListener?.('voiceschanged', update);
-    return () => {
-      window.speechSynthesis.removeEventListener?.('voiceschanged', update);
-      window.speechSynthesis.cancel();
-    };
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', update);
+  }, []);
+  useEffect(() => () => stopAll(), []);
+
+  const done = useCallback((t: number, onDone?: () => void) => {
+    if (t !== token.current) return;
+    playingServer = false;
+    setSpeaking(false);
+    setSpeakingId(null);
+    onDone?.();
   }, []);
 
-  const speak = useCallback((text: string, onDone?: () => void) => {
-    if (!canSpeak()) return onDone?.();
-    const voice = viVoice();
-    if (!voice) return onDone?.();
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(speakableVI(text));
-    u.voice = voice;
-    u.lang = voice.lang;
-    u.rate = 1.05;
-    u.onstart = () => setSpeaking(true);
-    u.onend = u.onerror = () => {
-      setSpeaking(false);
-      onDone?.();
-    };
-    window.speechSynthesis.speak(u);
-  }, []);
+  const speakBrowser = useCallback(
+    (text: string, t: number, onDone?: () => void) => {
+      const voice = canSpeak() ? viVoice() : null;
+      if (!voice) return done(t, onDone);
+      const u = new SpeechSynthesisUtterance(speakableVI(text));
+      u.voice = voice;
+      u.lang = voice.lang;
+      u.rate = 1.05;
+      u.onstart = () => t === token.current && setSpeaking(true);
+      u.onend = u.onerror = () => done(t, onDone);
+      window.speechSynthesis.speak(u);
+    },
+    [done],
+  );
+
+  const speak = useCallback(
+    (text: string, onDone?: () => void, id: string | null = null) => {
+      const t = ++token.current;
+      stopAll();
+      setSpeakingId(id);
+      setSpeaking(true); // hiện trạng thái ngay trong lúc chờ âm thanh
+      void (async () => {
+        const blob = await api.tts(text);
+        if (t !== token.current) return;
+        if (!blob) {
+          setServerVoice(!ttsKnownDisabled());
+          return speakBrowser(text, t, onDone);
+        }
+        const el = audioOut();
+        const url = URL.createObjectURL(blob);
+        el.src = url;
+        el.onended = el.onerror = () => {
+          URL.revokeObjectURL(url);
+          done(t, onDone);
+        };
+        try {
+          await audioCtx?.resume();
+          playingServer = true;
+          await el.play();
+        } catch {
+          playingServer = false;
+          URL.revokeObjectURL(url);
+          speakBrowser(text, t, onDone); // trình duyệt chặn tự phát: thử giọng trình duyệt
+        }
+      })();
+    },
+    [done, speakBrowser],
+  );
 
   const cancel = useCallback(() => {
-    if (canSpeak()) window.speechSynthesis.cancel();
+    token.current++;
+    stopAll();
     setSpeaking(false);
+    setSpeakingId(null);
   }, []);
 
-  return { speak, cancel, speaking, supported: hasVoice };
+  return { speak, cancel, speaking, speakingId, supported: hasVoice || serverVoice };
 }

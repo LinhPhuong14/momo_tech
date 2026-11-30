@@ -28,6 +28,8 @@ import { Suggestions } from '../pages/Suggestions';
 import { Transactions } from '../pages/Transactions';
 import { Wrapped } from '../pages/Wrapped';
 import { Group } from '../pages/Group';
+import { Simulate } from '../pages/Simulate';
+import { Banks } from '../pages/Banks';
 import { Link, navigate, useLocation } from '../router';
 import { clearSession, getSession, updateSessionUser, type SessionUser } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
@@ -240,6 +242,10 @@ function Page({ path }: { path: string }): ReactNode {
       return <Settings />;
     case '/settings/account':
       return <Account />;
+    case '/simulate':
+      return <Simulate />;
+    case '/banks':
+      return <Banks />;
     default:
       return <Dashboard />; // mọi route trong APP_ROUTES đều có màn; nhánh này không chạy tới
   }

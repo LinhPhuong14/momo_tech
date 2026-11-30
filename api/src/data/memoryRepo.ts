@@ -3,7 +3,7 @@ import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
 import { MemoryGroupRepo } from './memoryGroupRepo';
 import { buildSeed } from './seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
 
 /** Repo trong RAM: dev, test, và fallback khi chưa có Postgres. Mất dữ liệu khi restart. */
 export class MemoryRepo implements Repo {
@@ -16,6 +16,7 @@ export class MemoryRepo implements Repo {
   private badges = new Map<string, BadgeRow[]>();
   private paydays = new Map<string, number>();
   private challenges = new Map<string, ChallengeRow[]>();
+  private bankLinks: BankLinkRow[] = [];
   readonly groups = new MemoryGroupRepo();
 
   constructor(seedDemo = true) {
@@ -44,6 +45,7 @@ export class MemoryRepo implements Repo {
     this.badges.delete(userId);
     this.paydays.delete(userId);
     this.challenges.delete(userId);
+    this.bankLinks = this.bankLinks.filter((b) => b.userId !== userId);
   }
 
   async getUser(id: string) {
@@ -211,5 +213,21 @@ export class MemoryRepo implements Repo {
 
   async listChallenges(userId: string) {
     return (this.challenges.get(userId) ?? []).map((c) => ({ ...c })).sort((a, b) => b.weekStart.localeCompare(a.weekStart));
+  }
+
+  async listBankLinks(userId: string) {
+    return this.bankLinks.filter((b) => b.userId === userId).map((b) => ({ ...b }));
+  }
+
+  async addBankLink(row: Omit<BankLinkRow, 'id' | 'linkedAt'>) {
+    const r: BankLinkRow = { ...row, id: randomUUID(), linkedAt: new Date().toISOString() };
+    this.bankLinks.push(r);
+    return { ...r };
+  }
+
+  async deleteBankLink(userId: string, id: string) {
+    const before = this.bankLinks.length;
+    this.bankLinks = this.bankLinks.filter((b) => !(b.userId === userId && b.id === id));
+    return this.bankLinks.length < before;
   }
 }

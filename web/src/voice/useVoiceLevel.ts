@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { speechAnalyser } from './useSpeech';
 
 /**
  * Mức "năng lượng" 0..1 cho vòng sáng của voice agent, ghi thẳng vào CSS variable `--lvl` của phần tử (không re-render):
  * - listening: âm lượng micro thật (Web Audio AnalyserNode, RMS), đi kèm SpeechRecognition;
- * - speaking: trình duyệt không cho đọc âm thanh của speechSynthesis, nên tạo nhịp giả lập từ các dao động chồng nhau;
+ * - speaking: giọng máy chủ thì đọc âm lượng thật của thẻ audio; giọng trình duyệt (speechSynthesis) không đọc được
+ *   âm thanh nên tạo nhịp giả lập từ các dao động chồng nhau;
  * - còn lại: thở chậm.
  * Giảm chuyển động thì giữ mức cố định.
  */
@@ -24,6 +26,7 @@ export function useVoiceLevel<T extends HTMLElement>(mode: 'idle' | 'listening' 
     let ctx: AudioContext | null = null;
     let analyser: AnalyserNode | null = null;
     let buf: Uint8Array<ArrayBuffer> | null = null;
+    let speakBuf: Uint8Array<ArrayBuffer> | null = null;
     let alive = true;
 
     if (mode === 'listening' && navigator.mediaDevices?.getUserMedia) {
@@ -53,6 +56,17 @@ export function useVoiceLevel<T extends HTMLElement>(mode: 'idle' | 'listening' 
           sum += v * v;
         }
         target = Math.min(1, Math.sqrt(sum / buf.length) * 5);
+      } else if (mode === 'speaking' && speechAnalyser()) {
+        // Giọng của máy chủ: đọc âm lượng thật từ thẻ audio.
+        const an = speechAnalyser()!;
+        if (!speakBuf || speakBuf.length !== an.fftSize) speakBuf = new Uint8Array(new ArrayBuffer(an.fftSize));
+        an.getByteTimeDomainData(speakBuf);
+        let sum = 0;
+        for (let i = 0; i < speakBuf.length; i++) {
+          const v = (speakBuf[i]! - 128) / 128;
+          sum += v * v;
+        }
+        target = Math.min(1, Math.sqrt(sum / speakBuf.length) * 4);
       } else if (mode === 'speaking') {
         // Nhịp nói: âm tiết ~4-6 Hz, cụm câu ~0,7 Hz.
         target = 0.35 + 0.3 * Math.abs(Math.sin(t * 5.3)) * (0.6 + 0.4 * Math.sin(t * 0.7 * Math.PI * 2)) + 0.12 * Math.sin(t * 11);

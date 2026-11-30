@@ -90,6 +90,13 @@ export function InsightPanel() {
           </ul>
         )}
 
+        <button
+          onClick={() => navigate('/simulate')}
+          className="press mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-well bg-blush text-[14px] font-bold text-primary hover:bg-primary hover:text-white"
+        >
+          <Icon name="trend" size={16} duo={false} /> Mô phỏng tới cuối kỳ theo nhịp chi
+        </button>
+
         {nearEnd && (
           <button
             onClick={() => navigate('/budget/setup?next=1')}

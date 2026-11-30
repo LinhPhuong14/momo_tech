@@ -55,6 +55,14 @@ const EnvSchema = z.object({
     .string()
     .default('false')
     .transform((v) => v === 'true'),
+  /** Đọc câu trả lời bằng giọng tiếng Việt ở máy chủ (POST /api/tts). none = chỉ dùng giọng có sẵn của trình duyệt. */
+  TTS_PROVIDER: z.enum(['none', 'google', 'openai']).default('none'),
+  /** google: API key Cloud Text-to-Speech. openai: bỏ trống thì dùng OPENAI_API_KEY. */
+  TTS_API_KEY: z.string().optional(),
+  /** google: vi-VN-Neural2-A (mặc định), vi-VN-Neural2-D, vi-VN-Wavenet-A…; openai: nova (mặc định), alloy, shimmer… */
+  TTS_VOICE: z.string().optional(),
+  /** openai: gpt-4o-mini-tts (mặc định) hoặc tts-1. */
+  TTS_MODEL: z.string().optional(),
   JWT_SECRET: z.string().min(16).default('dev-secret-dev-secret-dev-secret'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   DEMO_MODE: z

@@ -9,6 +9,7 @@ import { SessionStore } from './chat/session';
 import { MemoryRepo } from './data/memoryRepo';
 import type { Repo } from './data/types';
 import { buildExternal } from './external';
+import { buildTts, type TtsService } from './external/tts';
 import { LlmGateway } from './llm/gateway';
 import { HttpError } from './middleware/auth';
 import { buildRouter } from './routes';
@@ -21,9 +22,11 @@ export interface AppOptions {
   repo?: Repo;
   llm?: LlmGateway;
   logger?: pino.Logger;
+  /** Bỏ trống = dựng từ cfg (TTS_PROVIDER); null = tắt. */
+  tts?: TtsService | null;
 }
 
-export function createApp({ cfg, repo, llm, logger }: AppOptions) {
+export function createApp({ cfg, repo, llm, logger, tts }: AppOptions) {
   const log = logger ?? pino({ level: process.env.VITEST ? 'silent' : 'info', redact: REDACT });
   const deps = {
     cfg,
@@ -31,6 +34,8 @@ export function createApp({ cfg, repo, llm, logger }: AppOptions) {
     llm: llm ?? new LlmGateway(cfg, log),
     sessions: new SessionStore(),
     ext: buildExternal(cfg),
+    tts: tts === undefined ? buildTts(cfg) : tts,
+    log,
   };
 
   const app = express();

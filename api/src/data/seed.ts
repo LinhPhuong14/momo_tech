@@ -1,5 +1,5 @@
 import { CATEGORY_ICONS, CATEGORY_LABELS, type CategoryKey, type DefaultCategoryKey, type Priority } from '@app/shared';
-import { addDays, monthOf, previousMonth } from '../lib/time';
+import { addDays, addMonths, monthOf, previousMonth } from '../lib/time';
 import type { BudgetRow, TransactionRow, UserRow } from './types';
 
 /**
@@ -165,11 +165,54 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
   const storyStart = addDays(today, -8);
   const prevKept = template === 'demo2' ? [...prevTx.filter((t) => t.date < storyStart && t.category === 'bills'), ...demo2History(prevFirst, today, storyStart)] : prevTx;
 
+  // demo1: thêm 2 tháng cũ hơn có nhịp chi rõ (cuối tuần, sau lương, hoá đơn đúng ngày) cho mô phỏng cuối kỳ học.
+  const older = template === 'demo1' ? [addMonths(prev, -2), addMonths(prev, -1)] : [];
+  const olderTx = older.length > 0 ? patternedHistory(`${older[0]}-01`, addDays(prevFirst, -1)) : [];
+
   return {
     user,
-    budgets: { [prev]: defaultBudgets(), [month]: defaultBudgets() },
-    transactions: [...prevKept, ...curTx],
+    budgets: { ...Object.fromEntries(older.map((m) => [m, defaultBudgets()])), [prev]: defaultBudgets(), [month]: defaultBudgets() },
+    transactions: [...olderTx, ...prevKept, ...curTx],
   };
+}
+
+/**
+ * Lịch sử có nhịp tiêu dùng (tất định theo ngày): ngày thường ăn trưa + đi lại; thứ sáu ăn tối + giải trí; cuối tuần
+ * ăn ngoài nhiều hơn, hay mua sắm; ngày 2 sau lương có một khoản mua sắm lớn; hoá đơn rơi đúng ngày 5, 10, 15.
+ * Tổng mỗi danh mục một tháng vẫn dưới hạn mức mặc định.
+ */
+export function patternedHistory(from: string, to: string): Omit<TransactionRow, 'id' | 'userId'>[] {
+  const out: Omit<TransactionRow, 'id' | 'userId'>[] = [];
+  const tx = (amount: number, category: CategoryKey, merchant: string, date: string) =>
+    out.push({ amount: Math.round(amount / 1000) * 1000, category, merchant, date, description: null, isIncome: false });
+  // Nhiễu tất định 0..1 theo ngày + kênh.
+  const noise = (date: string, ch: number) => {
+    let h = 2166136261 ^ ch;
+    for (let i = 0; i < date.length; i++) h = Math.imul(h ^ date.charCodeAt(i), 16777619);
+    return ((h >>> 0) % 1000) / 1000;
+  };
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
+    const dom = Number(d.slice(8, 10));
+    if (dom === 5) tx(720_000, 'bills', 'EVN điện', d);
+    if (dom === 10) tx(250_000, 'bills', 'Internet FPT', d);
+    if (dom === 15) tx(150_000, 'bills', 'Điện thoại', d);
+    if (dom === 2) tx(400_000 + noise(d, 9) * 100_000, 'shopping', 'Shopee', d);
+    if (wd >= 1 && wd <= 4) {
+      if (noise(d, 1) < 0.7) tx(30_000 + noise(d, 2) * 15_000, 'food', 'Cơm tấm', d);
+      if (noise(d, 3) < 0.5) tx(18_000 + noise(d, 4) * 10_000, 'transport', 'Grab', d);
+    } else if (wd === 5) {
+      tx(75_000 + noise(d, 2) * 30_000, 'food', 'GrabFood', d);
+      if (noise(d, 5) < 0.4) tx(80_000 + noise(d, 6) * 40_000, 'entertainment', 'CGV', d);
+      tx(25_000, 'transport', 'Grab', d);
+    } else {
+      tx(90_000 + noise(d, 2) * 50_000, 'food', wd === 6 ? 'Lẩu' : 'Phở', d);
+      if (noise(d, 7) < (wd === 6 ? 0.3 : 0.15)) tx(120_000 + noise(d, 8) * 120_000, 'shopping', 'TikTok Shop', d);
+      if (wd === 6 && noise(d, 5) < 0.3) tx(60_000 + noise(d, 6) * 30_000, 'entertainment', 'Trà sữa', d);
+      tx(35_000 + noise(d, 4) * 15_000, 'transport', 'Be', d);
+    }
+  }
+  return out;
 }
 
 /**

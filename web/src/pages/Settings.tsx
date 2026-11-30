@@ -94,6 +94,7 @@ export function Settings() {
             }}
           />
           <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Đề xuất ngân sách kỳ sau" hint="Theo số đã chi kỳ này" />
+          <Item href="/simulate" icon="trend" tone="mint" label="Mô phỏng tới cuối kỳ" hint="Theo nhịp chi của bạn, thử trước một khoản lớn" />
           <Item href="/transactions" icon="receipt" tone="neutral" label="Lịch sử giao dịch" hint="Xem, sửa hoặc xoá khoản chi" />
           <Item onClick={() => void openCsv()} icon="upload" tone="neutral" label="Nhập giao dịch từ file CSV" hint="Xem trước rồi mới nhập, có file mẫu" />
           <Item
@@ -103,6 +104,10 @@ export function Settings() {
             label="Mục tiêu chi mỗi ngày"
             hint={streak?.daily_goal != null ? `${formatVND(streak.daily_goal)}${streak.goal_overridden ? ' · bạn tự đặt' : ' · tự tính'}` : 'Cần đặt ngân sách trước'}
           />
+        </Group>
+
+        <Group title="Tài khoản ngân hàng">
+          <Item href="/banks" icon="bank" tone="gold" label="Liên kết ngân hàng" hint="Bản mô phỏng: xem số dư các tài khoản đã liên kết" />
         </Group>
 
         <Group title="Trợ giúp">
