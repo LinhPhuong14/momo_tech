@@ -1,4 +1,6 @@
+import type { CSSProperties } from 'react';
 import type { Mood } from '@app/shared';
+import { useVoiceLevel } from '../voice/useVoiceLevel';
 import { Icon } from './Icon';
 import { Vi } from './Vi';
 import { VoiceOrb } from './VoiceOrb';
@@ -39,11 +41,13 @@ export function ViAvatar({
   /** Bước đang chạy khi trợ lý tra số liệu (caption stream). */
   status?: string | null;
 }) {
+  const level = useVoiceLevel<HTMLDivElement>(state);
   return (
     <div className="flex flex-1 flex-col items-center justify-between overflow-y-auto px-5 py-6 text-center">
       <div className="flex w-full flex-1 flex-col items-center justify-center">
-        <div className="relative grid h-56 w-56 place-items-center">
-          <VoiceOrb state={state} size={300} />
+        {/* --lvl/--spin ghi trên khung này: vòng sáng và nhân vật bên trong cùng đọc một mức âm lượng (nhép miệng). */}
+        <div ref={level} className="relative grid h-56 w-56 place-items-center" style={{ '--lvl': 0.1, '--spin': '0deg' } as CSSProperties}>
+          <VoiceOrb state={state} size={300} inherit />
           <span className="vi-halo relative">
             <Vi mood={mood} size={188} labelled={false} activity={state === 'idle' ? null : state} />
           </span>

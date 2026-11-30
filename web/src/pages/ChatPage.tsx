@@ -7,7 +7,8 @@ import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
 import { ViAvatar, type VoiceState } from '../components/ViAvatar';
 import { VoiceOrb } from '../components/VoiceOrb';
-import { useListen, useSpeak } from '../voice/useSpeech';
+import { useBargeIn } from '../voice/useBargeIn';
+import { useListen, useSpeak, type SpeechStream } from '../voice/useSpeech';
 
 const MODE_KEY = 'vi.chat.mode';
 const VOICE_KEY = 'vi.chat.voice';
@@ -21,6 +22,8 @@ interface Msg {
   steps?: string[];
   /** Đang nhận câu trả lời (stream). */
   live?: boolean;
+  /** Tin mới trong phiên này: chữ hiện dần như đang gõ. Lời chào và lịch sử thì hiện ngay. */
+  typed?: boolean;
   /** Đề xuất đổi ngân sách kèm theo câu trả lời: chờ người dùng xác nhận. */
   proposal?: BudgetChangeProposal | null;
   proposalState?: ProposalState;
@@ -66,7 +69,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
   const [avatar, setAvatar] = useState(() => !send && localStorage.getItem(MODE_KEY) === 'avatar');
   const [readAloud, setReadAloud] = useState(() => localStorage.getItem(VOICE_KEY) === 'on');
   const [heard, setHeard] = useState('');
-  const { speak, cancel, speaking, speakingId, supported: canSpeakVi } = useSpeak();
+  const { speak, stream: speakStream, cancel, speaking, speakingId, supported: canSpeakVi } = useSpeak();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
   const listen = useListen({
@@ -76,6 +79,21 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
       void submit(t);
     },
   });
+  const fullRef = useRef(full);
+  fullRef.current = full;
+  // Nói chen: Ví đang đọc mà người dùng cất tiếng thì dừng đọc và nghe ngay, như hai người nói chuyện.
+  useBargeIn(speaking && (avatar || readAloud) && listen.supported && !full, () => {
+    cancel();
+    setHeard('');
+    listen.start();
+  });
+  /** Chế độ avatar: Ví nói xong thì tự nghe tiếp để hội thoại liền mạch (im lặng thì micro tự tắt). */
+  const afterSpeak = () => {
+    if (avatarRef.current && !fullRef.current) {
+      setHeard('');
+      listen.start();
+    }
+  };
   useEffect(() => localStorage.setItem(MODE_KEY, avatar ? 'avatar' : 'chat'), [avatar]);
   useEffect(() => localStorage.setItem(VOICE_KEY, readAloud ? 'on' : 'off'), [readAloud]);
   const lastBot = [...msgs].reverse().find((m) => m.role === 'bot');
@@ -110,34 +128,54 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
       });
     try {
       let r: ChatResponse;
+      const voiceOn = avatarRef.current || readAloud;
       const proposal = (r: ChatResponse): Partial<Msg> =>
         r.budget_change ? { proposal: r.budget_change, proposalState: 'pending', proposalNote: null } : {};
       if (send) {
         r = await send(t, sessionId, pendingId);
-        setMsgs((m) => settleProposals([...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards, ...proposal(r) }], r));
+        setMsgs((m) => settleProposals([...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards, typed: true, ...proposal(r) }], r));
+        if (voiceOn) speak(r.reply, afterSpeak);
       } else {
-        setMsgs((m) => [...m, { role: 'bot', text: '', steps: [], live: true }]);
+        setMsgs((m) => [...m, { role: 'bot', text: '', steps: [], live: true, typed: true }]);
+        // Đọc theo luồng: câu nào về (đã qua kiểm số ở máy chủ) là đọc câu đó, không đợi hết câu trả lời.
+        let voice: SpeechStream | null = voiceOn ? speakStream() : null;
+        let spoken = '';
         try {
           r = await api.chatStream(
             t,
             sessionId,
             (e) => {
               if (e.type === 'status') patchLive((m) => ({ ...m, steps: [...(m.steps ?? []), e.text] }));
-              else if (e.type === 'delta') patchLive((m) => ({ ...m, text: m.text + e.text }));
-              else patchLive((m) => ({ ...m, text: '' }));
+              else if (e.type === 'delta') {
+                patchLive((m) => ({ ...m, text: m.text + e.text }));
+                voice?.push(e.text);
+                spoken += e.text;
+              } else {
+                patchLive((m) => ({ ...m, text: '' }));
+                if (voice) {
+                  cancel(); // phần đã đọc bị máy chủ rút lại: dừng và đọc lại từ câu trả lời cuối
+                  voice = speakStream();
+                }
+                spoken = '';
+              }
             },
             pendingId,
           );
         } catch (err) {
           setMsgs((ms) => ms.filter((m) => !m.live));
+          if (voice) cancel();
           throw err;
         }
         patchLive((m) => ({ ...m, text: r.reply, cards: r.recommendation_cards, ...proposal(r), live: false }));
         setMsgs((ms) => settleProposals(ms, r));
+        if (voice) {
+          // Câu trả lời cuối khác phần đã stream (trả lời nhanh không stream, hoặc bị thay): đọc câu cuối.
+          if (spoken.trim() && spoken.trim() === r.reply.trim()) voice.end(afterSpeak);
+          else speak(r.reply, afterSpeak);
+        }
       }
       if (r.budget_change_result?.status === 'applied') onBudgetChanged?.();
       setTurns(r.intent === 'limit_reached' ? CHAT_MAX_TURNS : r.turn_count);
-      if (avatarRef.current || readAloud) speak(r.reply);
     } catch (e) {
       setMsgs((m) => [...m, { role: 'bot', text: `Chưa gửi được: ${(e as Error).message}.`, failed: t }]);
     } finally {
@@ -156,7 +194,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
       patchProposal(p.id, { proposalState: r.status });
       setMsgs((m) => [...m, { role: 'bot', text: r.reply }]);
       if (r.status === 'applied') onBudgetChanged?.();
-      if (avatarRef.current || readAloud) speak(r.reply);
+      if (avatarRef.current || readAloud) speak(r.reply, afterSpeak);
     } catch (e) {
       if (e instanceof ApiRequestError && (e.status === 409 || e.status === 410)) {
         patchProposal(p.id, { proposalState: 'expired', proposalNote: e.message });
@@ -267,8 +305,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
                   : 'max-w-[86%] rounded-2xl rounded-bl-md border border-line bg-white px-3.5 py-2 text-[15px] leading-snug text-heading'
               }
             >
-              {m.text}
-              {m.live && m.text && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-primary/60" aria-hidden />}
+              {m.role === 'bot' && m.typed ? <Typed text={m.text} live={!!m.live} /> : m.text}
             </div>
             )}
             {m.role === 'bot' && !m.live && m.text && canSpeakVi && (
@@ -412,5 +449,52 @@ function Steps({ steps, live }: { steps: string[]; live: boolean }) {
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * Chữ hiện dần như đang gõ: tốc độ nền ~40 ký tự/giây, càng dồn nhiều chữ chưa hiện thì càng nhanh (để không tụt quá xa
+ * so với máy chủ). Câu bị rút lại (chữ ngắn đi) thì gõ lại từ đầu. Giảm chuyển động thì hiện ngay.
+ */
+function Typed({ text, live }: { text: string; live: boolean }) {
+  const [n, setN] = useState(0);
+  const shown = useRef(0);
+  useEffect(() => {
+    if (shown.current > text.length) {
+      shown.current = 0;
+      setN(0);
+    }
+    if (shown.current >= text.length) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      shown.current = text.length;
+      setN(text.length);
+      return;
+    }
+    let raf = 0;
+    let last = performance.now();
+    let acc = 0;
+    const step = (now: number) => {
+      const backlog = text.length - shown.current;
+      if (backlog <= 0) return;
+      acc += ((40 + backlog * 3) * (now - last)) / 1000;
+      last = now;
+      const k = Math.floor(acc);
+      if (k > 0) {
+        acc -= k;
+        shown.current = Math.min(text.length, shown.current + k);
+        setN(shown.current);
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [text]);
+  const typing = live || n < text.length;
+  return (
+    <>
+      {/* Đang gõ thì ẩn với trình đọc màn hình để nó đọc cả câu một lần khi xong, không đọc từng mẩu. */}
+      <span aria-hidden={typing || undefined}>{text.slice(0, n)}</span>
+      {typing && text && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-primary/60" aria-hidden />}
+    </>
   );
 }

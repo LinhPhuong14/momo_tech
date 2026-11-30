@@ -26,3 +26,34 @@ export function speakableVI(text: string): string {
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
+
+/**
+ * Cắt chữ thành câu để đọc dần: cắt sau . ! ? … (theo sau là khoảng trắng) hoặc xuống dòng. "1.760.000đ" không bị cắt vì
+ * dấu chấm nằm giữa hai chữ số. Câu quá ngắn (dưới MIN_SENTENCE ký tự) gộp với câu sau để bớt lượt gọi giọng đọc.
+ * `final` = đã hết chữ: phần còn lại là câu cuối.
+ */
+export const MIN_SENTENCE = 14;
+export function takeSentences(buf: string, final: boolean): { out: string[]; rest: string } {
+  const out: string[] = [];
+  let rest = buf;
+  let carry = '';
+  const re = /[.!?…]+(?=\s)|\n+/;
+  for (;;) {
+    const m = re.exec(rest);
+    if (!m) break;
+    const end = m.index + m[0].length;
+    const piece = (carry + rest.slice(0, end)).replace(/\s+/g, ' ').trim();
+    rest = rest.slice(end);
+    if (piece.length < MIN_SENTENCE) carry = piece + ' ';
+    else {
+      out.push(piece);
+      carry = '';
+    }
+  }
+  rest = carry + rest;
+  if (final && rest.trim()) {
+    out.push(rest.trim());
+    rest = '';
+  }
+  return { out, rest };
+}

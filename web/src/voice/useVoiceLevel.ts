@@ -9,12 +9,13 @@ import { speechAnalyser } from './useSpeech';
  * - còn lại: thở chậm.
  * Giảm chuyển động thì giữ mức cố định.
  */
-export function useVoiceLevel<T extends HTMLElement>(mode: 'idle' | 'listening' | 'thinking' | 'speaking') {
+/** `mode = null`: tắt (phần tử cha đã đo, phần tử này chỉ thừa hưởng biến CSS). */
+export function useVoiceLevel<T extends HTMLElement>(mode: 'idle' | 'listening' | 'thinking' | 'speaking' | null) {
   const ref = useRef<T>(null);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || mode === null) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduce) {
       el.style.setProperty('--lvl', mode === 'idle' ? '0.1' : '0.4');

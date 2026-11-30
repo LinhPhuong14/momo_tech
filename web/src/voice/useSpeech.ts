@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { speakableVI } from '@app/shared';
+import { speakableVI, takeSentences } from '@app/shared';
 import { api, ttsKnownDisabled } from '../api';
 
 /**
@@ -139,9 +139,21 @@ function stopAll() {
   if (canSpeak()) window.speechSynthesis.cancel();
 }
 
+/** Bộ đọc theo luồng: nhận chữ dần (push), đọc từng câu ngay khi đủ câu; `end` báo hết chữ. */
+export interface SpeechStream {
+  push(text: string): void;
+  end(onDone?: () => void): void;
+}
+
+interface Item {
+  text: string;
+  audio: Promise<Blob | null>;
+}
+
 /**
- * Đọc câu trả lời bằng giọng tiếng Việt: ưu tiên giọng tự nhiên của máy chủ (POST /api/tts), máy chủ chưa bật hoặc lỗi
- * thì dùng giọng vi-VN có sẵn của trình duyệt; không có cả hai thì bỏ qua. `speakingId` cho biết câu nào đang được đọc.
+ * Đọc câu trả lời bằng giọng tiếng Việt, từng câu một: câu nào xong chữ là gửi lấy âm thanh ngay (POST /api/tts), câu
+ * sau được lấy trong lúc câu trước đang phát nên giữa các câu gần như không có khoảng lặng. Máy chủ chưa bật hoặc lỗi
+ * thì câu đó dùng giọng vi-VN của trình duyệt; không có cả hai thì bỏ qua. `speakingId` cho biết tin nào đang được đọc.
  */
 export function useSpeak() {
   const [speaking, setSpeaking] = useState(false);
@@ -159,61 +171,104 @@ export function useSpeak() {
   }, []);
   useEffect(() => () => stopAll(), []);
 
-  const done = useCallback((t: number, onDone?: () => void) => {
+  /** Phát một câu; resolve khi đọc xong hoặc bị huỷ. */
+  const playOne = useCallback(async (item: Item, t: number): Promise<void> => {
+    const blob = await item.audio;
     if (t !== token.current) return;
-    playingServer = false;
-    setSpeaking(false);
-    setSpeakingId(null);
-    onDone?.();
-  }, []);
-
-  const speakBrowser = useCallback(
-    (text: string, t: number, onDone?: () => void) => {
-      const voice = canSpeak() ? viVoice() : null;
-      if (!voice) return done(t, onDone);
-      const u = new SpeechSynthesisUtterance(speakableVI(text));
+    if (blob) {
+      const el = audioOut();
+      const url = URL.createObjectURL(blob);
+      try {
+        await new Promise<void>((resolve) => {
+          el.onended = el.onerror = el.onpause = () => resolve();
+          el.src = url;
+          void audioCtx?.resume();
+          playingServer = true;
+          el.play().catch(() => {
+            playingServer = false;
+            resolve();
+          });
+        });
+      } finally {
+        URL.revokeObjectURL(url);
+        playingServer = false;
+      }
+      return;
+    }
+    setServerVoice(!ttsKnownDisabled());
+    const voice = canSpeak() ? viVoice() : null;
+    if (!voice) return;
+    await new Promise<void>((resolve) => {
+      const u = new SpeechSynthesisUtterance(speakableVI(item.text));
       u.voice = voice;
       u.lang = voice.lang;
       u.rate = 1.05;
-      u.onstart = () => t === token.current && setSpeaking(true);
-      u.onend = u.onerror = () => done(t, onDone);
+      u.onend = u.onerror = () => resolve();
       window.speechSynthesis.speak(u);
-    },
-    [done],
-  );
+    });
+  }, []);
 
-  const speak = useCallback(
-    (text: string, onDone?: () => void, id: string | null = null) => {
+  /** Bắt đầu một lượt đọc mới (huỷ lượt cũ). */
+  const stream = useCallback(
+    (id: string | null = null): SpeechStream => {
       const t = ++token.current;
       stopAll();
       setSpeakingId(id);
-      setSpeaking(true); // hiện trạng thái ngay trong lúc chờ âm thanh
-      void (async () => {
-        const blob = await api.tts(text);
+      const queue: Item[] = [];
+      let buf = '';
+      let ended = false;
+      let running = false;
+      let onDone: (() => void) | undefined;
+      const finish = () => {
         if (t !== token.current) return;
-        if (!blob) {
-          setServerVoice(!ttsKnownDisabled());
-          return speakBrowser(text, t, onDone);
+        setSpeaking(false);
+        setSpeakingId(null);
+        onDone?.();
+      };
+      const pump = async () => {
+        if (running) return;
+        running = true;
+        while (t === token.current && queue.length > 0) await playOne(queue.shift()!, t);
+        running = false;
+        if (t === token.current && ended && queue.length === 0) finish();
+      };
+      const enqueue = (sentences: string[]) => {
+        for (const text of sentences) queue.push({ text, audio: api.tts(text) });
+        if (sentences.length > 0) {
+          setSpeaking(true);
+          void pump();
         }
-        const el = audioOut();
-        const url = URL.createObjectURL(blob);
-        el.src = url;
-        el.onended = el.onerror = () => {
-          URL.revokeObjectURL(url);
-          done(t, onDone);
-        };
-        try {
-          await audioCtx?.resume();
-          playingServer = true;
-          await el.play();
-        } catch {
-          playingServer = false;
-          URL.revokeObjectURL(url);
-          speakBrowser(text, t, onDone); // trình duyệt chặn tự phát: thử giọng trình duyệt
-        }
-      })();
+      };
+      return {
+        push(text) {
+          if (t !== token.current || ended) return;
+          buf += text;
+          const r = takeSentences(buf, false);
+          buf = r.rest;
+          enqueue(r.out);
+        },
+        end(cb) {
+          if (t !== token.current || ended) return;
+          onDone = cb;
+          const r = takeSentences(buf, true);
+          buf = '';
+          enqueue(r.out);
+          ended = true;
+          if (!running && queue.length === 0) finish();
+        },
+      };
     },
-    [done, speakBrowser],
+    [playOne],
+  );
+
+  /** Đọc trọn một đoạn chữ (vẫn tách câu để câu đầu phát sớm). */
+  const speak = useCallback(
+    (text: string, onDone?: () => void, id: string | null = null) => {
+      const s = stream(id);
+      s.push(text);
+      s.end(onDone);
+    },
+    [stream],
   );
 
   const cancel = useCallback(() => {
@@ -223,5 +278,5 @@ export function useSpeak() {
     setSpeakingId(null);
   }, []);
 
-  return { speak, cancel, speaking, speakingId, supported: hasVoice || serverVoice };
+  return { speak, stream, cancel, speaking, speakingId, supported: hasVoice || serverVoice };
 }
