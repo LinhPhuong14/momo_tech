@@ -267,6 +267,14 @@ textarea {
 .chip-mint {
   background: linear-gradient(100deg, #c9f1e2 0%, #e7f9f2 100%);
 }
+/* Nút dạng viên thuốc (như "View Premium" của tham chiếu): mọi nút hành động đặc (magenta, gradient, đỏ xoá) và nút
+   viền đi kèm chúng. Viết một chỗ để màn nào dùng rounded-well cho nút cũng theo, không phải sửa từng màn. Ô nhập, hàng
+   danh sách và thẻ không bị ảnh hưởng vì chỉ khớp <button>/<a> có nền hành động hoặc chiều cao nút chuẩn. */
+:is(button, a).rounded-well:is(.bg-primary, .bg-danger, .from-accent, .bg-heading),
+:is(button, a).rounded-well.border:is(.min-h-\[40px\], .min-h-\[44px\], .min-h-\[48px\]) {
+  border-radius: 9999px;
+}
+
 /* Dock điều hướng nổi */
 .dock {
   background: rgba(255, 255, 255, 0.92);
