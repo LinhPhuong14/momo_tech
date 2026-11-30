@@ -35,6 +35,16 @@ const EnvSchema = z.object({
   AGENT_DEADLINE_MS: z.coerce.number().int().min(500).default(4000),
   /** Số lượt gọi model tối đa trong một tin nhắn. */
   AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(8).default(4),
+  /** Tool get_exchange_rate (tỷ giá Vietcombank, dự phòng currency-api; cache 3 giờ). Cần mạng ra ngoài. */
+  FX_ENABLED: z
+    .string()
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Tool web_search: chỉ tìm trong WEB_SEARCH_DOMAINS (mặc định báo chính thống + cơ quan nhà nước). none = tắt. */
+  WEB_SEARCH_PROVIDER: z.enum(['none', 'tavily', 'brave']).default('none'),
+  WEB_SEARCH_API_KEY: z.string().optional(),
+  /** "vnexpress.net=VnExpress,cafef.vn=CafeF"; bỏ trống = danh sách mặc định. */
+  WEB_SEARCH_DOMAINS: z.string().optional(),
   /** true = /api/chat?debug=1 trả kèm mode/tool/lý do lui. Chỉ bật khi dev/eval: lộ tên tool và lý do chặn giúp người dò luật. */
   CHAT_DEBUG: z
     .string()
@@ -67,6 +77,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (cfg.LLM_FALLBACK !== 'none' && (cfg.LLM_PROVIDER === 'mock' || cfg.LLM_PROVIDER === cfg.LLM_FALLBACK)) {
     throw new Error(`LLM_FALLBACK=${cfg.LLM_FALLBACK} phải khác LLM_PROVIDER và LLM_PROVIDER không được là mock`);
+  }
+  if (cfg.WEB_SEARCH_PROVIDER !== 'none' && !cfg.WEB_SEARCH_API_KEY) {
+    throw new Error(`WEB_SEARCH_PROVIDER=${cfg.WEB_SEARCH_PROVIDER} cần WEB_SEARCH_API_KEY`);
   }
   return cfg;
 }

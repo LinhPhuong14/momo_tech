@@ -26,6 +26,7 @@ import {
   type TransactionView,
 } from '@app/shared';
 import type { Config } from '../config';
+import type { ExternalSources } from '../external';
 import { handleChat } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
@@ -45,6 +46,8 @@ export interface Deps {
   repo: Repo;
   llm: LlmGateway;
   sessions: SessionStore;
+  /** Nguồn bên ngoài cho agent (tỷ giá, tìm kiếm web); thiếu → agent không có các tool đó. */
+  ext?: ExternalSources;
 }
 
 const Month = z.string().regex(/^\d{4}-\d{2}$/);
@@ -581,6 +584,7 @@ export function buildRouter(d: Deps): Router {
         sessions: d.sessions,
         agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS } : undefined,
         log: req.log,
+        ext: d.ext,
       },
       userIdOf(res),
       b.session_id,

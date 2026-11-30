@@ -6,10 +6,10 @@ import { classifyHeuristic } from '../llm/intent';
 import { checkNumbers } from '../llm/numberGuard';
 import { agentSystem } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
-import { parseMoney } from '../lib/money';
+import { extractMoneyAmounts, parseMoney } from '../lib/money';
 import { normalizeVN, truncateWords } from '../lib/text';
 import { detectInjection, MAX_HISTORY_CHARS, neutralize, outputViolation, safeLabel } from './policy';
-import { AGENT_TOOLS, runTool, toolSpecs, type AgentTool, type ToolEnv, type ToolKind } from './tools';
+import { availableTools, runTool, toolSpecs, type AgentTool, type ToolEnv, type ToolKind } from './tools';
 
 export interface AgentOptions {
   /** Tổng thời gian cho cả vòng lặp, gồm cả thời gian chạy tool (ms). */
@@ -91,7 +91,7 @@ export async function runAgent(
 
   const now = opts.now ?? Date.now;
   const deadline = now() + opts.deadlineMs;
-  const tools = opts.tools ?? AGENT_TOOLS;
+  const tools = opts.tools ?? availableTools(rawEnv.ext);
   const toolNames = tools.map((t) => t.name);
   const specs = toolSpecs(tools);
   const env: ToolEnv = { ...rawEnv, ctx: sanitizeContext(rawEnv.ctx) };
@@ -101,10 +101,13 @@ export async function runAgent(
     env.ctx.today,
     env.ctx.daysLeft,
     env.ctx.categories.map((c) => c.label),
+    { fx: tools.some((t) => t.name === 'get_exchange_rate'), search: tools.some((t) => t.name === 'web_search') },
   );
 
   const userAmount = parseMoney(message);
   const allowed: number[] = userAmount ? [userAmount] : [];
+  /** Số và tên nguồn từ dữ liệu bên ngoài (tỷ giá, web): nói số này thì phải nêu nguồn. */
+  const external = { amounts: [] as number[], sources: new Set<string>() };
   const kinds = new Set<ToolKind>();
   const toolsUsed: string[] = [];
   let callsLeft = MAX_CALLS_TOTAL;
@@ -161,6 +164,11 @@ export async function runAgent(
         toolsUsed.push(call.name);
         if (out.ok && out.kind) kinds.add(out.kind);
         allowed.push(...out.amounts);
+        if (out.ok && out.external) {
+          allowed.push(...out.external.amounts);
+          external.amounts.push(...out.external.amounts);
+          out.external.sources.forEach((src) => external.sources.add(src));
+        }
         if (out.final) {
           return { reply: out.final.reply, cards: out.final.cards, intent: out.final.intent as AgentOutcome['intent'], toolsUsed, steps: step };
         }
@@ -171,7 +179,7 @@ export async function runAgent(
 
     const reply = truncateWords(res.text.replace(/[*#`]/g, '').trim(), MAX_WORDS);
     if (!reply) throw new AgentFailure('empty', toolsUsed);
-    const problem = reviewReply(reply, needsData, kinds, allowed, toolNames);
+    const problem = reviewReply(reply, needsData, kinds, allowed, toolNames, external);
     if (problem) {
       // Cho model sửa đúng 1 lần (nếu còn lượt và còn thời gian), sau đó lui về pipeline.
       if (!retried && step < opts.maxSteps) {
@@ -185,7 +193,7 @@ export async function runAgent(
     return {
       reply,
       cards: null,
-      intent: kinds.has('finance') ? 'financial_query' : 'out_of_scope',
+      intent: kinds.has('finance') || kinds.has('external') ? 'financial_query' : 'out_of_scope',
       toolsUsed,
       steps: step,
     };
@@ -214,7 +222,14 @@ export function needsLookup(message: string, history: LlmMessage[]): boolean {
   return classifyHeuristic(message).intent !== 'out_of_scope' || history.some((m) => m.role === 'user');
 }
 
-function reviewReply(reply: string, needsData: boolean, kinds: Set<ToolKind>, allowed: number[], toolNames: string[]): ReplyProblem | null {
+function reviewReply(
+  reply: string,
+  needsData: boolean,
+  kinds: Set<ToolKind>,
+  allowed: number[],
+  toolNames: string[],
+  external: { amounts: number[]; sources: Set<string> } = { amounts: [], sources: new Set() },
+): ReplyProblem | null {
   // Trả lời câu cần dữ liệu mà không tra tool thành công → không tin được.
   if (kinds.size === 0 && needsData) {
     return {
@@ -230,6 +245,13 @@ function reviewReply(reply: string, needsData: boolean, kinds: Set<ToolKind>, al
       nudge: `${NUDGE_PREFIX} có số tiền không nằm trong kết quả tool (có thể do tự tính). Chỉ dùng nguyên số tool trả về; cần phép tính thì gọi tool. Trả lời lại câu hỏi trước.`,
     };
   }
+  if (usesExternalNumber(reply, allowed, external) && ![...external.sources].some((src) => normalizeVN(reply).includes(normalizeVN(src)))) {
+    return {
+      reason: 'guard_blocked',
+      detail: { violation: 'missing_source' },
+      nudge: `${NUDGE_PREFIX} có số lấy từ dữ liệu bên ngoài nhưng không nêu nguồn. Trả lời lại, ghi rõ tên nguồn và thời điểm cập nhật.`,
+    };
+  }
   const violation = outputViolation(reply, toolNames);
   if (violation) {
     return {
@@ -239,6 +261,14 @@ function reviewReply(reply: string, needsData: boolean, kinds: Set<ToolKind>, al
     };
   }
   return null;
+}
+
+/** Câu trả lời có số chỉ khớp với dữ liệu bên ngoài (không khớp số nội bộ nào). */
+function usesExternalNumber(reply: string, allowed: number[], external: { amounts: number[] }): boolean {
+  if (external.amounts.length === 0) return false;
+  const near = (x: number, a: number) => Math.abs(x - a) <= Math.max(1000, Math.abs(a) * 0.01);
+  const internal = allowed.filter((a) => !external.amounts.includes(a));
+  return extractMoneyAmounts(reply).some((x) => external.amounts.some((e) => near(x, e)) && !internal.some((a) => near(x, a)));
 }
 
 class TimeoutError extends Error {}

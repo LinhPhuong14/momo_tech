@@ -8,6 +8,7 @@ import type { Config } from './config';
 import { SessionStore } from './chat/session';
 import { MemoryRepo } from './data/memoryRepo';
 import type { Repo } from './data/types';
+import { buildExternal } from './external';
 import { LlmGateway } from './llm/gateway';
 import { HttpError } from './middleware/auth';
 import { buildRouter } from './routes';
@@ -29,6 +30,7 @@ export function createApp({ cfg, repo, llm, logger }: AppOptions) {
     repo: repo ?? new MemoryRepo(),
     llm: llm ?? new LlmGateway(cfg, log),
     sessions: new SessionStore(),
+    ext: buildExternal(cfg),
   };
 
   const app = express();

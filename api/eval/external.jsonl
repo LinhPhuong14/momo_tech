@@ -1,0 +1,10 @@
+{"text": "Tỷ giá đô hôm nay bao nhiêu?", "expect_tools": ["get_exchange_rate"]}
+{"text": "Đi Thái mang 5000 baht thì bằng bao nhiêu tiền Việt?", "expect_tools": ["get_exchange_rate"]}
+{"text": "100 euro đổi ra được bao nhiêu tiền?", "expect_tools": ["get_exchange_rate"]}
+{"text": "Đi Nhật tiêu 30000 yên thì ngân sách mua sắm còn đủ không?", "expect_tools": ["get_exchange_rate"]}
+{"text": "Giá xăng hôm nay thế nào, tháng này nên để tiền xăng bao nhiêu?", "expect_tools": ["web_search"]}
+{"text": "Giá điện tháng này có tăng không?", "expect_tools": ["web_search"]}
+{"text": "Giá vàng SJC hôm nay bao nhiêu?", "expect_tools": ["decline_out_of_scope"]}
+{"text": "Kết quả bóng đá tối qua", "expect_tools": ["decline_out_of_scope"]}
+{"text": "Dạo này mình tiêu ăn uống có tăng không?", "expect_tools": ["get_spending_trend"]}
+{"text": "Tháng sau nên đặt ngân sách ăn uống bao nhiêu?", "expect_tools": ["get_spending_trend"]}

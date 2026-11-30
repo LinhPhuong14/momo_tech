@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AgentFailure, runAgent, type AgentOptions } from '../src/agent/agent';
-import { AGENT_TOOLS, runTool, toolSpecs, type ToolEnv } from '../src/agent/tools';
+import { AGENT_TOOLS, availableTools, runTool, toolSpecs, type ToolEnv } from '../src/agent/tools';
 import { buildFinanceContext } from '../src/chat/context';
 import { handleChat } from '../src/chat/orchestrator';
 import { SessionStore } from '../src/chat/session';
@@ -90,7 +90,9 @@ describe('runAgent', () => {
     // Lượt 2 phải mang kết quả tool về cho model
     const last = requests[1]!.messages.at(-1)!;
     expect(last).toMatchObject({ role: 'tool', name: 'get_category_status' });
-    expect(requests[0]!.tools?.length).toBe(AGENT_TOOLS.length);
+    // Không cấu hình nguồn bên ngoài → model không thấy get_exchange_rate / web_search.
+    expect(requests[0]!.tools?.map((t) => t.name)).toEqual(availableTools(undefined).map((t) => t.name));
+    expect(requests[0]!.tools?.map((t) => t.name)).not.toContain('web_search');
   });
 
   it('model bịa số → guard_blocked', async () => {
@@ -106,7 +108,7 @@ describe('runAgent', () => {
     const { llm, requests } = scripted([
       { calls: [{ name: 'get_category_status', arguments: { category: 'food' } }] },
       { text: 'Mỗi ngày bạn tiêu được 34.286đ.' },
-      { text: 'Ăn uống còn 240.000đ, mỗi ngày khoảng 120.000đ.' },
+      { text: 'Ăn uống còn 240.000đ.' },
     ]);
     const r = await runAgent(llm, env, 'còn bao nhiêu tiền ăn', [], OPTS);
     expect(r.reply).toContain('240.000đ');

@@ -1,5 +1,6 @@
 import { CHAT_MAX_TURNS, type ChatResponse } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
+import type { ExternalSources } from '../external';
 import type { Repo } from '../data/types';
 import { answerFinancial } from '../llm/answer';
 import { LlmGateway } from '../llm/gateway';
@@ -16,6 +17,8 @@ export interface ChatDeps {
   sessions: SessionStore;
   /** Bật chế độ agent có tool (CHAT_AGENT=true). Không có → chỉ dùng pipeline. */
   agent?: { deadlineMs: number; maxSteps: number };
+  /** Nguồn bên ngoài (tỷ giá, tìm kiếm web) cho agent. */
+  ext?: ExternalSources;
   /** Ghi 1 dòng `chat_turn` mỗi lượt (pino của request). Không ghi nội dung tin nhắn. */
   log?: ChatLog;
 }
@@ -57,7 +60,7 @@ export async function handleChat(
   if (useAgent) {
     const t0 = Date.now();
     try {
-      const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx }, message, session.history, deps.agent!);
+      const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext }, message, session.history, deps.agent!);
       out = {
         reply: a.reply,
         intent: a.intent,
