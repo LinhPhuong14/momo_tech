@@ -9,7 +9,7 @@ import {
   type TransfersRecentResponse,
   type TransferSuggestResponse,
 } from '@app/shared';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
@@ -83,6 +83,8 @@ export function Transfer() {
   const [step, setStep] = useState<'form' | 'review' | 'done'>('form');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Server hỏi lại vì vừa có lệnh giống hệt (409 possible_duplicate). */
+  const [dup, setDup] = useState<string | null>(null);
   const [done, setDone] = useState<TransferCreateResponse | null>(null);
   /** Khoản này trả cho cả nhóm: xong thì mở bước chia tiền. */
   const [forGroup, setForGroup] = useState(false);
@@ -129,18 +131,20 @@ export function Transfer() {
     setError(null);
   };
 
-  const submit = async () => {
-    if (!sug || !label) return;
+  const submit = async (confirmDuplicate = false) => {
+    if (!sug || !label || busy) return;
     setBusy(true);
     setError(null);
+    setDup(null);
     try {
-      const r = await api.transfer({ ...body, label, suggested_label: sug.suggestion.label });
+      const r = await api.transfer({ ...body, label, suggested_label: sug.suggestion.label, ...(confirmDuplicate ? { confirm_duplicate: true } : {}) });
       setDone(r);
       setStep('done');
       loadRecent();
       void refresh();
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ApiRequestError && e.status === 409 && !confirmDuplicate) setDup(e.message);
+      else setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -246,9 +250,24 @@ export function Transfer() {
               {error}
             </p>
           )}
+          {dup && (
+            <div role="alertdialog" aria-labelledby="dup-msg" className="rounded-well border border-gold/40 bg-goldsoft px-3 py-3">
+              <p id="dup-msg" className="text-[13.5px] font-semibold text-heading">
+                {dup}
+              </p>
+              <div className="mt-2.5 flex gap-2">
+                <button onClick={() => setDup(null)} className="press min-h-[44px] flex-1 rounded-well bg-white text-[14px] font-semibold text-body">
+                  Không chuyển nữa
+                </button>
+                <button onClick={() => void submit(true)} disabled={busy} className="press min-h-[44px] flex-1 rounded-well bg-primary text-[14px] font-bold text-white disabled:opacity-50">
+                  Vẫn chuyển
+                </button>
+              </div>
+            </div>
+          )}
           <button
             onClick={() => void submit()}
-            disabled={busy}
+            disabled={busy || !!dup}
             className="press min-h-[50px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent disabled:opacity-50"
           >
             {busy ? 'Đang xử lý…' : dir === 'out' ? 'Xác nhận chuyển (mô phỏng)' : 'Ghi khoản nhận'}

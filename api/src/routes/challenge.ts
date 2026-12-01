@@ -62,6 +62,9 @@ export function challengeRouter(repo: Repo, auth: RequestHandler): Router {
     const { label, icon } = meta(l, row.category);
     const cand = ranked.find((c) => c.category === row.category);
     const ended = days[6]! < l.today;
+    const spent = daily.reduce((s, v) => s + v, 0);
+    // Chi chỉ tăng chứ không giảm: vượt trần giữa tuần là đã thua, báo ngay (lưu chính thức khi tuần kết thúc).
+    const status = row.status === 'active' && spent > row.target ? 'lost' : row.status;
     return {
       week_start: row.weekStart,
       week_end: days[6]!,
@@ -69,10 +72,10 @@ export function challengeRouter(repo: Repo, auth: RequestHandler): Router {
       label,
       icon,
       target: row.target,
-      spent: daily.reduce((s, v) => s + v, 0),
+      spent,
       daily,
       days_left: ended ? 0 : days.filter((d) => d >= l.today).length,
-      status: row.status,
+      status,
       can_swap: row.status === 'offered' && !row.swapped && ranked.some((c) => c.category !== row.category),
       reason: row.weekStart === l.ws && cand ? challengeReason({ ...cand, target: row.target }, label) : `Giữ ${label} trong mức đã chọn cho tới hết Chủ Nhật.`,
     };

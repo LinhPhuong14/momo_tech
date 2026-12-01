@@ -169,6 +169,21 @@ describe('API /api/challenge', () => {
     expect(r.body.badges).toEqual([]);
   });
 
+  it('đang trong tuần mà chi vượt trần → báo thua ngay (R3-134), chưa lưu chính thức', async () => {
+    await built.deps.repo.saveChallenge({ userId: 'u_demo1', weekStart: ws, category: 'other', target: 10_000, status: 'active', swapped: false });
+    await built.deps.repo.addTransaction({ userId: 'u_demo1', amount: 50_000, category: 'other', merchant: null, date: today, description: null, isIncome: false });
+    const r = await get();
+    expect(r.body.challenge).toMatchObject({ status: 'lost', target: 10_000 });
+    expect(r.body.challenge.spent).toBeGreaterThan(10_000);
+    expect((await built.deps.repo.getChallenge('u_demo1', ws))!.status).toBe('active');
+  });
+
+  it('đang trong tuần, chưa vượt trần → vẫn active', async () => {
+    await built.deps.repo.saveChallenge({ userId: 'u_demo1', weekStart: ws, category: 'other', target: 1_000_000_000, status: 'active', swapped: false });
+    const r = await get();
+    expect(r.body.challenge.status).toBe('active');
+  });
+
   it('tuần này chưa kết thúc thì không chốt, kể cả đang trong mức', async () => {
     await get();
     await post('accept');

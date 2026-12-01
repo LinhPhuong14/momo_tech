@@ -115,3 +115,75 @@ describe('API chuyển khoản (demo)', () => {
     expect(r.alert?.level).toBe('over');
   });
 });
+
+describe('QC vòng 3: nội dung phổ biến', () => {
+  it.each([
+    ['tiền trọ', 'bills'],
+    ['tien tro thang 12', 'bills'],
+    ['mua áo', 'shopping'],
+    ['mua quần jean', 'shopping'],
+  ] as const)('"%s" → %s', (note, label) => {
+    expect(s({ note, amount: 300_000, time: '20:00' }).label).toBe(label);
+  });
+});
+
+describe('QC vòng 3: chặn ở lệnh chuyển', () => {
+  const mk = () => createApp({ cfg: loadConfig({ ...process.env, LLM_PROVIDER: 'mock' }), repo: new MemoryRepo() }).app;
+  const send = (app: ReturnType<typeof mk>, body: Record<string, unknown>) =>
+    request(app)
+      .post('/api/transfers')
+      .set(H)
+      .send({ direction: 'out', counterparty: { name: 'Pham Van Tu', bankCode: 'MB', account: '9988776655' }, amount: 20_000, label: 'other', at: '15:00', ...body });
+
+  it.each(['1234 5678', '1234-5678', '12345678 ', ' 12345678', '12.345.678'])('số tài khoản "%s" được làm sạch', async (account) => {
+    const r = await send(mk(), { counterparty: { name: 'Pham Van Tu', bankCode: 'MB', account } }).expect(201);
+    expect(r.body.transfer.counterpartyKey).toMatch(/•••• 5678$/);
+  });
+
+  it('số toàn góc vẫn bị từ chối', async () => {
+    await send(mk(), { counterparty: { name: 'Pham Van Tu', bankCode: 'MB', account: '１２３４５６７８' } }).expect(400);
+  });
+
+  it('tên có ký tự NUL không làm lỗi 500; tên chỉ toàn ký tự điều khiển bị từ chối', async () => {
+    const app = mk();
+    const r = await send(app, { counterparty: { name: 'NGUYEN\u0000VAN', bankCode: 'MB', account: '12345678' } }).expect(201);
+    expect(r.body.transfer.counterpartyKey.startsWith('NGUYENVAN ·')).toBe(true);
+    await send(app, { counterparty: { name: '\u0000\u0001', bankCode: 'MB', account: '12345678' } }).expect(400);
+  });
+
+  it('lệnh giống hệt trong 60 giây: hỏi lại (409), xác nhận thì ghi', async () => {
+    const app = mk();
+    await send(app, {}).expect(201);
+    const dup = await send(app, {}).expect(409);
+    expect(dup.body.error.code).toBe('possible_duplicate');
+    expect(dup.body.error.message).toMatch(/20\.000đ/);
+    await send(app, { confirm_duplicate: true }).expect(201);
+    // khác số tiền thì không phải trùng
+    await send(app, { amount: 21_000 }).expect(201);
+  });
+
+  it('5 lệnh giống hệt đồng thời (không có Idempotency-Key): chỉ 1 lệnh được ghi', async () => {
+    const app = mk();
+    const codes = (await Promise.all(Array.from({ length: 5 }, () => send(app, {})))).map((r) => r.status).sort();
+    expect(codes).toEqual([201, 409, 409, 409, 409]);
+  });
+
+  it('hạn mức chuyển theo ngày 100.000.000đ', async () => {
+    const app = mk();
+    await send(app, { amount: 60_000_000 }).expect(201);
+    const over = await send(app, { amount: 50_000_000 }).expect(400);
+    expect(over.body.error).toMatchObject({ code: 'daily_limit' });
+    expect(over.body.error.message).toMatch(/40\.000\.000đ/);
+    await send(app, { amount: 40_000_000 }).expect(201);
+    expect((await send(app, { amount: 1_000 }).expect(400)).body.error.message).toMatch(/hết hạn mức/);
+    // khoản nhận không bị hạn mức chuyển
+    await send(app, { direction: 'in', amount: 300_000_000, label: 'income_gift' }).expect(201);
+  });
+
+  it('quá 10 lệnh trong một phút: 429', async () => {
+    const app = mk();
+    for (let i = 0; i < 10; i++) await send(app, { amount: 1_000 + i }).expect(201);
+    const r = await send(app, { amount: 5_000 }).expect(429);
+    expect(r.body.error.code).toBe('too_many_transfers');
+  });
+});

@@ -30,6 +30,7 @@ export const CATEGORY_RULES: Record<DefaultCategoryKey, string[]> = {
     'shopee', 'lazada', 'tiki', 'tiktok shop', 'sendo', 'uniqlo', 'zara', 'h&m', 'muji', 'miniso', 'guardian', 'hasaki',
     'watsons', 'the gioi di dong', 'dien may xanh', 'fpt shop', 'cellphones', 'quan ao', 'giay', 'giay dep', 'tui xach', 'my pham', 'son moi',
     'kem chong nang', 'sua rua mat', 'dien thoai', 'tai nghe', 'phu kien', 'do gia dung', 'mua sam', 'ao thun', 'ao khoac', 'vay dam',
+    'ao', 'mua ao', 'mua quan', 'quan jean',
   ],
   entertainment: [
     'cgv', 'lotte cinema', 'galaxy', 'bhd', 'beta cinema', 'netflix', 'spotify', 'youtube premium', 'steam', 'playstation',
@@ -39,7 +40,7 @@ export const CATEGORY_RULES: Record<DefaultCategoryKey, string[]> = {
   bills: [
     'evn', 'tien dien', 'dien', 'tien nuoc', 'nuoc sinh hoat', 'sawaco', 'internet', 'wifi', 'fpt telecom', 'vnpt', 'viettel',
     'mobifone', 'vinaphone', 'cuoc dien thoai', 'nap tien dien thoai', 'tien nha', 'thue nha', 'phong tro', 'tien phong',
-    'phi quan ly', 'chung cu', 'hoc phi', 'bao hiem', 'tra gop', 'gas',
+    'phi quan ly', 'chung cu', 'hoc phi', 'bao hiem', 'tra gop', 'gas', 'tro', 'tien tro', 'nha tro', 'thue tro',
   ],
   other: ['tu thien', 'qua tang', 'mung cuoi', 'dam cuoi', 'sinh nhat', 'hieu hy', 'cat toc', 'giat ui', 'thuoc', 'nha thuoc', 'kham benh'],
 };

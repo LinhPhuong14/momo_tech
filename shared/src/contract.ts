@@ -999,6 +999,11 @@ export interface TransferCreateRequest extends TransferSuggestRequest {
   label: TransferLabelKey;
   /** Nhãn Ví đã gợi ý, để đo tỉ lệ giữ nguyên (không lưu). */
   suggested_label?: TransferLabelKey;
+  /**
+   * Người dùng xác nhận vẫn ghi dù vừa có lệnh giống hệt trong 60 giây (lần đầu server trả 409 `possible_duplicate`).
+   * Lệnh chuyển đi còn bị 429 `too_many_transfers` (quá 10 lệnh/phút) và 400 `daily_limit` (quá 100.000.000đ/ngày).
+   */
+  confirm_duplicate?: boolean;
 }
 export interface TransferView {
   id: string;

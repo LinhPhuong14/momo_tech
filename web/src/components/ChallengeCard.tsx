@@ -85,6 +85,7 @@ export function ChallengeCard() {
                 </p>
               </div>
               {c.status === 'active' && <span className="shrink-0 rounded-full bg-well px-2.5 py-1 text-[12px] font-semibold text-body">Còn {c.days_left} ngày</span>}
+              {c.status === 'lost' && <span className="shrink-0 rounded-full bg-danger/10 px-2.5 py-1 text-[12px] font-semibold text-dangerink">Đã vượt mức</span>}
             </div>
             {c.status === 'offered' ? <Offer c={c} busy={busy} onAct={act} /> : <Progress c={c} />}
           </div>
@@ -164,7 +165,9 @@ function Progress({ c }: { c: WeeklyChallenge }) {
       </ol>
       <p className="mt-2.5 text-[14px] leading-relaxed text-body">
         {over
-          ? `Đã vượt ${formatVND(-left)}. Tuần sau thử lại với mức mới nhé.`
+          ? c.days_left > 0
+            ? `Đã vượt ${formatVND(-left)}, tuần này chưa đạt. ${c.days_left} ngày còn lại cứ giữ ${c.label} thấp để không ảnh hưởng ngân sách tháng, tuần sau Ví đề xuất mức mới.`
+            : `Đã vượt ${formatVND(-left)}. Tuần sau thử lại với mức mới nhé.`
           : c.days_left > 0
             ? `Còn ${formatVND(left)} cho ${c.days_left} ngày, khoảng ${formatVND(Math.floor(left / c.days_left / 1000) * 1000)} mỗi ngày.`
             : 'Tuần đã kết thúc, kết quả sẽ có ở lần mở app tới.'}

@@ -36,16 +36,26 @@ import { applyIncoming, openDebts } from './splits';
 const HISTORY_DAYS = 180;
 const LLM_LABEL_TIMEOUT_MS = 1500;
 const Money = z.number().int().positive().max(500_000_000);
+/** Hạn mức chuyển đi (mô phỏng): tổng các lệnh chuyển trong một ngày. Khoản nhận không giới hạn. */
+export const DAILY_OUT_LIMIT = 100_000_000;
+/** Giới hạn tốc độ: số lệnh tạo trong một phút cho mỗi người dùng. */
+export const MAX_PER_MINUTE = 10;
+/** Lệnh giống hệt lệnh trước (cùng người nhận, số tiền, nội dung) trong khoảng này: hỏi lại trước khi ghi. */
+export const DUPLICATE_WINDOW_MS = 60_000;
+/** Bỏ ký tự điều khiển / vô hình (NUL làm Postgres lỗi 500). */
+const clean = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]/gu, '') : v);
+/** Số tài khoản dán từ tin nhắn ngân hàng thường có dấu cách, chấm, gạch: tự bỏ. */
+const cleanAccount = (v: unknown) => (typeof v === 'string' ? v.replace(/[\s.\-]/g, '') : v);
 const LabelZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+|income_(salary|repay|refund|gift|other))$/);
 const Body = z.object({
   direction: z.enum(['out', 'in']),
   counterparty: z.object({
-    name: z.string().trim().min(1, 'Nhập tên người nhận.').max(60),
+    name: z.preprocess(clean, z.string().trim().min(1, 'Nhập tên người nhận.').max(60)),
     bankCode: z.string().max(16),
-    account: z.string().trim().regex(/^\d{4,19}$/, 'Số tài khoản gồm 4 đến 19 chữ số.'),
+    account: z.preprocess(cleanAccount, z.string().regex(/^\d{4,19}$/, 'Số tài khoản gồm 4 đến 19 chữ số.')),
   }),
   amount: Money,
-  note: z.string().trim().max(120).optional().default(''),
+  note: z.preprocess(clean, z.string().trim().max(120)).optional().default(''),
   at: z
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -53,12 +63,22 @@ const Body = z.object({
 });
 const KEY_RE = /^(.*) · (.+) •••• (\d{4})$/;
 
+/** Lệnh tạo gần đây của một người dùng (bộ nhớ tiến trình, theo từng app): đủ cho giới hạn tốc độ và cảnh báo trùng của bản demo. */
+type Recent = { at: number; sig: string; time: string };
+const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
+
 function nowHHMM(): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
 }
 
 export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGateway): Router {
   const r = Router();
+  const recentByUser = new Map<string, Recent[]>();
+  const recentOf = (userId: string, now: number): Recent[] => {
+    const list = (recentByUser.get(userId) ?? []).filter((x) => now - x.at < Math.max(60_000, DUPLICATE_WINDOW_MS));
+    recentByUser.set(userId, list);
+    return list;
+  };
   const limiter = rateLimit({
     windowMs: 10 * 60 * 1000,
     limit: 60,
@@ -149,11 +169,39 @@ export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGatew
 
   r.post('/transfers', auth, limiter, idempotent(repo, 'transfers'), async (req, res) => {
     const userId = userIdOf(res);
-    const b = Body.extend({ label: LabelZ, suggested_label: LabelZ.optional() }).parse(req.body);
+    const b = Body.extend({ label: LabelZ, suggested_label: LabelZ.optional(), confirm_duplicate: z.boolean().optional() }).parse(req.body);
     const c = await context(userId, b);
     const income = b.direction === 'in';
     if (income !== isIncomeLabel(b.label as TransferLabelKey)) throw new HttpError(400, 'invalid_label', income ? 'Khoản nhận cần nhãn thu.' : 'Khoản chuyển cần danh mục chi.');
     if (!income && !c.categories.some((x) => x.key === b.label)) throw new HttpError(400, 'invalid_label', 'Danh mục không tồn tại.');
+    const now = Date.now();
+    const recent = recentOf(userId, now);
+    if (recent.filter((x) => now - x.at < 60_000).length >= MAX_PER_MINUTE)
+      throw new HttpError(429, 'too_many_transfers', `Bạn vừa tạo ${MAX_PER_MINUTE} lệnh trong một phút. Đợi một chút rồi thử lại nhé.`);
+    const sig = `${b.direction}|${c.counterpartyKey}|${b.amount}|${b.note}`;
+    const dup = recent.find((x) => x.sig === sig && now - x.at < DUPLICATE_WINDOW_MS);
+    if (dup && !b.confirm_duplicate)
+      throw new HttpError(
+        409,
+        'possible_duplicate',
+        `Bạn vừa ${income ? 'ghi khoản nhận' : 'chuyển'} ${vnd(b.amount)} ${income ? 'từ' : 'cho'} ${c.name} lúc ${dup.time}. Có chắc muốn ghi thêm lệnh nữa không?`,
+      );
+    if (!income) {
+      const sentToday = c.history
+        .filter((t) => !t.isIncome && t.date === c.today && t.merchant && KEY_RE.test(t.merchant))
+        .reduce((sum, t) => sum + t.amount, 0);
+      if (sentToday + b.amount > DAILY_OUT_LIMIT) {
+        const left = Math.max(0, DAILY_OUT_LIMIT - sentToday);
+        throw new HttpError(
+          400,
+          'daily_limit',
+          left > 0
+            ? `Hạn mức chuyển mỗi ngày là ${vnd(DAILY_OUT_LIMIT)}. Hôm nay bạn còn chuyển được ${vnd(left)}.`
+            : `Hôm nay bạn đã dùng hết hạn mức chuyển ${vnd(DAILY_OUT_LIMIT)}. Mai thử lại nhé.`,
+        );
+      }
+    }
+    recent.push({ at: now, sig, time: nowHHMM() });
     const tx = await repo.addTransaction({
       userId,
       amount: b.amount,
