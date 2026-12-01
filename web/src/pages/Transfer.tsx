@@ -3,6 +3,10 @@ import {
   formatVND,
   type BankInfo,
   type LabelSignalKind,
+  type ScamPurpose,
+  type TransferCheckRequest,
+  type TransferCheckResponse,
+  type TransferRisk,
   type TransferCreateResponse,
   type TransferDirection,
   type TransferLabelKey,
@@ -13,12 +17,15 @@ import { api, ApiRequestError } from '../api';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
+import { Vi } from '../components/Vi';
 import { navigate } from '../router';
 
 /**
  * /transfer: chuyển / nhận tiền MÔ PHỎNG để xem một khoản thu chi mới được ghi và xếp nhãn ra sao. Trong lúc nhập, Ví gợi
  * ý nhãn và nói rõ vì sao (đã từng gán cho người này, nội dung, khung giờ, khoản lặp hằng tháng, ngày lương…). Người dùng
  * đổi nhãn thì lần sau Ví gợi ý theo lựa chọn đó. Không có tiền thật nào được chuyển.
+ * Khoản chuyển lệch hẳn thói quen (tài khoản mới, lớn bất thường, giữa đêm…) thì Ví hỏi nhanh vài câu trước khi xác nhận;
+ * thấy dấu hiệu lừa thì đưa cảnh báo đúng kịch bản và chờ 30 giây mới cho "Vẫn chuyển" (ADR-026).
  */
 
 const TIMES = [
@@ -27,6 +34,18 @@ const TIMES = [
   { at: '12:15', label: '12:15 trưa' },
   { at: '15:00', label: '15:00 chiều' },
   { at: '19:30', label: '19:30 tối' },
+  { at: '22:30', label: '22:30 đêm' },
+];
+/** Tình huống mẫu: một khoản chuyển giống các vụ giả danh công an, để xem Ví hỏi chuyện. */
+const SUSPICIOUS = { name: 'NGUYEN VAN HUNG', bankCode: 'MB', account: '0912345678', amount: '15000000', note: 'nop tien xac minh', at: '22:30' };
+const PURPOSES: { key: ScamPurpose; text: string }[] = [
+  { key: 'family', text: 'Người thân, bạn bè nhờ' },
+  { key: 'shopping', text: 'Mua hàng, đặt cọc' },
+  { key: 'invest', text: 'Đầu tư, kiếm thêm' },
+  { key: 'job', text: 'Việc làm, làm nhiệm vụ' },
+  { key: 'authority', text: 'Cơ quan nhà nước yêu cầu' },
+  { key: 'account', text: 'Hoàn tiền, mở khoá tài khoản' },
+  { key: 'other', text: 'Việc khác' },
 ];
 const QUICK = [50_000, 100_000, 200_000, 500_000];
 const KIND_ICON: Record<LabelSignalKind, string> = {
@@ -80,7 +99,12 @@ export function Transfer() {
   const [f, setF] = useState<Form>(EMPTY);
   const [sug, setSug] = useState<TransferSuggestResponse | null>(null);
   const [label, setLabel] = useState<TransferLabelKey | null>(null);
-  const [step, setStep] = useState<'form' | 'review' | 'done'>('form');
+  const [step, setStep] = useState<'form' | 'review' | 'done' | 'kept'>('form');
+  /** Kết quả bước Ví hỏi nhanh (khoản lệch thói quen). */
+  const [check, setCheck] = useState<TransferCheckResponse | null>(null);
+  const [purpose, setPurpose] = useState<ScamPurpose | null>(null);
+  /** Đếm ngược trước khi bấm được "Vẫn chuyển". */
+  const [wait, setWait] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Server hỏi lại vì vừa có lệnh giống hệt (409 possible_duplicate). */
@@ -102,6 +126,17 @@ export function Transfer() {
     () => ({ direction: dir, counterparty: { name: f.name.trim(), bankCode: f.bankCode, account: f.account }, amount, note: f.note.trim(), ...(f.at ? { at: f.at } : {}) }),
     [dir, f, amount],
   );
+
+  // Đổi thông tin lệnh thì câu trả lời cũ không còn đúng.
+  useEffect(() => {
+    setCheck(null);
+    setWait(0);
+  }, [body]);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
 
   // Gợi ý nhãn cập nhật khi nhập (chờ 350 ms sau lần gõ cuối).
   useEffect(() => {
@@ -137,13 +172,20 @@ export function Transfer() {
     setError(null);
     setDup(null);
     try {
-      const r = await api.transfer({ ...body, label, suggested_label: sug.suggestion.label, ...(confirmDuplicate ? { confirm_duplicate: true } : {}) });
+      const r = await api.transfer({
+        ...body,
+        label,
+        suggested_label: sug.suggestion.label,
+        ...(confirmDuplicate ? { confirm_duplicate: true } : {}),
+        ...(check ? { risk_checked: true } : {}),
+      });
       setDone(r);
       setStep('done');
       loadRecent();
       void refresh();
     } catch (e) {
-      if (e instanceof ApiRequestError && e.status === 409 && !confirmDuplicate) setDup(e.message);
+      if (e instanceof ApiRequestError && e.status === 409 && !check && sug.risk.level === 'hold') setError(e.message);
+      else if (e instanceof ApiRequestError && e.status === 409 && !confirmDuplicate) setDup(e.message);
       else setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -157,7 +199,44 @@ export function Transfer() {
     setLabel(null);
     setDone(null);
     setForGroup(false);
+    setCheck(null);
+    setPurpose(null);
+    setWait(0);
   };
+
+  const ask = async (answers: TransferCheckRequest['answers']) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.transferCheck({ ...body, answers });
+      setCheck(r);
+      setPurpose(answers.purpose);
+      setWait(r.holdSeconds);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (step === 'kept') {
+    return (
+      <div className="flex h-full flex-col">
+        <PageHeader title="Đã dừng lệnh" onBack={reset} />
+        <div className="flex flex-1 flex-col items-center overflow-y-auto px-5 pb-10 pt-8 text-center">
+          <Vi mood="calm" size={112} />
+          <p className="mt-4 text-[14px] font-semibold text-body">Bạn đã giữ lại</p>
+          <p className="num mt-1 text-[30px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(amount)}</p>
+          <p className="mt-3 max-w-[300px] text-[14px] leading-relaxed text-body">
+            Lệnh chưa được ghi. Nếu đã lỡ chuyển ở nơi khác, báo ngay cho ngân hàng hoặc ví của bạn để được hỗ trợ chặn tiền càng sớm càng tốt.
+          </p>
+          <button onClick={reset} className="press mt-6 min-h-[48px] w-full max-w-[320px] rounded-well bg-primary text-[15px] font-bold text-white shadow-cta hover:bg-accent">
+            Về trang chuyển tiền
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (step === 'done' && done) {
     const t = done.transfer;
@@ -223,6 +302,13 @@ export function Transfer() {
 
   if (step === 'review' && sug && label) {
     const chosen = sug.options.find((o) => o.label === label)?.labelText ?? label;
+    const guard = dir === 'out' && sug.risk.level !== 'none';
+    const stop = guard && check?.verdict === 'stop';
+    const locked = guard && (!check || wait > 0);
+    const purposeText = PURPOSES.find((p) => p.key === purpose)?.text.toLowerCase() ?? 'chưa rõ';
+    const sms = check
+      ? `sms:?&body=${encodeURIComponent(`Mình sắp chuyển ${formatVND(amount)} cho một tài khoản mới, lý do: ${purposeText}. Ví nhắc là "${check.title}". Bạn gọi lại cho mình trước khi mình chuyển được không?`)}`
+      : '';
     return (
       <div className="flex h-full flex-col">
         <PageHeader title="Xác nhận" onBack={() => setStep('form')} />
@@ -236,7 +322,9 @@ export function Transfer() {
               <Row k="Nhãn" v={chosen} strong />
             </dl>
           </div>
-          {dir === 'out' && (
+          {guard && !check && <GuardAsk risk={sug.risk} busy={busy} onSubmit={(a) => void ask(a)} />}
+          {guard && check && <GuardResult check={check} sms={sms} onKeep={() => setStep('kept')} />}
+          {dir === 'out' && !stop && (
             <label className="flex cursor-pointer items-center gap-3 rounded-panel bg-white p-4 shadow-panel">
               <span className="min-w-0 flex-1">
                 <span className="block text-[14.5px] font-bold text-heading">Đây là khoản trả cho cả nhóm</span>
@@ -265,13 +353,17 @@ export function Transfer() {
               </div>
             </div>
           )}
-          <button
-            onClick={() => void submit()}
-            disabled={busy || !!dup}
-            className="press min-h-[50px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent disabled:opacity-50"
-          >
-            {busy ? 'Đang xử lý…' : dir === 'out' ? 'Xác nhận chuyển (mô phỏng)' : 'Ghi khoản nhận'}
-          </button>
+          {!(guard && !check) && (
+            <button
+              onClick={() => void submit()}
+              disabled={busy || !!dup || locked}
+              className={`press min-h-[50px] w-full rounded-well text-[16px] font-bold disabled:opacity-50 ${
+                stop ? 'border border-line bg-white text-heading hover:border-primary/40' : 'bg-primary text-white shadow-cta hover:bg-accent'
+              }`}
+            >
+              {busy ? 'Đang xử lý…' : stop ? (wait > 0 ? `Vẫn chuyển (chờ ${wait} giây)` : 'Vẫn chuyển') : dir === 'out' ? 'Xác nhận chuyển (mô phỏng)' : 'Ghi khoản nhận'}
+            </button>
+          )}
           <p className="text-center text-[12px] text-body">Không có tiền thật được chuyển. Khoản này được ghi vào sổ để xem cách Ví xếp nhãn.</p>
         </div>
       </div>
@@ -323,6 +415,21 @@ export function Transfer() {
               ))}
             </div>
           </section>
+        )}
+
+        {dir === 'out' && (
+          <button
+            type="button"
+            onClick={() => setF(SUSPICIOUS)}
+            className="press flex w-full items-center gap-3 rounded-panel border border-gold/40 bg-goldsoft px-4 py-3 text-left"
+          >
+            <Icon name="shield" size={20} className="shrink-0 text-goldink" duo={false} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-bold text-heading">Thử một khoản chuyển đáng ngờ</span>
+              <span className="block text-[12.5px] leading-snug text-body">15 triệu tới tài khoản lạ lúc 22:30, xem Ví hỏi chuyện ra sao.</span>
+            </span>
+            <Icon name="chevron-right" size={18} className="shrink-0 text-body" duo={false} />
+          </button>
         )}
 
         {dir === 'in' && (
@@ -536,5 +643,129 @@ function SuggestionCard({ sug, label, onPick, dir }: { sug: TransferSuggestRespo
         </p>
       )}
     </section>
+  );
+}
+
+/** Ví hỏi nhanh: lý do lệch thói quen (code tính) và 3 câu hỏi. */
+function GuardAsk({ risk, busy, onSubmit }: { risk: TransferRisk; busy: boolean; onSubmit: (a: TransferCheckRequest['answers']) => void }) {
+  const [purpose, setPurpose] = useState<ScamPurpose | null>(null);
+  const [guided, setGuided] = useState<boolean | null>(null);
+  const [secret, setSecret] = useState<boolean | null>(null);
+  const [text, setText] = useState('');
+  const ready = purpose !== null && guided !== null && secret !== null;
+  return (
+    <section className="rise-in rounded-panel border border-gold/40 bg-goldsoft p-4" style={{ '--i': 0 } as CSSProperties} aria-labelledby="guard-h">
+      <div className="flex items-center gap-3">
+        <Vi mood="worried" size={64} />
+        <div className="min-w-0">
+          <h2 id="guard-h" className="text-[16px] font-extrabold leading-snug text-heading">
+            Khoản này khác hẳn cách bạn thường chuyển
+          </h2>
+          <p className="mt-0.5 text-[13px] text-body">Trả lời nhanh 3 câu để Ví xem giúp nhé.</p>
+        </div>
+      </div>
+      <ul className="mt-3 space-y-1.5">
+        {risk.reasons.map((r) => (
+          <li key={r.kind} className="num flex gap-2 text-[13px] leading-snug text-heading">
+            <Icon name={r.kind === 'late' ? 'clock' : r.kind === 'note' ? 'edit' : r.kind === 'new_recipient' ? 'users' : 'trend'} size={16} className="mt-0.5 shrink-0 text-goldink" duo={false} />
+            {r.text}
+          </li>
+        ))}
+      </ul>
+      <fieldset className="mt-4">
+        <legend className="text-[13.5px] font-bold text-heading">Khoản này để làm gì?</legend>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {PURPOSES.map((p) => (
+            <Chip key={p.key} on={purpose === p.key} onClick={() => setPurpose(p.key)}>
+              {p.text}
+            </Chip>
+          ))}
+        </div>
+      </fieldset>
+      <YesNo label="Có ai đang hướng dẫn bạn chuyển qua điện thoại hay tin nhắn không?" value={guided} onChange={setGuided} />
+      <YesNo label="Họ có dặn bạn đừng kể với ai không?" value={secret} onChange={setSecret} />
+      <label className="mt-4 block">
+        <span className="text-[13.5px] font-bold text-heading">Kể thêm (không bắt buộc)</span>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value.slice(0, 300))}
+          rows={2}
+          placeholder="VD: bên công an gọi bảo nộp tiền để xác minh"
+          className="mt-1.5 w-full resize-none rounded-well border border-line bg-white px-3 py-2 text-[14.5px] text-heading focus:border-primary focus:outline-none"
+        />
+      </label>
+      <button
+        onClick={() => ready && onSubmit({ purpose: purpose!, guided: guided!, secret: secret!, ...(text.trim() ? { text: text.trim() } : {}) })}
+        disabled={!ready || busy}
+        className="press mt-3 min-h-[48px] w-full rounded-well bg-primary text-[15px] font-bold text-white shadow-cta hover:bg-accent disabled:opacity-40 disabled:shadow-none"
+      >
+        {busy ? 'Ví đang xem…' : 'Gửi câu trả lời'}
+      </button>
+    </section>
+  );
+}
+
+/** Kết quả: cảnh báo đúng kịch bản, việc nên làm ngay, nút dừng lệnh là nút chính. */
+function GuardResult({ check, sms, onKeep }: { check: TransferCheckResponse; sms: string; onKeep: () => void }) {
+  const stop = check.verdict === 'stop';
+  return (
+    <section
+      role={stop ? 'alert' : 'status'}
+      className={`rise-in rounded-panel p-4 ${stop ? 'border border-danger/30 bg-danger/5' : 'bg-mintsoft'}`}
+      style={{ '--i': 0 } as CSSProperties}
+    >
+      <div className="flex items-center gap-3">
+        <Vi mood={stop ? 'stressed' : 'calm'} size={64} />
+        <h2 className={`min-w-0 text-[17px] font-extrabold leading-snug ${stop ? 'text-dangerink' : 'text-mintink'}`}>{check.title}</h2>
+      </div>
+      <p className="mt-3 text-[14px] leading-relaxed text-heading">{check.why}</p>
+      <p className="mt-2 flex gap-2 rounded-well bg-white px-3 py-2.5 text-[14px] font-semibold leading-snug text-heading">
+        <Icon name="shield" size={18} className="mt-0.5 shrink-0 text-primary" duo={false} />
+        {check.action}
+      </p>
+      {stop && (
+        <div className="mt-3 flex flex-col gap-2">
+          <button onClick={onKeep} className="press min-h-[50px] rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent">
+            Không chuyển nữa
+          </button>
+          <a
+            href={sms}
+            className="press inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-well border border-line bg-white text-[14.5px] font-bold text-heading hover:border-primary/40 hover:text-primary"
+          >
+            <Icon name="send" size={17} duo={false} /> Nhắn người thân xem giúp
+          </a>
+          <p className="text-center text-[12px] text-body">Tin nhắn chỉ có số tiền và lý do, không kèm lịch sử chi tiêu của bạn.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`min-h-[36px] rounded-full px-3 text-[13px] font-semibold transition-colors ${on ? 'bg-primary text-white' : 'bg-white text-heading hover:bg-blush hover:text-primary'}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function YesNo({ label, value, onChange }: { label: string; value: boolean | null; onChange: (v: boolean) => void }) {
+  return (
+    <fieldset className="mt-4">
+      <legend className="text-[13.5px] font-bold leading-snug text-heading">{label}</legend>
+      <div className="mt-1.5 flex gap-1.5">
+        <Chip on={value === true} onClick={() => onChange(true)}>
+          Có
+        </Chip>
+        <Chip on={value === false} onClick={() => onChange(false)}>
+          Không
+        </Chip>
+      </div>
+    </fieldset>
   );
 }

@@ -9,6 +9,7 @@ import {
   isIncomeLabel,
   type CategoryKey,
   type RecentRecipient,
+  type TransferCheckResponse,
   type TransferCreateResponse,
   type TransferLabelKey,
   type TransfersRecentResponse,
@@ -23,6 +24,7 @@ import { buildCategoryViews } from '../services/budget';
 import { BANKS, bankOf } from '../services/bankLink';
 import { labelText, suggestLabel } from '../services/labelSuggest';
 import { evaluateAlert } from '../services/reallocation';
+import { checkAnswers, riskOf } from '../services/scamGuard';
 import { matchIncoming } from '../services/splitMatch';
 import { llmCategory, stripMerchant } from '../services/categorize';
 import type { LlmGateway } from '../llm/gateway';
@@ -105,7 +107,12 @@ export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGatew
     ];
     const name = b.counterparty.name.toUpperCase();
     const counterpartyKey = `${name} · ${bank.shortName} •••• ${b.counterparty.account.slice(-4)}`;
-    return { today, payday, cycle, categories, history, name, counterpartyKey, time: b.at ?? nowHHMM() };
+    const time = b.at ?? nowHHMM();
+    const risk =
+      b.direction === 'out'
+        ? riskOf({ amount: b.amount, counterpartyKey, time, note: b.note, history, budgets })
+        : ({ level: 'none', score: 0, reasons: [] } as const);
+    return { today, payday, cycle, categories, history, name, counterpartyKey, time, risk };
   }
 
   const view = (t: TransactionRow, categories: { key: CategoryKey; label: string }[]): TransferView => ({
@@ -167,14 +174,36 @@ export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGatew
           : (Object.entries(INCOME_LABELS) as [TransferLabelKey, string][]).map(([label, labelText]) => ({ label, labelText })),
       counterpartyKey: c.counterpartyKey,
       history: past[0] ? { count: past.length, lastDate: past[0].date, lastLabel: labelText(past[0].category as TransferLabelKey, c.categories) } : null,
+      risk: { ...c.risk, reasons: [...c.risk.reasons] },
     };
+    res.json(body);
+  });
+
+  // Ví hỏi nhanh khi khoản chuyển lệch thói quen: xếp câu trả lời vào kịch bản lừa, trả lời cảnh báo soạn sẵn đúng kịch bản.
+  const Answers = z.object({
+    purpose: z.enum(['family', 'shopping', 'invest', 'job', 'authority', 'account', 'other']),
+    guided: z.boolean(),
+    secret: z.boolean(),
+    text: z.preprocess(clean, z.string().trim().max(300)).optional(),
+  });
+  r.post('/transfers/check', auth, limiter, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = Body.extend({ answers: Answers }).parse(req.body);
+    const c = await context(userId, b);
+    const body: TransferCheckResponse = await checkAnswers(b.answers, c.name, llm);
+    req.log?.info({ scamCheck: { level: c.risk.level, verdict: body.verdict, scenario: body.scenario, source: body.source } }, 'scam_check');
     res.json(body);
   });
 
   r.post('/transfers', auth, limiter, idempotent(repo, 'transfers'), async (req, res) => {
     const userId = userIdOf(res);
-    const b = Body.extend({ label: LabelZ, suggested_label: LabelZ.optional(), confirm_duplicate: z.boolean().optional() }).parse(req.body);
+    const b = Body.extend({ label: LabelZ, suggested_label: LabelZ.optional(), confirm_duplicate: z.boolean().optional(), risk_checked: z.boolean().optional() }).parse(
+      req.body,
+    );
     const c = await context(userId, b);
+    if (c.risk.level === 'hold' && !b.risk_checked)
+      throw new HttpError(409, 'risk_check', 'Khoản này khác hẳn cách bạn thường chuyển. Trả lời nhanh vài câu của Ví trước khi chuyển nhé.');
+    if (b.risk_checked && c.risk.level !== 'none') req.log?.info({ scamCheck: { level: c.risk.level, proceeded: true } }, 'scam_check_proceeded');
     const income = b.direction === 'in';
     if (income !== isIncomeLabel(b.label as TransferLabelKey)) throw new HttpError(400, 'invalid_label', income ? 'Khoản nhận cần nhãn thu.' : 'Khoản chuyển cần danh mục chi.');
     if (!income && !c.categories.some((x) => x.key === b.label)) throw new HttpError(400, 'invalid_label', 'Danh mục không tồn tại.');

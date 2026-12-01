@@ -1079,6 +1079,38 @@ export interface TransferSuggestResponse {
   /** Tên hiển thị của người nhận / người gửi, vd "TRAN THI MAI · Vietcombank •••• 1234". */
   counterpartyKey: string;
   history: { count: number; lastDate: string; lastLabel: string } | null;
+  /** Mức lệch thói quen của khoản chuyển đi (code tính). Khoản nhận luôn 'none'. */
+  risk: TransferRisk;
+}
+/** Lá chắn lừa đảo theo thói quen (ADR-026). */
+export type TransferRiskKind = 'new_recipient' | 'size' | 'budget_share' | 'late' | 'note';
+export interface TransferRiskReason {
+  kind: TransferRiskKind;
+  weight: number;
+  text: string;
+}
+export interface TransferRisk {
+  /** none: chuyển bình thường. ask: Ví hỏi nhanh trước khi xác nhận. hold: như ask, và POST /transfers cần `risk_checked`. */
+  level: 'none' | 'ask' | 'hold';
+  score: number;
+  reasons: TransferRiskReason[];
+}
+export type ScamPurpose = 'family' | 'shopping' | 'invest' | 'job' | 'authority' | 'account' | 'other';
+export type ScamScenario = 'police' | 'account' | 'investment' | 'job' | 'family' | 'shopping';
+/** POST /api/transfers/check: câu trả lời cho các câu Ví hỏi. */
+export interface TransferCheckRequest extends TransferSuggestRequest {
+  answers: { purpose: ScamPurpose; guided: boolean; secret: boolean; text?: string };
+}
+export interface TransferCheckResponse {
+  /** stop: có dấu hiệu lừa, khuyên dừng (vẫn chuyển được sau holdSeconds giây). ok: chưa thấy dấu hiệu. */
+  verdict: 'stop' | 'ok';
+  scenario: ScamScenario | null;
+  title: string;
+  why: string;
+  action: string;
+  holdSeconds: number;
+  /** Kịch bản do luật từ khoá hay do model chọn nhãn. */
+  source: 'rules' | 'model' | null;
 }
 export interface TransferCreateRequest extends TransferSuggestRequest {
   label: TransferLabelKey;
@@ -1089,6 +1121,8 @@ export interface TransferCreateRequest extends TransferSuggestRequest {
    * Lệnh chuyển đi còn bị 429 `too_many_transfers` (quá 10 lệnh/phút) và 400 `daily_limit` (quá 100.000.000đ/ngày).
    */
   confirm_duplicate?: boolean;
+  /** Đã qua bước Ví hỏi nhanh. Khoản có risk.level = 'hold' thiếu cờ này bị 409 `risk_check`. */
+  risk_checked?: boolean;
 }
 export interface TransferView {
   id: string;

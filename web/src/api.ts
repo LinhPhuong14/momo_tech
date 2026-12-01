@@ -50,6 +50,8 @@ import type {
   BankLinkConfirmRequest,
   LinkedBank,
   TransferSuggestRequest,
+  TransferCheckRequest,
+  TransferCheckResponse,
   TransferSuggestResponse,
   TransferCreateRequest,
   TransferCreateResponse,
@@ -309,6 +311,7 @@ export const api = {
   bankLinkConfirm: (b: BankLinkConfirmRequest) => call<LinkedBank>('/banks/link/confirm', post(b)),
   bankUnlink: (id: string) => call<void>(`/banks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   transferSuggest: (b: TransferSuggestRequest) => call<TransferSuggestResponse>('/transfers/suggest', post(b)),
+  transferCheck: (b: TransferCheckRequest) => call<TransferCheckResponse>('/transfers/check', post(b)),
   transfer: (b: TransferCreateRequest) => money<TransferCreateResponse>('/transfers', b),
   transfersRecent: () => call<TransfersRecentResponse>('/transfers/recent'),
   /** Tài khoản demo: bù giao dịch cho các ngày đã trôi qua theo nhịp chi của chính người dùng. */
