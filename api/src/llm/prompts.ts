@@ -2,7 +2,7 @@
  * Prompt tập trung một chỗ để Linh tinh chỉnh + có version để so eval.
  * Đổi prompt → tăng PROMPT_VERSION → chạy lại `npm run eval:intent`.
  */
-export const PROMPT_VERSION = 'v8-2026-11-30'; // v8: đổi hạn mức trong chat (propose_budget_change, người dùng xác nhận) // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
+export const PROMPT_VERSION = 'v9-2026-12-01'; // v9: từ chối đầu tư/coin/vàng/thuế/vay; nếu-thì và dự báo trả bằng mô phỏng (QC 30/11) // v8: đổi hạn mức trong chat (propose_budget_change, người dùng xác nhận) // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
 
 export const INTENT_SYSTEM = `Bạn là bộ phân loại ý định cho trợ lý ngân sách cá nhân tiếng Việt.
 Người dùng có thể gõ không dấu, viết tắt, teencode ("150k", "1tr2", "2 củ").

@@ -6,6 +6,8 @@ export class HttpError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Lỗi theo từng ô nhập (web hiện ngay dưới ô), như lỗi zod. */
+    readonly fields?: Record<string, string>,
   ) {
     super(message);
   }

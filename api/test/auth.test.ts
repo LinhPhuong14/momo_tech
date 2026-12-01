@@ -68,12 +68,13 @@ describe('POST /api/auth/login (FLOW 1.3)', () => {
     expect(r2.body.has_budget).toBe(true);
   });
 
-  it('401 sai mật khẩu, 404 chưa có tài khoản', async () => {
+  // QC 30/11 AUTH-LOGIN-ENUM: email chưa có và sai mật khẩu trả cùng một lỗi (trước đây 404 riêng, lộ email đã đăng ký)
+  it('[AUTH-LOGIN-ENUM] sai mật khẩu và email chưa có trả cùng 401 invalid_credentials', async () => {
     await register(anh).expect(201);
     const wrong = await login({ email: 'minhanh@example.com', password: 'sai-roi' }).expect(401);
-    expect(wrong.body.error.message).toBe('Email hoặc mật khẩu không đúng');
-    const none = await login({ email: 'chua-co@example.com', password: 'abc123' }).expect(404);
-    expect(none.body.error.message).toBe('Chưa có tài khoản với email này');
+    const none = await login({ email: 'chua-co@example.com', password: 'abc123' }).expect(401);
+    expect(wrong.body).toEqual(none.body);
+    expect(none.body.error).toEqual({ code: 'invalid_credentials', message: 'Email hoặc mật khẩu chưa đúng.' });
   });
 
   it('demo1@test.com / demo123 mở bản sao riêng mỗi lần đăng nhập', async () => {
@@ -96,7 +97,7 @@ describe('POST /api/auth/login (FLOW 1.3)', () => {
 
   it('DEMO_MODE tắt: email demo không đăng nhập được', async () => {
     built = createApp({ cfg: loadConfig({ DEMO_MODE: 'false' }) });
-    await login({ email: 'demo1@test.com', password: 'demo123' }).expect(404);
+    await login({ email: 'demo1@test.com', password: 'demo123' }).expect(401);
   });
 });
 

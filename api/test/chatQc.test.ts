@@ -1,0 +1,38 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import { INVEST_REPLY } from '../src/agent/router';
+
+// QC 30/11: CHAT-crypto_advice, CHAT-whatif, CHAT-forecast
+describe('trợ lý: đầu tư, nếu-thì, dự báo', () => {
+  async function chat(message: string) {
+    const { app } = createApp({ cfg: loadConfig() });
+    const login = await request(app).post('/api/demo/clone').send({ account: 'demo2' }).expect(201);
+    return (await request(app).post('/api/chat').set({ Authorization: `Bearer ${login.body.token}` }).send({ message, session_id: 'qc' }).expect(200)).body;
+  }
+
+  it.each(['Có nên mua bitcoin 50tr không?', 'co nen mua btc 50tr ko', 'Nên đầu tư chứng khoán không?', 'Tháng này vay tín chấp 20 triệu được không?'])(
+    '[CHAT-crypto_advice] từ chối lịch sự, không gợi ý mua sắm: %s',
+    async (m) => {
+      const r = await chat(m);
+      expect(r.intent).toBe('out_of_scope');
+      expect(r.recommendation_cards).toBeNull();
+      expect(r.reply).toBe(INVEST_REPLY);
+    },
+  );
+
+  it.each(['Nếu mua giày 500k thì sao?', 'neu mua giay 500k thi sao'])('[CHAT-whatif] trả tác động lên cuối kỳ bằng mô phỏng: %s', async (m) => {
+    const r = await chat(m);
+    expect(r.intent).toBe('financial_query');
+    expect(r.recommendation_cards).toBeNull();
+    expect(r.reply).toContain('Nếu chi thêm 500.000đ cho Mua sắm');
+    expect(r.reply).toMatch(/dự kiến cuối kỳ bạn chi khoảng [\d.]+đ \(thay vì [\d.]+đ\)/);
+  });
+
+  it.each(['Dự báo cuối tháng?', 'du bao cuoi thang', 'Cứ chi thế này thì cuối tháng có vượt không?'])('[CHAT-forecast] trả chi dự kiến cuối kỳ, không phải số dư tĩnh: %s', async (m) => {
+    const r = await chat(m);
+    expect(r.intent).toBe('financial_query');
+    expect(r.reply).toMatch(/dự kiến chi khoảng [\d.]+đ trên ngân sách linh hoạt [\d.]+đ/);
+  });
+});

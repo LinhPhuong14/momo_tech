@@ -1,0 +1,60 @@
+import { CATEGORY_LABELS, formatVND, simSummary, type CategoryKey, type SimSummary } from '@app/shared';
+import type { Repo } from '../data/types';
+import { categoryFromText, SIM_FORECAST, SIM_WHATIF } from '../llm/intent';
+import { parseMoney } from '../lib/money';
+import { normalizeVN } from '../lib/text';
+import { addDays, cycleOf, todayVN } from '../lib/time';
+import { buildSimModel, HISTORY_DAYS } from '../services/spendSim';
+
+/**
+ * Câu "nếu chi thêm X thì sao" và "dự báo cuối tháng" (QC 30/11: CHAT-whatif, CHAT-forecast): trả lời bằng chính bộ
+ * mô phỏng của màn Mô phỏng (`simSummary`), không trả số dư tĩnh. Số liệu do code tính, chạy cả khi không có LLM.
+ */
+export type SimAsk = 'whatif' | 'forecast';
+
+export function detectSimAsk(message: string): SimAsk | null {
+  const n = normalizeVN(message);
+  if (SIM_WHATIF.test(n) && parseMoney(message) !== null) return 'whatif';
+  if (SIM_FORECAST.test(n)) return 'forecast';
+  return null;
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
+export async function simReply(repo: Repo, userId: string, ask: SimAsk, message: string): Promise<{ reply: string; amounts: number[] }> {
+  const today = todayVN();
+  const cycle = cycleOf(await repo.getPayday(userId));
+  const [budgets, txns] = await Promise.all([repo.listBudgets(userId, cycle.of(today)), repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)]);
+  const model = buildSimModel({ userId, today, cycle, budgets, txns, target: 'current' });
+  const base = simSummary(model);
+  if (base.flexibleBudget === null) {
+    return { reply: 'Bạn chưa đặt ngân sách kỳ này nên Ví chưa dự báo được. Đặt hạn mức cho vài danh mục rồi hỏi lại nhé.', amounts: [] };
+  }
+  const tail = (s: SimSummary) => {
+    const left = s.savingsAmount ?? 0;
+    return left >= 0 ? `còn dư khoảng ${formatVND(left)}${s.savingsPotentialPct !== null ? ` (tiềm năng tiết kiệm ${pct(s.savingsPotentialPct)})` : ''}` : `vượt khoảng ${formatVND(-left)}`;
+  };
+
+  if (ask === 'forecast') {
+    const keep = base.keepWithinProb;
+    return {
+      reply:
+        `Theo nhịp chi hiện tại, tới hết ${ddmm(base.periodEnd)} bạn dự kiến chi khoảng ${formatVND(base.projectedSpend)} trên ngân sách linh hoạt ${formatVND(base.flexibleBudget)}: ${tail(base)}.` +
+        (keep !== null ? ` Khả năng giữ trong ngân sách khoảng ${pct(keep)}.` : '') +
+        ' Mở màn Mô phỏng để thử bớt chi hoặc thêm khoản sắp tới.',
+      amounts: [base.projectedSpend, base.flexibleBudget, Math.abs(base.savingsAmount ?? 0), base.spentSoFar],
+    };
+  }
+
+  const amount = parseMoney(message)!;
+  const cat: CategoryKey = categoryFromText(normalizeVN(message)) ?? 'shopping';
+  const withIt = simSummary(model, { planned: [{ amount, category: cat, date: today, label: 'Khoản đang tính' }] });
+  const label = CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS] ?? 'Mua sắm';
+  return {
+    reply:
+      `Nếu chi thêm ${formatVND(amount)} cho ${label} hôm nay: dự kiến cuối kỳ bạn chi khoảng ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ${tail(withIt)} so với ngân sách linh hoạt ${formatVND(base.flexibleBudget)}.` +
+      (withIt.keepWithinProb !== null ? ` Khả năng giữ trong ngân sách còn khoảng ${pct(withIt.keepWithinProb)}.` : ''),
+    amounts: [amount, withIt.projectedSpend, base.projectedSpend, Math.abs(withIt.savingsAmount ?? 0), base.flexibleBudget],
+  };
+}

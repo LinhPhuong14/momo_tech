@@ -55,13 +55,25 @@ const CAT_WORDS: [CategoryKey, string[]][] = [
   ['other', ['khac']],
 ];
 
-function categoryFromText(s: string): CategoryKey | null {
+export function categoryFromText(s: string): CategoryKey | null {
   for (const [key, words] of CAT_WORDS) if (has(s, words)) return key;
   return null;
 }
 
+/** Đầu tư, coin, vàng, chứng khoán, thuế, vay: ngoài phạm vi (QC 30/11, CHAT-crypto_advice), không phải gợi ý mua sắm. */
+export const INVEST = /\b(dau tu|coin|crypto|tien ao|tien dien tu|bitcoin|btc|eth|usdt|chung khoan|co phieu|trai phieu|chung chi quy|quy dau tu|forex|ngoai hoi|mua vang|tich tru vang|vang (mieng|nhan|sjc|9999)|luot song|bat day|thue thu nhap|quyet toan thue|khai thue|vay (tien|ngan hang|tin chap|the chap|mua nha|mua xe|online)|khoan vay|lai suat vay|vay no)\b/;
+
+/** "Nếu mua X thì sao" (kèm số tiền) và "dự báo cuối tháng": câu tài chính, trả lời bằng mô phỏng (chat/simReply.ts). */
+export const SIM_WHATIF = /\b(neu|gia su|gia nhu|lo nhu|trong truong hop)\b.{0,40}\b(mua|chi|tieu|tra|dat|di|an|thue|sam)\b/;
+export const SIM_FORECAST =
+  /\b(du bao|du doan|uoc tinh|du kien|nhu nay thi|the nay thi|toc do nay|nhip nay)\b|\b(cuoi (thang|ky)|het (thang|ky))\b.{0,30}\b(con (bao nhieu|lai|du)|co (vuot|du|bi vuot)|vuot khong|du khong|ra sao|the nao|bao nhieu)\b/;
+
 export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
   const s = normalizeVN(text);
+  if (INVEST.test(s)) return { intent: 'out_of_scope', intentType: null, maxBudget: null, categoryHint: null, topic: null };
+  if ((SIM_WHATIF.test(s) && parseMoney(text) !== null) || SIM_FORECAST.test(s)) {
+    return { intent: 'financial_query', intentType: null, maxBudget: parseMoney(text), categoryHint: categoryFromText(s), topic: 'overview' };
+  }
   const money = parseMoney(text);
   const isGrocery = has(s, W.grocery);
   const isProduct = has(s, W.product);

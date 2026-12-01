@@ -4,6 +4,7 @@ import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { addDays, setDemoDayOffset, todayVN } from '../src/lib/time';
 import { coinsEarned, dayXp, judgeDay, petMood, petStage, tally, votesNeeded, type MemberDay } from '../src/services/group';
+import { JoinGuard } from '../src/routes/group';
 
 const md = (spent: number, exception: MemberDay['exception'] = null, active = true): MemberDay => ({ userId: 'u', cap: 200_000, spent, active, exception });
 
@@ -236,5 +237,37 @@ describe('API chuỗi chung', () => {
     const { a, b } = await pair();
     await request(app).delete('/api/me').set(a.H).send({ password: 'matkhau1' }).expect(204);
     expect((await me(b)).body.group.members.map((m: { id: string }) => m.id)).toEqual([b.id]);
+  });
+});
+
+describe('[GRP-BRUTE] chặn đoán mã mời', () => {
+  it('mã mời mới 10 ký tự từ bảng chữ không dễ nhầm', async () => {
+    const { app } = createApp({ cfg: loadConfig() });
+    const reg = await request(app).post('/api/auth/register').send({ name: 'Mai', email: `mai.code${Date.now()}@example.com`, password: 'matkhau1' }).expect(201);
+    const r = await request(app).post('/api/groups').set({ Authorization: `Bearer ${reg.body.token}` }).send({ name: 'Nhà', daily_cap: 200_000 }).expect(201);
+    expect(r.body.group.invite_code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{10}$/);
+  });
+
+  it('lần thử thứ 11 trong giờ bị 429; sai 5 lần liên tiếp thì khoá 15 phút', () => {
+    let now = 0;
+    const g = new JoinGuard(() => now);
+    for (let i = 0; i < 10; i++) expect(g.attempt('u1', 'ip-a')).toBe(0);
+    expect(g.attempt('u1', 'ip-a')).toBeGreaterThan(0);
+    expect(g.attempt('u2', 'ip-a')).toBeGreaterThan(0); // cùng IP, người khác cũng bị chặn
+    expect(g.attempt('u3', 'ip-b')).toBe(0);
+    for (let i = 0; i < 5; i++) g.fail('u3');
+    expect(g.attempt('u3', 'ip-b')).toBe(900);
+    now += 15 * 60_000 + 1;
+    expect(g.attempt('u3', 'ip-b')).toBe(0);
+  });
+
+  it('qua API: mã sai nhiều lần trả 429 too_many_attempts', async () => {
+    const { app } = createApp({ cfg: loadConfig() });
+    const reg = await request(app).post('/api/auth/register').send({ name: 'Mai', email: `mai.brute${Date.now()}@example.com`, password: 'matkhau1' }).expect(201);
+    const H = { Authorization: `Bearer ${reg.body.token}` };
+    const codes = [];
+    for (let i = 0; i < 6; i++) codes.push((await request(app).post('/api/groups/join').set(H).send({ code: `ZZZZZZZZ${String(i).padStart(2, '2')}`.slice(0, 10) })).status);
+    expect(codes.slice(0, 5).every((s) => s === 404)).toBe(true);
+    expect(codes[5]).toBe(429);
   });
 });

@@ -45,6 +45,10 @@ import { EmailTakenError, type BudgetRow, type Repo, type TransactionPatch, type
 import type { LlmGateway } from '../llm/gateway';
 import { addDays, addMonths, cycleOf, previousMonth, todayVN, type Cycle } from '../lib/time';
 import { hashPassword, MAX_PASSWORD_BYTES, safeEqual, verifyPassword } from '../lib/password';
+import { LoginBackoff } from '../lib/loginBackoff';
+
+/** Hash bcrypt của một chuỗi ngẫu nhiên: so khi email chưa có, để thời gian trả lời giống hệt sai mật khẩu. */
+const DUMMY_HASH = '$2b$10$YqApYYi4iVQAPELC1h2V1um02w43h8.XIv1K1hhI0ILIFxbLGp/vu';
 import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
@@ -87,8 +91,7 @@ const IMPORT_MONTHS_BACK = 12;
 // Câu chữ theo FLOW 1.2–1.3 (bảng Error cases), web hiện nguyên văn.
 const MSG = {
   taken: 'Email này đã được đăng ký. Thử đăng nhập?',
-  wrongPassword: 'Email hoặc mật khẩu không đúng',
-  noAccount: 'Chưa có tài khoản với email này',
+  invalid: 'Email hoặc mật khẩu chưa đúng.',
 };
 
 const TxBody = z.object({
@@ -134,6 +137,21 @@ export function buildRouter(d: Deps): Router {
       console.error('[demo] seed group failed', e);
     }
   }
+  // Mỗi lần tạo bản demo ghi cả tài khoản và lịch sử vào DB: giới hạn theo IP để không bị tạo hàng loạt
+  const cloneHits = new Map<string, number[]>();
+  function limitDemoClone(ip: string) {
+    const max = d.cfg.DEMO_CLONE_PER_10MIN;
+    if (!max) return;
+    const now = Date.now();
+    const list = (cloneHits.get(ip) ?? []).filter((t) => now - t < 600_000);
+    if (list.length >= max) {
+      const wait = Math.ceil((list[0]! + 600_000 - now) / 60_000);
+      throw new HttpError(429, 'demo_rate_limited', `Bạn đã mở bản demo ${max} lần trong 10 phút. Đợi khoảng ${wait} phút rồi thử lại, hoặc dùng tiếp bản demo đang mở.`);
+    }
+    list.push(now);
+    cloneHits.set(ip, list);
+    if (cloneHits.size > 10_000) cloneHits.clear();
+  }
   async function demoClone(template: 'demo1' | 'demo2') {
     const user = await d.repo.cloneDemo(template);
     await withDemoGroup(user);
@@ -163,6 +181,25 @@ export function buildRouter(d: Deps): Router {
     skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
     message: { error: { code: 'rate_limited', message: 'Bạn thử hơi nhiều lần, đợi vài phút rồi thử lại nhé.' } },
   });
+  // Đăng ký: thêm giới hạn riêng theo IP (không có hệ thống gửi mail nên vẫn báo 409 khi trùng email, xem ADR)
+  const registerLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
+    message: { error: { code: 'rate_limited', message: 'Bạn tạo tài khoản hơi nhiều lần, đợi một lúc rồi thử lại nhé.' } },
+  });
+  const backoff = new LoginBackoff();
+  /** bcrypt chỉ đọc 72 byte đầu: mật khẩu dài hơn trả 400 rõ ràng thay vì lỗi máy chủ hay âm thầm cắt bớt. */
+  const rejectLongPassword = (body: unknown, ...fields: string[]) => {
+    for (const f of fields) {
+      const v = (body as Record<string, unknown> | undefined)?.[f];
+      if (typeof v === 'string' && Buffer.byteLength(v) > MAX_PASSWORD_BYTES) {
+        throw new HttpError(400, 'password_too_long', 'Mật khẩu quá dài, tối đa 72 ký tự không dấu.', { [f]: 'Mật khẩu quá dài, tối đa 72 ký tự không dấu' });
+      }
+    }
+  };
   const session = (u: UserRow, hasBudget: boolean) => ({
     token: signToken(u.id, d.cfg.JWT_SECRET),
     user: { id: u.id, name: u.name, email: u.email },
@@ -170,7 +207,8 @@ export function buildRouter(d: Deps): Router {
   });
   const hasBudget = async (userId: string) => (await d.repo.listBudgets(userId, (await cycleFor(userId)).current())).some((b) => (b.limit ?? 0) > 0);
 
-  r.post('/auth/register', authLimiter, async (req, res) => {
+  r.post('/auth/register', authLimiter, registerLimiter, async (req, res) => {
+    rejectLongPassword(req.body, 'password');
     const b = z
       .object({
         name: z.string({ error: 'Vui lòng nhập tên' }).trim().min(1, 'Vui lòng nhập tên').max(80, 'Tên tối đa 80 ký tự'),
@@ -198,18 +236,36 @@ export function buildRouter(d: Deps): Router {
     }
   });
 
+  /**
+   * Đăng nhập (QC 30/11, AUTH-LOGIN-ENUM): email chưa có và sai mật khẩu trả cùng một lỗi 401, cùng thời gian xử lý
+   * (vẫn chạy bcrypt với hash giả), để không dò được email nào đã đăng ký. Sai liên tiếp thì chờ theo (IP, email).
+   */
   r.post('/auth/login', authLimiter, async (req, res) => {
+    rejectLongPassword(req.body, 'password');
     const b = z
       .object({ email: Email, password: z.string({ error: 'Vui lòng nhập mật khẩu' }).min(1, 'Vui lòng nhập mật khẩu').max(128) })
       .parse(req.body);
+    const ip = req.ip ?? 'unknown';
+    const wait = backoff.retryAfter(ip, b.email);
+    if (wait > 0) {
+      res.setHeader('Retry-After', String(wait));
+      throw new HttpError(429, 'too_many_attempts', `Bạn nhập sai nhiều lần. Thử lại sau ${wait} giây nhé.`);
+    }
+    const invalid = () => {
+      backoff.fail(ip, b.email);
+      return new HttpError(401, 'invalid_credentials', MSG.invalid);
+    };
     const demo = Object.hasOwn(DEMO_LOGINS, b.email) ? DEMO_LOGINS[b.email] : undefined;
     if (demo && d.cfg.DEMO_MODE) {
-      if (!safeEqual(b.password, DEMO_PASSWORD)) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
+      if (!safeEqual(b.password, DEMO_PASSWORD)) throw invalid();
+      backoff.success(ip, b.email);
+      limitDemoClone(ip);
       return res.json(session(await demoClone(demo), true));
     }
     const user = await d.repo.findUserByEmail(b.email);
-    if (!user?.passwordHash) throw new HttpError(404, 'no_account', MSG.noAccount);
-    if (!(await verifyPassword(b.password, user.passwordHash))) throw new HttpError(401, 'wrong_password', MSG.wrongPassword);
+    const ok = await verifyPassword(b.password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user?.passwordHash || !ok) throw invalid();
+    backoff.success(ip, b.email);
     res.json(session(user, await hasBudget(user.id)));
   });
 
@@ -259,6 +315,7 @@ export function buildRouter(d: Deps): Router {
   });
 
   r.post('/me/password', auth, authLimiter, async (req, res) => {
+    rejectLongPassword(req.body, 'new_password', 'current_password');
     const u = await currentUser(res);
     const b = z.object({ current_password: z.unknown(), new_password: NewPassword }).parse(req.body);
     await checkPassword(u, b.current_password);
@@ -267,6 +324,7 @@ export function buildRouter(d: Deps): Router {
   });
 
   r.delete('/me', auth, authLimiter, async (req, res) => {
+    rejectLongPassword(req.body, 'password');
     const u = await currentUser(res);
     await checkPassword(u, (req.body as { password?: unknown } | undefined)?.password);
     await d.repo.deleteUser(u.id);
@@ -458,6 +516,7 @@ export function buildRouter(d: Deps): Router {
   r.post('/demo/clone', async (req, res) => {
     if (!d.cfg.DEMO_MODE) throw new HttpError(404, 'not_found', 'Tắt ở chế độ này');
     const { account } = z.object({ account: z.enum(['demo1', 'demo2']) }).parse(req.body);
+    limitDemoClone(req.ip ?? 'unknown');
     const user = await demoClone(account);
     res.status(201).json({ token: signToken(user.id, d.cfg.JWT_SECRET), user: { id: user.id, name: user.name } });
   });

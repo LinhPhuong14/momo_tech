@@ -63,7 +63,7 @@ const NAV = [
 
 export function Landing() {
   return (
-    <div className="min-h-full bg-canvas text-heading">
+    <div className="min-h-full overflow-x-clip bg-canvas text-heading">
       <Header />
       <main>
         <Hero />
@@ -220,7 +220,7 @@ function Hero() {
         <div className="relative mx-auto grid max-w-content items-center gap-10 px-5 pb-12 pt-10 xl:grid-cols-[1.05fr_1fr] xl:gap-6 md:px-8 md:pb-20 md:pt-16">
           <div className="text-center xl:text-left">
             <h1 className="text-balance mx-auto max-w-[19ch] text-[clamp(2.25rem,5.2vw,4.5rem)] font-bold leading-[1.03] tracking-[-0.04em] xl:text-[3.4rem] xl:mx-0">
-              <span className="whitespace-nowrap">Kiểm soát ngân sách</span> <span className="grad-text">trước khi chi vượt</span>
+              <span className="sm:whitespace-nowrap">Kiểm soát ngân sách</span> <span className="grad-text">trước khi chi vượt</span>
             </h1>
             <p className="mx-auto mt-5 max-w-[48ch] text-[16px] leading-[1.6] text-body sm:text-[17px] md:text-[18px] xl:mx-0">
               {APP_NAME} là trợ lý ngân sách theo danh mục cho người trẻ đi làm: cảnh báo ở ngưỡng 90%, tái phân bổ hạn mức trong

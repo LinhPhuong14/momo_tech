@@ -158,18 +158,18 @@ function NoGroup({ run, busy }: { run: Run; busy: boolean }) {
           className="mt-3 flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (code.trim().length === 6) void run(() => api.joinGroup(code.trim()), 'Đã vào nhóm');
+            if ([6, 10].includes(code.trim().length)) void run(() => api.joinGroup(code.trim()), 'Đã vào nhóm');
           }}
         >
           <input
             value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
-            placeholder="ABC123"
-            aria-label="Mã mời 6 ký tự"
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
+            placeholder="ABCD234XYZ"
+            aria-label="Mã mời 10 ký tự"
             autoCapitalize="characters"
-            className={`${field} mt-0 flex-1 font-bold tracking-[0.3em]`}
+            className={`${field} mt-0 flex-1 font-bold tracking-[0.18em]`}
           />
-          <button disabled={busy || code.length !== 6} className="press min-h-[48px] rounded-well bg-primary px-5 text-[15px] font-bold text-white hover:bg-accent disabled:bg-well disabled:text-body/70">
+          <button disabled={busy || ![6, 10].includes(code.length)} className="press min-h-[48px] rounded-well bg-primary px-5 text-[15px] font-bold text-white hover:bg-accent disabled:bg-well disabled:text-body/70">
             Vào
           </button>
         </form>

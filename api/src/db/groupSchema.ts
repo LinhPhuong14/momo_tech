@@ -9,7 +9,7 @@ export const groups = pgTable('groups', {
   name: text('name').notNull(),
   dailyCap: bigint('daily_cap', { mode: 'number' }).notNull(),
   ownerId: text('owner_id').notNull(),
-  inviteCode: varchar('invite_code', { length: 8 }).notNull().unique(),
+  inviteCode: varchar('invite_code', { length: 12 }).notNull().unique(),
   inviteExpires: date('invite_expires', { mode: 'string' }).notNull(),
   createdOn: date('created_on', { mode: 'string' }).notNull(),
   petXp: integer('pet_xp').notNull().default(0),

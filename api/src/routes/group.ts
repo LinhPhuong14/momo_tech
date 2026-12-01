@@ -23,14 +23,56 @@ const MAX_CLOSE_DAYS = 60;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const Cap = z.number('Vui lòng nhập số tiền hợp lệ.').int('Vui lòng nhập số tiền hợp lệ.').min(10_000, 'Hạn mức ngày tối thiểu 10.000đ').max(100_000_000, 'Vui lòng nhập số tiền hợp lệ.');
 
-const newCode = () => Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+/** Mã mời 10 ký tự từ bảng chữ không dễ nhầm (bỏ 0/O/1/I): 32^10 khả năng (QC 30/11, GRP-BRUTE). Mã 6 ký tự cũ vẫn dùng tới hết hạn. */
+export const INVITE_LENGTH = 10;
+const newCode = () => Array.from({ length: INVITE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+
+/**
+ * Chặn đoán mã mời: mỗi người dùng và mỗi IP tối đa JOIN_PER_HOUR lần thử/giờ; sai FAIL_LIMIT lần liên tiếp thì khoá
+ * người dùng đó LOCK_MIN phút. Bộ nhớ tiến trình (serverless mỗi instance một bản).
+ */
+const JOIN_PER_HOUR = 10;
+const FAIL_LIMIT = 5;
+const LOCK_MIN = 15;
+export class JoinGuard {
+  private hits = new Map<string, number[]>();
+  private fails = new Map<string, { n: number; until: number }>();
+  constructor(private now: () => number = Date.now) {}
+  /** Số giây phải chờ (0 = được thử); có tính luôn lần thử này vào cửa sổ. */
+  attempt(userId: string, ip: string): number {
+    const t = this.now();
+    const lock = this.fails.get(userId);
+    if (lock && lock.until > t) return Math.ceil((lock.until - t) / 1000);
+    let wait = 0;
+    for (const k of [`u:${userId}`, `ip:${ip}`]) {
+      const list = (this.hits.get(k) ?? []).filter((x) => t - x < 3_600_000);
+      if (list.length >= JOIN_PER_HOUR) wait = Math.max(wait, Math.ceil((list[0]! + 3_600_000 - t) / 1000));
+      this.hits.set(k, list);
+    }
+    if (wait > 0) return wait;
+    for (const k of [`u:${userId}`, `ip:${ip}`]) this.hits.get(k)!.push(t);
+    return 0;
+  }
+  fail(userId: string) {
+    const f = this.fails.get(userId) ?? { n: 0, until: 0 };
+    f.n++;
+    if (f.n >= FAIL_LIMIT) {
+      f.until = this.now() + LOCK_MIN * 60_000;
+      f.n = 0;
+    }
+    this.fails.set(userId, f);
+  }
+  success(userId: string) {
+    this.fails.delete(userId);
+  }
+}
 
 /**
  * Chuỗi chung cho nhóm/cặp + thú nuôi + xu. Không cron: ngày đã qua được chốt khi bất kỳ thành viên nào mở nhóm.
  * Riêng tư: thành viên chỉ thấy % hạn mức của nhau; số tiền chỉ hiện khi người đó bật chia sẻ. Lý do xin miễn chỉ
  * thành viên nhóm thấy và không bao giờ gửi cho LLM.
  */
-export function groupRouter(repo: Repo, auth: RequestHandler): Router {
+export function groupRouter(repo: Repo, auth: RequestHandler, joinGuard: JoinGuard = new JoinGuard()): Router {
   const r = Router();
   const g = repo.groups;
 
@@ -203,10 +245,21 @@ export function groupRouter(repo: Repo, auth: RequestHandler): Router {
 
   r.post('/groups/join', auth, async (req, res) => {
     const userId = userIdOf(res);
-    const { code } = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/, 'Mã mời gồm 6 ký tự') }).parse(req.body);
+    const wait = joinGuard.attempt(userId, req.ip ?? 'unknown');
+    if (wait > 0) {
+      res.setHeader('Retry-After', String(wait));
+      throw new HttpError(429, 'too_many_attempts', `Bạn thử mã mời hơi nhiều lần. Thử lại sau ${Math.ceil(wait / 60)} phút nhé.`);
+    }
+    const { code } = z
+      .object({ code: z.string().trim().toUpperCase().regex(/^([A-Z0-9]{6}|[A-Z0-9]{10})$/, 'Mã mời gồm 10 ký tự') })
+      .parse(req.body);
     const group = await g.getGroupByCode(code);
     const today = todayVN();
-    if (!group) throw new HttpError(404, 'invalid_code', 'Mã mời không đúng.');
+    if (!group) {
+      joinGuard.fail(userId);
+      throw new HttpError(404, 'invalid_code', 'Mã mời không đúng.');
+    }
+    joinGuard.success(userId);
     if (group.inviteExpires < today) throw new HttpError(410, 'code_expired', 'Mã mời đã hết hạn. Nhờ thành viên trong nhóm tạo mã mới.');
     const current = await g.getMembership(userId);
     if (current) throw new HttpError(409, 'already_in_group', current.groupId === group.id ? 'Bạn đã ở trong nhóm này.' : 'Bạn đang ở một nhóm khác. Rời nhóm đó trước nhé.');

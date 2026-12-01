@@ -1,7 +1,8 @@
 import type { BudgetChangeProposal, RecommendationCard } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
 import { recommendationReply } from '../chat/recommendReply';
-import { classifyHeuristic } from '../llm/intent';
+import { classifyHeuristic, INVEST } from '../llm/intent';
+import { detectSimAsk } from '../chat/simReply';
 import { OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { normalizeVN } from '../lib/text';
@@ -76,6 +77,10 @@ export function routeMessage(message: string, history: LlmMessage[]): RouteKind 
   if (SMALL_TALK.test(n) && n.split(' ').length <= 5) return 'smalltalk';
   const write = WRITE_RULES.find((r) => r.re.test(n));
   if (write && !HYPOTHETICAL.test(n)) return write.action === 'edit_budget' || write.action === 'reallocate' ? 'budget_change' : 'write_action';
+  // Đầu tư / coin / vàng / thuế / vay: từ chối lịch sự ngay, kể cả khi có số tiền (không hiểu thành gợi ý mua sắm)
+  if (INVEST.test(n)) return 'out_of_scope';
+  // "Nếu mua X thì sao", "dự báo cuối tháng": tính bằng mô phỏng ở orchestrator, không phải gợi ý
+  if (detectSimAsk(message)) return 'tools';
   const h = classifyHeuristic(message);
   // Gợi ý: chỉ khi hỏi rõ "ăn/mua/nấu gì" hoặc có số tiền; lượt nối tiếp ("rẻ hơn chút") để agent hiểu ngữ cảnh.
   if (h.intent === 'recommendation_query' && !hasHistory && !AFFORD.test(n) && (h.maxBudget !== null || ASK_REC.test(n))) return 'recommendation';
@@ -83,6 +88,10 @@ export function routeMessage(message: string, history: LlmMessage[]): RouteKind 
   if (h.intent === 'out_of_scope' && !hasHistory && !MARKET.test(n) && OFF_TOPIC.test(n)) return 'out_of_scope';
   return 'tools';
 }
+
+/** Câu từ chối đầu tư/thuế/vay: nói rõ Ví không tư vấn, gợi ý việc Ví làm được với chính số tiền đó. */
+export const INVEST_REPLY =
+  'Ví chưa tư vấn đầu tư, coin, vàng, chứng khoán, thuế hay khoản vay. Ví có thể giúp bạn xem tháng này còn dư bao nhiêu để dành, tính thử một khoản chi lớn ảnh hưởng ngân sách ra sao, hoặc dự báo chi tới cuối tháng.';
 
 function smalltalkReply(n: string): string {
   if (GREET.test(n)) return 'Chào bạn! Ví có thể xem ngân sách, dự báo cuối kỳ hay gợi ý chỗ chi vừa túi tiền. Bạn muốn hỏi gì?';
@@ -125,7 +134,7 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
       return { kind, reply: r.reply, intent: 'recommendation_query', cards: r.cards.length > 0 ? r.cards : null };
     }
     case 'out_of_scope':
-      return { kind, reply: OUT_OF_SCOPE_REPLY, intent: 'out_of_scope', cards: null };
+      return { kind, reply: INVEST.test(n) ? INVEST_REPLY : OUT_OF_SCOPE_REPLY, intent: 'out_of_scope', cards: null };
     default:
       return null;
   }

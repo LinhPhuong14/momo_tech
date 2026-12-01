@@ -47,6 +47,13 @@ export function createApp({ cfg, repo, llm, logger, tts }: AppOptions) {
   // Hai route nhận ảnh tự đọc body với giới hạn lớn hơn.
   const IMAGE_ROUTES = new Set(['/api/transactions/parse-receipt', '/api/splits/parse-image']);
   app.use((req, res, next) => (IMAGE_ROUTES.has(req.path) ? next() : json(req, res, next)));
+  // Ghi dữ liệu phải gửi JSON (trừ route ảnh và nhập CSV có parser riêng): sai kiểu → 415 thay vì lỗi lạ phía sau (QC 30/11)
+  const OWN_PARSER = new Set([...IMAGE_ROUTES, '/api/transactions/import']);
+  app.use((req, _res, next) => {
+    const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || req.headers['transfer-encoding'] !== undefined;
+    if (!['POST', 'PUT', 'PATCH'].includes(req.method) || !hasBody || OWN_PARSER.has(req.path) || req.is('application/json')) return next();
+    next(new HttpError(415, 'unsupported_media_type', 'Dữ liệu phải gửi dạng JSON (Content-Type: application/json).'));
+  });
   app.use(pinoHttp({ logger: log, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
 
   app.use('/api', buildRouter(deps));
@@ -59,7 +66,14 @@ export function createApp({ cfg, repo, llm, logger, tts }: AppOptions) {
       for (const i of err.issues) fields[i.path.join('.') || '_'] ??= i.message;
       return res.status(400).json({ error: { code: 'invalid_input', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), fields } });
     }
-    if (err instanceof HttpError) return res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    // Lỗi của body-parser: quá lớn, JSON hỏng, bảng mã lạ → 4xx rõ ràng thay vì 500
+    const parser = err as { type?: string; status?: number };
+    if (parser?.type === 'entity.too.large') return res.status(413).json({ error: { code: 'payload_too_large', message: 'Dữ liệu gửi lên quá lớn. Với file CSV, tách thành nhiều file nhỏ hơn rồi nhập lần lượt.' } });
+    if (parser?.type === 'entity.parse.failed') return res.status(400).json({ error: { code: 'bad_json', message: 'Dữ liệu JSON không đọc được.' } });
+    if (parser?.type === 'charset.unsupported' || parser?.type === 'encoding.unsupported') {
+      return res.status(415).json({ error: { code: 'unsupported_media_type', message: 'Bảng mã của dữ liệu không được hỗ trợ, dùng UTF-8.' } });
+    }
+    if (err instanceof HttpError) return res.status(err.status).json({ error: { code: err.code, message: err.message, ...(err.fields ? { fields: err.fields } : {}) } });
     log.error({ err }, 'unhandled');
     res.status(500).json({ error: { code: 'internal', message: 'Lỗi hệ thống, thử lại sau.' } });
   });

@@ -10,7 +10,7 @@ import { PROMPT_VERSION } from './prompts';
  * Cache theo (user, ngày, câu mẫu) để mỗi ngày chỉ gọi model tối đa một lần cho cùng một nhận định.
  */
 
-export const INSIGHT_TIMEOUT_MS = 1500;
+export const INSIGHT_TIMEOUT_MS = 1200;
 export const INSIGHT_MAX_CHARS = 160;
 
 const SYSTEM = `Bạn viết lại MỘT câu nhận định chi tiêu cho màn Tổng quan của một ứng dụng quản lý ngân sách.
@@ -36,26 +36,26 @@ export async function rewriteInsight(
   const ck = `${PROMPT_VERSION}|${key}|${draft.fallback}`;
   const hit = cache.get(ck);
   if (hit) return { ...draft, text: hit, source: 'llm' };
-  try {
-    const res = await Promise.race([
-      llm.complete({
-        tag: 'insight',
-        tier: 'fast',
-        system: SYSTEM,
-        messages: [{ role: 'user', content: draft.fallback }],
-        maxTokens: 120,
-        temperature: 0.4,
-        mock: () => draft.fallback,
-      }),
-      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs)),
-    ]);
-    const text = res.text.replace(/[*#`"“”]/g, '').replace(/\s+/g, ' ').trim();
-    if (!text || text.length > INSIGHT_MAX_CHARS) return base;
-    if (!checkNumbers(text, amounts).ok || outputViolation(text, []) !== null) return base;
+  // Câu viết lại hợp lệ thì nhớ lại; kể cả khi về muộn hơn hạn chờ (QC 30/11, PERF): lần mở sau dùng ngay, không gọi lại.
+  const accept = (raw: string): string | null => {
+    const text = raw.replace(/[*#`"“”]/g, '').replace(/\s+/g, ' ').trim();
+    if (!text || text.length > INSIGHT_MAX_CHARS) return null;
+    if (!checkNumbers(text, amounts).ok || outputViolation(text, []) !== null) return null;
     if (cache.size > 500) cache.clear();
     cache.set(ck, text);
-    return { ...draft, text, source: 'llm' };
-  } catch {
-    return base;
-  }
+    return text;
+  };
+  const call = llm
+    .complete({
+      tag: 'insight',
+      tier: 'fast',
+      system: SYSTEM,
+      messages: [{ role: 'user', content: draft.fallback }],
+      maxTokens: 120,
+      temperature: 0.4,
+      mock: () => draft.fallback,
+    })
+    .then((r) => accept(r.text), () => null);
+  const text = await Promise.race([call, new Promise<null>((res) => setTimeout(() => res(null), timeoutMs))]);
+  return text ? { ...draft, text, source: 'llm' } : base;
 }

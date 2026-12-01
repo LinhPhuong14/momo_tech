@@ -1,6 +1,7 @@
 import { CHAT_MAX_TURNS, type BudgetChangeStatus, type ChatResponse } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
 import { fastReply, routeMessage } from '../agent/router';
+import { detectSimAsk, simReply } from './simReply';
 import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
 import type { Repo } from '../data/types';
@@ -141,7 +142,14 @@ export async function handleChat(
     // Router: câu không cần function calling (chào, lệnh ghi, đổi ngân sách đọc được, gợi ý rõ ràng, ngoài phạm vi) →
     // trả lời ngay, không gọi LLM.
     const fast = isQuickReply(message) ? null : fastReply(message, session.history, ctx, { agent: useAgent });
-    if (fast) {
+    // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
+    const simAsk = fast || isQuickReply(message) ? null : detectSimAsk(message);
+    if (simAsk) {
+      status('Ví đang đọc câu hỏi…');
+      status(simAsk === 'whatif' ? 'Đang mô phỏng khoản chi này tới cuối kỳ…' : 'Đang mô phỏng chi tiêu tới cuối kỳ…');
+      const s = await simReply(deps.repo, userId, simAsk, message);
+      out = { reply: s.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: simAsk, usedLlm: false } };
+    } else if (fast) {
       // Đường nhanh vẫn báo vài bước như khi tra dữ liệu, để người dùng thấy Ví đang làm gì.
       for (const t of FAST_STEPS[fast.kind] ?? []) status(t);
       out = {

@@ -80,8 +80,9 @@ export function AuthPage() {
       if (!(x instanceof ApiRequestError)) return toast(x instanceof NetworkError ? SERVER_DOWN : (x as Error).message, 'warn');
       if (x.status === 400 && showErrors(x.fields as Errors)) return;
       if (x.status === 409) return toast(x.message, 'warn', { label: 'Đăng nhập', onClick: () => switchMode('login') });
-      if (x.status === 404) return toast(x.message, 'warn', { label: 'Đăng ký', onClick: () => switchMode('register') });
-      toast(x.message, 'warn'); // 401 sai mật khẩu, 429 thử quá nhiều
+      // 401: máy chủ không nói email có hay chưa (chống dò email), nên gợi ý cả hai hướng
+      if (x.status === 401 && mode === 'login') return toast(x.message, 'warn', { label: 'Tạo tài khoản', onClick: () => switchMode('register') });
+      toast(x.message, 'warn'); // 429 thử quá nhiều lần
     }
   }
 

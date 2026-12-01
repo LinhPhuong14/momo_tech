@@ -45,7 +45,7 @@ describe('Tài khoản: xem, đổi tên, đổi mật khẩu, xoá', () => {
     await request(app).delete('/api/me').set(H).send({ password: 'sai' }).expect(400);
     await request(app).delete('/api/me').set(H).send({ password: 'matkhau1' }).expect(204);
     await request(app).get('/api/me').set(H).expect(401);
-    await request(app).post('/api/auth/login').send({ email, password: 'matkhau1' }).expect(404);
+    await request(app).post('/api/auth/login').send({ email, password: 'matkhau1' }).expect(401); // QC 30/11: không lộ email đã xoá
     expect(await built.deps.repo.listTransactions(userId, '2000-01-01', '2100-01-01')).toEqual([]);
     await request(app).post('/api/auth/register').send({ name: 'Lan', email, password: 'matkhau1' }).expect(201);
   });

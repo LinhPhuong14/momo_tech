@@ -69,6 +69,8 @@ const EnvSchema = z.object({
     .string()
     .default('true')
     .transform((v) => v === 'true'),
+  /** Số bản demo mỗi IP được tạo trong 10 phút (QC 30/11, DEMO-CLONE-RL); 0 = không giới hạn. */
+  DEMO_CLONE_PER_10MIN: z.coerce.number().int().min(0).default(5),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

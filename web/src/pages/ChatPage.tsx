@@ -74,7 +74,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
   const [avatar, setAvatar] = useState(() => !send && localStorage.getItem(MODE_KEY) === 'avatar');
   const [readAloud, setReadAloud] = useState(() => localStorage.getItem(VOICE_KEY) === 'on');
   const [heard, setHeard] = useState('');
-  const { speak, stream: speakStream, cancel, speaking, speakingId, supported: canSpeakVi } = useSpeak();
+  const { speak, stream: speakStream, cancel, speaking, speakingId, supported: canSpeakVi, notice: voiceNotice, clearNotice } = useSpeak();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
   const listen = useListen({
@@ -285,6 +285,14 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           </button>
         )}
       </header>
+      {voiceNotice && (
+        <p role="status" className="mx-4 mb-1 flex items-center justify-between gap-2 rounded-well bg-goldsoft px-3 py-2 text-[12.5px] text-goldink">
+          {voiceNotice}
+          <button onClick={clearNotice} aria-label="Đóng thông báo" className="grid h-7 w-7 shrink-0 place-items-center rounded-full hover:bg-white/60">
+            <Icon name="x" size={14} duo={false} />
+          </button>
+        </p>
+      )}
 
       {avatar ? (
         <>

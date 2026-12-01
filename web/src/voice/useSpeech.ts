@@ -160,6 +160,8 @@ export function useSpeak() {
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [hasVoice, setHasVoice] = useState(() => canSpeak() && viVoice() !== null);
   const [serverVoice, setServerVoice] = useState(() => !ttsKnownDisabled());
+  /** Không đọc được câu nào (giọng máy chủ lỗi, máy không có giọng vi-VN): báo ngắn thay vì im lặng (QC 30/11). */
+  const [notice, setNotice] = useState<string | null>(null);
   const token = useRef(0);
 
   useEffect(() => {
@@ -197,7 +199,11 @@ export function useSpeak() {
     }
     setServerVoice(!ttsKnownDisabled());
     const voice = canSpeak() ? viVoice() : null;
-    if (!voice) return;
+    if (!voice) {
+      setNotice('Giọng đọc đang tạm lỗi, Ví chỉ hiện chữ lúc này.');
+      return;
+    }
+    if (!ttsKnownDisabled()) setNotice(null);
     await new Promise<void>((resolve) => {
       const u = new SpeechSynthesisUtterance(speakableVI(item.text));
       u.voice = voice;
@@ -278,5 +284,5 @@ export function useSpeak() {
     setSpeakingId(null);
   }, []);
 
-  return { speak, stream, cancel, speaking, speakingId, supported: hasVoice || serverVoice };
+  return { speak, stream, cancel, speaking, speakingId, supported: hasVoice || serverVoice, notice, clearNotice: () => setNotice(null) };
 }

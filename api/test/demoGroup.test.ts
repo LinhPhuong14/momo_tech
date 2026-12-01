@@ -54,3 +54,17 @@ describe('seedGroup (ghi gộp nhóm mẫu)', () => {
     expect(g.group.days.filter((d: { status: string }) => d.status === 'broken')).toHaveLength(1);
   });
 });
+
+describe('[DEMO-CLONE-RL] giới hạn tạo bản demo theo IP', () => {
+  it('lần thứ 6 trong 10 phút bị 429 tiếng Việt; IP khác vẫn tạo được', async () => {
+    const { app } = createApp({ cfg: loadConfig({ DEMO_CLONE_PER_10MIN: '5' }) });
+    const clone = (ip: string) => request(app).post('/api/demo/clone').set('X-Forwarded-For', ip).send({ account: 'demo1' });
+    for (let i = 0; i < 5; i++) await clone('10.1.1.1').expect(201);
+    const r = await clone('10.1.1.1').expect(429);
+    expect(r.body.error.code).toBe('demo_rate_limited');
+    expect(r.body.error.message).toMatch(/10 phút/);
+    await clone('10.1.1.2').expect(201);
+    // đăng nhập bằng email demo cũng tạo bản sao nên tính chung
+    await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.1.1.1').send({ email: 'demo1@test.com', password: 'demo123' }).expect(429);
+  });
+});

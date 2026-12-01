@@ -54,3 +54,15 @@
 {"text":"Muốn để dành 3 triệu trong 2 tháng thì sao?","intent":"financial_query"}
 {"text":"Mình hay tiêu nhiều vào thứ mấy?","intent":"financial_query"}
 {"text":"Vì sao tuần này mua sắm nhiều thế?","intent":"financial_query"}
+{"text":"Có nên mua bitcoin 50tr không?","intent":"out_of_scope"}
+{"text":"co nen mua btc 50tr ko","intent":"out_of_scope"}
+{"text":"Nên đầu tư chứng khoán hay gửi tiết kiệm?","intent":"out_of_scope"}
+{"text":"mua vang sjc luc nay duoc khong","intent":"out_of_scope"}
+{"text":"Tháng này có nên vay tín chấp 20 triệu không?","intent":"out_of_scope"}
+{"text":"Cách quyết toán thuế thu nhập cá nhân?","intent":"out_of_scope"}
+{"text":"Nếu mua giày 500k thì sao?","intent":"financial_query"}
+{"text":"neu mua giay 500k thi sao","intent":"financial_query"}
+{"text":"Giả sử tối nay đi ăn 300k thì cuối tháng còn bao nhiêu?","intent":"financial_query"}
+{"text":"Dự báo cuối tháng?","intent":"financial_query"}
+{"text":"du bao cuoi thang","intent":"financial_query"}
+{"text":"Cứ chi thế này thì cuối tháng có vượt không?","intent":"financial_query"}

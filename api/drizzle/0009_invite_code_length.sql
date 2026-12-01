@@ -1,0 +1,1 @@
+ALTER TABLE "groups" ALTER COLUMN "invite_code" SET DATA TYPE varchar(12);

@@ -122,9 +122,12 @@ function keep(r: LoginResponse, persist: boolean) {
  * trình duyệt. Nhớ trạng thái "chưa bật" để không gọi lại mỗi câu.
  */
 let ttsDisabled = false;
-export const ttsKnownDisabled = () => ttsDisabled;
+/** Lỗi liên tiếp (5xx, mạng): sau 2 lần thì tạm ngưng gọi 2 phút, web dùng giọng trình duyệt hoặc chỉ hiện chữ. */
+let ttsFails = 0;
+let ttsPauseUntil = 0;
+export const ttsKnownDisabled = () => ttsDisabled || Date.now() < ttsPauseUntil;
 async function tts(text: string): Promise<Blob | null> {
-  if (ttsDisabled) return null;
+  if (ttsKnownDisabled()) return null;
   const token = getSession()?.token;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 10_000);
@@ -136,9 +139,14 @@ async function tts(text: string): Promise<Blob | null> {
       body: JSON.stringify({ text }),
     });
     if (res.status === 501 || res.status === 404) ttsDisabled = true;
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status >= 500 && ++ttsFails >= 2) ttsPauseUntil = Date.now() + 120_000;
+      return null;
+    }
+    ttsFails = 0;
     return await res.blob();
   } catch {
+    if (++ttsFails >= 2) ttsPauseUntil = Date.now() + 120_000;
     return null;
   } finally {
     clearTimeout(timer);
