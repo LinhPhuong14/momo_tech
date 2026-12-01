@@ -50,6 +50,8 @@ export interface ToolEnv {
   ctx: FinanceContext;
   /** Nguồn bên ngoài; tool có `requires` chỉ được đưa cho model khi nguồn tương ứng có mặt. */
   ext?: ExternalSources;
+  /** Câu gốc của người dùng ở lượt này (đọc khoảng thời gian của số tiền, vd "tới chủ nhật"). */
+  userMessage?: string;
 }
 
 export type ToolKind = 'finance' | 'guide' | 'recommendation' | 'external' | 'out_of_scope';
@@ -688,7 +690,7 @@ const webSearch: AgentTool<{ query: string }> = {
   },
 };
 
-const findRecommendations: AgentTool<{ kind: 'food' | 'grocery' | 'product'; budget?: number; query?: string }> = {
+const findRecommendations: AgentTool<{ kind: 'food' | 'grocery' | 'product'; budget?: number; query?: string; days?: number }> = {
   name: 'find_recommendations',
   kind: 'recommendation',
   description:
@@ -698,17 +700,26 @@ const findRecommendations: AgentTool<{ kind: 'food' | 'grocery' | 'product'; bud
       kind: z.enum(['food', 'grocery', 'product']),
       budget: amountArg.optional(),
       query: z.string().max(100).optional().describe('Món/sản phẩm người dùng nhắc tới, ví dụ "phở", "kem chống nắng".'),
+      days: z
+        .number()
+        .int()
+        .min(1)
+        .max(62)
+        .optional()
+        .describe('Số ngày số tiền phải đủ dùng khi người dùng nói tiền cho nhiều ngày (vd "200k từ hôm nay tới chủ nhật" → 7). Bỏ trống nếu là một bữa/một lần.'),
     })
     .strict(),
-  run({ kind, budget, query }, { ctx }) {
+  run({ kind, budget, query, days }, { ctx, userMessage }) {
     const r = recommendationReply(
       ctx,
       { intent: 'recommendation_query', intentType: kind, maxBudget: budget ?? null, categoryHint: kind === 'food' ? 'food' : 'shopping', topic: null, source: 'llm' },
-      neutralize(query ?? ''),
+      // từ khoá món + câu gốc (để đọc khoảng thời gian), cả hai đã trung hoà chỉ dẫn lạ
+      neutralize(`${query ?? ''} ${userMessage ?? ''}`.trim()),
+      days,
     );
     const cards = r.cards.length > 0 ? r.cards : null;
     return {
-      amounts: [r.budget],
+      amounts: r.amounts,
       content: json({ so_the: r.cards.length }),
       final: { reply: r.reply, cards, intent: 'recommendation_query' },
     };

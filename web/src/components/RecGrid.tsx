@@ -19,7 +19,7 @@ export function RecGrid({ cards }: { cards: RecommendationCard[] }) {
 }
 
 function PlatformBadge({ name }: { name: string }) {
-  return <span className="absolute right-2 top-2 rounded-full bg-white/95 px-2 py-0.5 text-[11.5px] font-semibold text-heading shadow-panel">{name}</span>;
+  return <span className="absolute right-2 top-2 max-w-[calc(100%-16px)] truncate rounded-full bg-white/95 px-2 py-0.5 text-[11.5px] font-semibold text-heading shadow-panel">{name}</span>;
 }
 
 function RecTile({ card }: { card: RecommendationCard }) {

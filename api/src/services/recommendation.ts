@@ -14,6 +14,8 @@ export interface RecQuery {
   budget: number;
   /** Câu gốc của người dùng, để ưu tiên món khớp từ khóa ("phở", "bún"…). */
   text?: string;
+  /** Mức tối thiểu để còn gợi ý (mặc định MIN_BUDGET); thấp hơn khi ngân sách đã chia theo ngày. */
+  minBudget?: number;
 }
 
 export interface RecResult {
@@ -44,7 +46,7 @@ export function catalogCard(i: CatalogItem): RecommendationCard {
  * tận dụng ngân sách → rating, mỗi món gốc chỉ lấy một biến thể, tối đa 5. Tất định và nhanh (chỉ mục dựng sẵn).
  */
 export function recommend(q: RecQuery): RecResult {
-  if (q.budget < MIN_BUDGET) {
+  if (q.budget < (q.minBudget ?? MIN_BUDGET)) {
     return {
       cards: [],
       message: `Ngân sách ${formatVND(q.budget)} chưa đủ để gợi ý. Thử với 30k trở lên, hoặc áp dụng tái phân bổ nhé!`,

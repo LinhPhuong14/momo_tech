@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatVND, GROUP_REASON_CODES, GROUP_REASON_LABELS, type GroupReasonCode } from '@app/shared';
 import { api } from '../api';
+import { FEATURES } from '../app/features';
 import { Icon } from './Icon';
 
 export interface GroupGuardInfo {
@@ -16,7 +17,7 @@ export interface GroupGuardInfo {
 export function useGroupGuard(enabled: boolean, today: string): GroupGuardInfo | null {
   const [info, setInfo] = useState<GroupGuardInfo | null>(null);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !FEATURES.groupStreak) return;
     let alive = true;
     api.group().then(
       (r) => {

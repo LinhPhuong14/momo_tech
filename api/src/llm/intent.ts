@@ -64,8 +64,9 @@ export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
   const s = normalizeVN(text);
   const money = parseMoney(text);
   const isGrocery = has(s, W.grocery);
-  const isFood = has(s, W.food);
   const isProduct = has(s, W.product);
+  // "còn 200k tiền ăn…, gợi ý quán": xin gợi ý rõ ràng kèm "quán / tiền ăn / ăn uống" cũng là gợi ý món ăn (UAT 30/11)
+  const isFood = has(s, W.food) || (has(s, W.recommendGeneric) && /\b(quan an|quan|nha hang|tien an|an uong)\b/.test(s) && !/\bquan ao\b/.test(s));
   const askRec = has(s, W.recommendGeneric) || (money !== null && (isGrocery || isFood || isProduct));
   const isFinance = has(s, W.finance);
 

@@ -32,17 +32,18 @@ export function RecCard({ card }: { card: RecommendationCard }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${card.name}, ${card.price_display}, xem trên ${card.platform} (mở tab mới)`}
-      className="press group relative flex h-[176px] w-[124px] shrink-0 snap-start flex-col overflow-hidden rounded-well border border-line bg-white shadow-panel hover:border-primary/40"
+      className="press group relative flex h-[196px] w-[132px] shrink-0 snap-start flex-col overflow-hidden rounded-well border border-line bg-white shadow-panel hover:border-primary/40"
     >
-      <div className="h-[52%] w-full bg-well bg-cover bg-center" style={{ backgroundImage: `url(${card.thumbnail_url})` }} />
-      <span className="absolute right-1.5 top-1.5 rounded-full bg-white/95 px-1.5 py-px text-[11.5px] font-semibold text-heading shadow-panel">{card.platform}</span>
-      {card.voucher && (
-        <span className="absolute left-1.5 top-1.5">
-          <VoucherBadge v={card.voucher} />
-        </span>
-      )}
-      <div className="flex flex-1 flex-col justify-between px-2.5 pb-2 pt-1.5">
+      <div className="h-[92px] w-full shrink-0 bg-well bg-cover bg-center" style={{ backgroundImage: `url(${card.thumbnail_url})` }} />
+      {/* Nhãn sàn một mình trên ảnh; ưu đãi MoMo nằm trong phần chữ để không chồng lên nhau (UAT 30/11) */}
+      <span className="absolute right-1.5 top-1.5 max-w-[calc(100%-12px)] truncate rounded-full bg-white/95 px-1.5 py-px text-[11.5px] font-semibold text-heading shadow-panel">{card.platform}</span>
+      <div className="flex flex-1 flex-col justify-between gap-1 px-2.5 pb-2 pt-1.5">
         <p className="line-clamp-2 text-[12.5px] font-bold leading-snug text-heading">{card.name}</p>
+        {card.voucher && (
+          <span className="self-start">
+            <VoucherBadge v={card.voucher} />
+          </span>
+        )}
         <div className="flex items-end justify-between gap-1">
           <span className="num min-w-0 text-[12.5px] font-bold leading-tight text-primary">{card.price_display}</span>
           <Icon name="external" size={14} className="mb-px text-body transition-colors group-hover:text-primary" />

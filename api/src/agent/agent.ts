@@ -99,7 +99,7 @@ export async function runAgent(
   const tools = opts.tools ?? availableTools(rawEnv.ext);
   const toolNames = tools.map((t) => t.name);
   const specs = toolSpecs(tools);
-  const env: ToolEnv = { ...rawEnv, ctx: sanitizeContext(rawEnv.ctx) };
+  const env: ToolEnv = { ...rawEnv, ctx: sanitizeContext(rawEnv.ctx), userMessage: rawEnv.userMessage ?? rawMessage };
   const message = neutralize(rawMessage);
   const system = agentSystem(
     safeLabel(opts.appName ?? 'trợ lý ngân sách'),

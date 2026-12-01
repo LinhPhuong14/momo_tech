@@ -250,7 +250,11 @@ export function pickInsight(i: InsightInput): (Omit<DailyInsight, 'text' | 'sour
     cands.push({
       kind: 'per_day',
       score: daysLeft <= 7 ? 40 : 20,
-      text: `Còn ${daysLeft} ngày tới hết kỳ, mỗi ngày chi tối đa ${formatVND(perDayLeft)} là đủ.`,
+      // Ngày cuối kỳ thì không nói "mỗi ngày" (UAT 30/11: câu nghe như "mỗi ngày trong một ngày")
+      text:
+        daysLeft <= 1
+          ? `Hôm nay là ngày cuối kỳ: bạn còn chi được tối đa ${formatVND(perDayLeft)} mà vẫn trong ngân sách.`
+          : `Còn ${daysLeft} ngày tới hết kỳ: chi mỗi ngày không quá ${formatVND(perDayLeft)} là vừa ngân sách.`,
       category: null,
       action: act('simulate', 'Tính thử'),
       amounts: [perDayLeft],

@@ -77,9 +77,11 @@ export function InsightPanel() {
 
         <div className={`${insight ? 'mt-3 border-t border-line pt-3' : ''} flex items-baseline justify-between gap-2`}>
           <p className="text-[13px] font-semibold text-body">
-            Mỗi ngày còn chi được
+            {period.daysLeft <= 1 ? 'Hôm nay còn chi được' : 'Mỗi ngày còn chi được'}
             <span className="block text-[11.5px] font-normal">
-              {period.daysLeft} ngày tới {period.payday === 1 ? 'hết tháng' : `kỳ lương ${ddmm(addDay(period.end))}`}
+              {period.daysLeft <= 1
+                ? `Ngày cuối ${period.payday === 1 ? 'tháng' : 'kỳ lương'}, kỳ mới bắt đầu ${ddmm(addDay(period.end))}`
+                : `${period.daysLeft} ngày tới ${period.payday === 1 ? 'hết tháng' : `kỳ lương ${ddmm(addDay(period.end))}`}`}
             </span>
           </p>
           <p className="num text-[20px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(data.perDayLeft)}</p>

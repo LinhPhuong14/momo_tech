@@ -113,7 +113,13 @@ describe('nhận định mỗi ngày', () => {
     const views = [view('food', 3_000_000, 100_000)];
     const i = pickInsight({ state: periodState(views, '2026-11-25', CALENDAR), pace: null, forecast: [], views, recentTxns: [], today: '2026-11-25' })!;
     expect(i.kind).toBe('per_day');
-    expect(i.fallback).toBe('Còn 6 ngày tới hết kỳ, mỗi ngày chi tối đa 483.000đ là đủ.');
+    expect(i.fallback).toBe('Còn 6 ngày tới hết kỳ: chi mỗi ngày không quá 483.000đ là vừa ngân sách.');
+  });
+
+  it('ngày cuối kỳ: không nói "mỗi ngày" (UAT 30/11)', () => {
+    const views = [view('food', 3_000_000, 100_000)];
+    const i = pickInsight({ state: periodState(views, '2026-11-30', CALENDAR), pace: null, forecast: [], views, recentTxns: [], today: '2026-11-30' })!;
+    expect(i.fallback).toMatch(/^Hôm nay là ngày cuối kỳ: bạn còn chi được tối đa [\d.]+đ mà vẫn trong ngân sách\.$/);
   });
 
   it('thứ sáu nào cũng vượt mục tiêu ngày', () => {
