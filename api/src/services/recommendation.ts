@@ -108,7 +108,7 @@ export function recommend(q: RecQuery): RecResult {
 }
 
 /** Gắn ưu đãi MoMo tốt nhất (theo nền tảng và giá tối đa của món) vào từng thẻ; không có thì bỏ trống. */
-function withVouchers(cards: RecommendationCard[], category: 'food' | 'shopping'): RecommendationCard[] {
+export function withVouchers(cards: RecommendationCard[], category: 'food' | 'shopping'): RecommendationCard[] {
   const today = todayVN();
   return cards.map((c) => {
     const voucher = bestVoucherFor(category, c.platform_key, c.price_max, today);

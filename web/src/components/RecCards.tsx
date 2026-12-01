@@ -31,12 +31,16 @@ export function RecCard({ card }: { card: RecommendationCard }) {
       href={card.deeplink}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`${card.name}, ${card.price_display}, xem trên ${card.platform} (mở tab mới)`}
+      aria-label={`${card.meal ? `${card.meal}: ` : ''}${card.name}, ${card.price_display}, xem trên ${card.platform} (mở tab mới)`}
       className="press group relative flex h-[196px] w-[132px] shrink-0 snap-start flex-col overflow-hidden rounded-well border border-line bg-white shadow-panel hover:border-primary/40"
     >
       <div className="h-[92px] w-full shrink-0 bg-well bg-cover bg-center" style={{ backgroundImage: `url(${card.thumbnail_url})` }} />
       {/* Nhãn sàn một mình trên ảnh; ưu đãi MoMo nằm trong phần chữ để không chồng lên nhau (UAT 30/11) */}
       <span className="absolute right-1.5 top-1.5 max-w-[calc(100%-12px)] truncate rounded-full bg-white/95 px-1.5 py-px text-[11.5px] font-semibold text-heading shadow-panel">{card.platform}</span>
+      {/* Kế hoạch ăn uống một ngày: bữa của món nằm ở góc dưới ảnh, không chồng nhãn sàn ở góc trên */}
+      {card.meal && (
+        <span className="absolute left-1.5 top-[68px] rounded-full bg-primary px-2 py-px text-[11.5px] font-bold text-white shadow-panel">{card.meal}</span>
+      )}
       <div className="flex flex-1 flex-col justify-between gap-1 px-2.5 pb-2 pt-1.5">
         <p className="line-clamp-2 text-[12.5px] font-bold leading-snug text-heading">{card.name}</p>
         {card.voucher && (

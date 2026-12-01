@@ -56,6 +56,7 @@ import {
   sealMemory,
   StaleMemoryError,
 } from '../services/memory';
+import { mealPlanReply, mentionsMealPlan } from './mealPlanReply';
 import { recommendationReply } from './recommendReply';
 import type { SessionStore } from './session';
 
@@ -200,6 +201,7 @@ const COINS_ASK = /\b(bao nhieu xu|may xu|so xu|xu cua (minh|toi|em)|con xu|co x
 
 const FAST_STEPS: Partial<Record<string, string[]>> = {
   recommendation: ['Ví đang đọc câu hỏi…', 'Đang tìm chỗ chi hợp túi tiền…', 'Đang so với ngân sách còn lại…'],
+  meal_plan: ['Ví đang đọc câu hỏi…', 'Đang chia ngân sách cho ba bữa…', 'Đang chọn món cho từng bữa…'],
   write_action: ['Ví đang đọc câu hỏi…', 'Đang xem cách làm trong app…'],
   budget_change: ['Ví đang đọc câu hỏi…', 'Đang xem ngân sách các danh mục…', 'Đang soạn đề xuất đổi ngân sách…'],
   capture: ['Ví đang đọc khoản chi…', 'Đang xếp vào danh mục…', 'Đang soạn bảng để bạn xem lại…'],
@@ -458,6 +460,10 @@ async function runPipeline(llm: LlmGateway, ctx: FinanceContext, message: string
   const intent = await classifyIntent(llm, message);
   if (intent.intent === 'out_of_scope') {
     return { reply: OUT_OF_SCOPE_REPLY, intent: intent.intent, recommendation_cards: null, debug: { mode: 'pipeline', intent } };
+  }
+  if (intent.intent === 'recommendation_query' && intent.intentType !== 'product' && mentionsMealPlan(message)) {
+    const r = mealPlanReply(ctx, message);
+    return { reply: r.reply, intent: intent.intent, recommendation_cards: r.cards.length > 0 ? r.cards : null, debug: { mode: 'pipeline', intent, route: 'meal_plan' } };
   }
   if (intent.intent === 'recommendation_query') {
     const r = recommendationReply(ctx, intent, message);

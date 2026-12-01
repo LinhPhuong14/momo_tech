@@ -70,6 +70,8 @@ describe('router: câu không cần function calling trả lời ngay', () => {
       nearby: 'recommendation_query',
       care: 'out_of_scope',
       savings: 'financial_query',
+      // Kế hoạch ăn uống một ngày (UAT 01/12)
+      meal_plan: 'recommendation_query',
     };
     const rows = readFileSync(new URL('../eval/intents.jsonl', import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { text: string; intent: string });
     let fast = 0;

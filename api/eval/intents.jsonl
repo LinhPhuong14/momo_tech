@@ -66,3 +66,6 @@
 {"text":"Dự báo cuối tháng?","intent":"financial_query"}
 {"text":"du bao cuoi thang","intent":"financial_query"}
 {"text":"Cứ chi thế này thì cuối tháng có vượt không?","intent":"financial_query"}
+{"text": "Lên kế hoạch ăn uống một ngày cho tôi", "intent": "recommendation_query", "category_hint": "food"}
+{"text": "lap thuc don 3 bua hom nay voi 150k", "intent": "recommendation_query", "category_hint": "food"}
+{"text": "Mai mình muốn ăn ba bữa đàng hoàng mà không lố ngân sách, tính giúp", "intent": "recommendation_query", "category_hint": "food"}

@@ -274,3 +274,11 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 - **Phương án:** khi lịch sử còn ít (dưới 21 ngày có chi) và đang trong 4 ngày đầu kỳ, mức chi bình quân của mô phỏng lấy tối đa 1,5 lần nhịp kế hoạch và chia theo tỉ trọng hạn mức. Đây là luật QC 01/12 của dự báo 7 ngày, chuyển sang mô phỏng.
   **Lý do:** thiếu luật này, tài khoản mới chi một khoản lớn ngày đầu kỳ thì màn Mô phỏng ra hơn 50 triệu cho hạn mức 2 triệu.
 - **Chưa làm:** tách khoản mua lớn đột xuất khỏi mẫu ngày, hiệu chỉnh xác suất vượt (trên lịch sử thất thường, đoán "có vượt không" mới đúng 15/25), lệnh `eval:forecast`.
+
+## 2026-12-01 · Kế hoạch ăn uống một ngày là ba bữa, không phải một món
+
+- **Phương án:** câu nhờ lên kế hoạch hay thực đơn ăn uống ("lên kế hoạch ăn uống một ngày cho tôi", "thực đơn 3 bữa với 150k", "cả ngày mai nên ăn gì") trả về ba thẻ có nhãn Bữa sáng, Bữa trưa, Bữa tối. Code chọn món từ catalog mẫu (`services/mealPlan.ts`): ngân sách ngày chia 25% sáng, 40% trưa, 35% tối, mỗi bữa một nhóm món hợp bữa đó, không trùng món gốc, tổng giá tối đa không vượt ngân sách. Ngân sách là số người dùng nêu (chia theo ngày và số người nếu có), không nêu thì lấy phần còn lại mỗi ngày của Ăn uống. Router trả lời ngay, agent có tool `plan_meals` cho câu diễn đạt lạ và lượt "đổi món khác" (giữ ngân sách, bỏ các món đã đưa).
+  **Lý do:** trước đây câu này rơi vào `find_recommendations` (năm món rời, món nào cũng bằng tiền cả ngày) hoặc bị agent từ chối vì bộ chọn tool không gửi tool gợi ý (UAT 01/12). Số tiền và món do code tính để câu trả lời khớp thẻ.
+- **Phương án:** giá mỗi món là một khoảng, nên khi không có ba bữa nào chắc vừa (tổng giá tối đa vượt) mà chọn quán giá thấp vẫn vừa, Ví đưa phương án rẻ nhất và nói rõ tổng là một khoảng; giá thấp nhất của ba bữa rẻ nhất vẫn vượt (khoảng 60.000đ) thì không đưa thẻ, gợi ý tự nấu hoặc chuyển bớt tiền.
+  **Lý do:** tính theo giá tối đa thì ba bữa rẻ nhất đã khoảng 111.000đ, tài khoản demo (64.000đ một ngày) sẽ không bao giờ có kế hoạch.
+- **Chưa làm:** kế hoạch tự nấu từ combo đi chợ ("thực đơn tự nấu 3 bữa" vẫn gợi ý một combo như cũ), món chay (catalog mẫu chưa có), đặt món cho đúng bữa người dùng nói ("sáng ăn phở" hiện chỉ đảm bảo có phở trong kế hoạch), kế hoạch nhiều ngày khác nhau từng ngày.

@@ -3,6 +3,7 @@ import type { FinanceContext } from '../chat/context';
 import { aboutReply, addressOf, adviceReply, feelingOf, feelingReply, isAdvice, isPushback, isTips, pushbackReply, savingsAsk, splitAsk, splitReply, tipsReply, withAddress } from '../chat/everyday';
 import { planSavings } from '../services/planning';
 import { isFixedCost } from '@app/shared';
+import { isMealPlanAsk, mealPlanReply } from '../chat/mealPlanReply';
 import { recommendationReply } from '../chat/recommendReply';
 import { classifyHeuristic, INVEST } from '../llm/intent';
 import { detectSimAsk } from '../chat/simReply';
@@ -27,6 +28,8 @@ import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
  * - budget_change: lệnh đổi/chuyển hạn mức. Đọc được (một danh mục + một số tiền, hoặc chuyển giữa hai danh mục) thì code
  *   soạn bản xem trước ngay, giống tool propose_budget_change; không đọc được thì để agent hiểu, hoặc gợi ý cách nói khi
  *   không có agent. Không có gì được ghi cho tới khi người dùng xác nhận;
+ * - meal_plan: nhờ lên kế hoạch / thực đơn ăn uống cả ngày, hỏi 3 bữa ăn gì; ba bữa sáng, trưa, tối vừa ngân sách ngày
+ *   do code chọn từ dataset, giống tool plan_meals;
  * - recommendation: hỏi ăn/mua gì với từ khoá rõ ràng; gợi ý lấy từ dataset (tất định), giống tool find_recommendations;
  * - out_of_scope: chủ đề ngoài ngân sách ở lượt đầu (không có lịch sử, không phải câu hỏi giá cả thị trường);
  * - memory: "nhớ giúp mình…", "quên chuyện…", "Ví nhớ gì về mình?"; orchestrator soạn thẻ ghi nhớ (cần đọc dữ liệu nên
@@ -51,6 +54,7 @@ export type RouteKind =
   | 'capture'
   | 'tx_edit'
   | 'memory'
+  | 'meal_plan'
   | 'recommendation'
   | 'out_of_scope'
   | 'tools';
@@ -113,6 +117,8 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   if (isPushback(message)) return 'pushback';
   if (feelingOf(message)) return 'feeling';
   if (NEARBY.test(n)) return 'nearby';
+  // Kế hoạch ăn uống cả ngày: ba bữa, không phải danh sách món rời. Trước capture: "thực đơn 3 bữa với 150k" không phải kể chi.
+  if (isMealPlanAsk(message)) return 'meal_plan';
   const hasHistory = history.some((m) => m.role === 'user');
   // "Giờ nên làm gì" giữa cuộc trò chuyện thường nối ý câu trước (vd vừa tính thử mua áo): để agent hiểu ngữ cảnh
   // Không có agent (bản thử, LLM lỗi) thì không ai hiểu ngữ cảnh hơn: vẫn trả lời bằng tình hình ngân sách thật
@@ -267,6 +273,10 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
     case 'write_action': {
       const action = WRITE_RULES.find((r) => r.re.test(n))!.action;
       return { kind, reply: APP_ACTION_REPLIES[action], intent: 'financial_query', cards: null };
+    }
+    case 'meal_plan': {
+      const r = mealPlanReply(ctx, message);
+      return { kind, reply: r.reply, intent: 'recommendation_query', cards: r.cards.length > 0 ? r.cards : null };
     }
     case 'recommendation': {
       const h = classifyHeuristic(message);

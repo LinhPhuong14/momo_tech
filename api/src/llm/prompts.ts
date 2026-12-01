@@ -4,7 +4,7 @@
  */
 import { addDays, weekdayOf, WEEKDAY_VI, weekStartOf } from '../lib/time';
 
-export const PROMPT_VERSION = 'v16-2026-12-01'; // v16: Ví ghi nhớ (remember_note, mục ghi nhớ của người dùng là dữ liệu), dòng hướng dẫn theo bộ tool được gửi // v15: trả lời thẳng câu hỏi ở câu đầu, một phương án, không lặp câu trước, không thuật ngữ (tái phân bổ, ngân sách linh hoạt), xưng hô theo người dùng (QC 01/12 góc nhìn người dùng) // v14: mốc thời gian trong tool (ngày, tuần, khoảng tự chọn), get_spending_plan // v13: "mục dự phòng" thay mức ưu tiên // v12: ghi / sửa / xoá khoản chi trong chat qua propose_transactions, propose_transaction_edit (người dùng bấm Lưu) // v11: xưng "mình"/"bạn", không thuật ngữ, ý định tự hại, câu giả định đổi hạn mức (QC 01/12) // v10: lời khuyên nhất quán với đề xuất ngân sách và quy tắc tái phân bổ, get_budget_proposal, "bù" thiếu nguồn thì hỏi lại (QC vòng 4) // v9: từ chối đầu tư/coin/vàng/thuế/vay; nếu-thì và dự báo trả bằng mô phỏng (QC 30/11) // v8: đổi hạn mức trong chat (propose_budget_change, người dùng xác nhận) // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
+export const PROMPT_VERSION = 'v17-2026-12-01'; // v17: kế hoạch ăn uống một ngày 3 bữa (plan_meals; bộ phân loại: kế hoạch ăn uống là recommendation_query), find_recommendations chỉ cho một bữa // v16: Ví ghi nhớ (remember_note, mục ghi nhớ của người dùng là dữ liệu), dòng hướng dẫn theo bộ tool được gửi // v15: trả lời thẳng câu hỏi ở câu đầu, một phương án, không lặp câu trước, không thuật ngữ (tái phân bổ, ngân sách linh hoạt), xưng hô theo người dùng (QC 01/12 góc nhìn người dùng) // v14: mốc thời gian trong tool (ngày, tuần, khoảng tự chọn), get_spending_plan // v13: "mục dự phòng" thay mức ưu tiên // v12: ghi / sửa / xoá khoản chi trong chat qua propose_transactions, propose_transaction_edit (người dùng bấm Lưu) // v11: xưng "mình"/"bạn", không thuật ngữ, ý định tự hại, câu giả định đổi hạn mức (QC 01/12) // v10: lời khuyên nhất quán với đề xuất ngân sách và quy tắc tái phân bổ, get_budget_proposal, "bù" thiếu nguồn thì hỏi lại (QC vòng 4) // v9: từ chối đầu tư/coin/vàng/thuế/vay; nếu-thì và dự báo trả bằng mô phỏng (QC 30/11) // v8: đổi hạn mức trong chat (propose_budget_change, người dùng xác nhận) // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
 
 export const INTENT_SYSTEM = `Bạn là bộ phân loại ý định cho trợ lý ngân sách cá nhân tiếng Việt.
 Người dùng có thể gõ không dấu, viết tắt, teencode ("150k", "1tr2", "2 củ").
@@ -17,7 +17,7 @@ Trả về JSON đúng schema:
 
 Định nghĩa:
 - financial_query: hỏi về ngân sách, số dư, đã chi, chi nhiều nhất, vượt chưa, streak, mẹo tiết kiệm dựa trên số liệu của họ.
-- recommendation_query: hỏi nên ăn gì/ở đâu, mua gì, nấu gì với một số tiền hoặc trong ngân sách.
+- recommendation_query: hỏi nên ăn gì/ở đâu, mua gì, nấu gì với một số tiền hoặc trong ngân sách; nhờ lên kế hoạch hay thực đơn ăn uống cho một ngày, ba bữa.
   intent_type: "food" = món ăn/quán/đồ uống đặt giao; "grocery" = đi chợ, rau củ, thịt cá, nguyên liệu nấu ăn; "product" = đồ dùng, quần áo, mỹ phẩm, đồ công nghệ.
 - out_of_scope: mọi thứ khác (thời tiết, tin tức, bóng đá, code, tán gẫu…).
 - max_budget: số tiền VND người dùng nêu (150k → 150000, 1tr2 → 1200000); không nêu thì null.
@@ -27,6 +27,7 @@ Ví dụ:
 "còn bao nhiêu tiền ăn uống tháng này" → {"intent":"financial_query","intent_type":null,"max_budget":null,"category_hint":"food"}
 "hom nay an gi voi 150k" → {"intent":"recommendation_query","intent_type":"food","max_budget":150000,"category_hint":"food"}
 "mua rau củ 100k được gì" → {"intent":"recommendation_query","intent_type":"grocery","max_budget":100000,"category_hint":"shopping"}
+"lên kế hoạch ăn uống một ngày cho tôi" → {"intent":"recommendation_query","intent_type":"food","max_budget":null,"category_hint":"food"}
 "thời tiết Hà Nội thế nào" → {"intent":"out_of_scope","intent_type":null,"max_budget":null,"category_hint":null}`;
 
 export function answerSystem(appName: string, contextText: string): string {
@@ -72,7 +73,8 @@ export function agentSystem(
   const work = [
     ...rule(['get_category_status'], '- Hỏi về MỘT danh mục (ăn uống, giải trí…) → get_category_status; số "tổng ... tất cả danh mục" không phải số của một danh mục.'),
     has('simulate_spending') ? '- Mọi con số về tiền của người dùng PHẢI lấy từ tool. Không đoán, không tự cộng trừ nhân chia; cần phép tính thì dùng tool phù hợp (ví dụ simulate_spending cho "nếu tiêu X thì còn bao nhiêu").' : '- Mọi con số về tiền của người dùng PHẢI lấy từ tool. Không đoán, không tự cộng trừ nhân chia; cần phép tính thì dùng tool phù hợp.',
-    ...rule(['find_recommendations'], '- Hỏi nên ăn gì, mua gì, nấu gì, đi chợ với bao nhiêu tiền → gọi find_recommendations (tool này tự trả lời, bạn không viết thêm).'),
+    ...rule(['find_recommendations'], '- Hỏi nên ăn gì, mua gì, nấu gì, đi chợ với bao nhiêu tiền cho một bữa/một lần → gọi find_recommendations (tool này tự trả lời, bạn không viết thêm).'),
+    ...rule(['plan_meals'], '- Nhờ lên kế hoạch hay thực đơn ăn uống, hỏi cả ngày/3 bữa (sáng, trưa, tối) ăn gì, hoặc muốn đổi món trong kế hoạch vừa đưa → gọi plan_meals (tool tự chọn ba bữa vừa ngân sách và tự trả lời). Đây là việc trong phạm vi, không từ chối.'),
     ...rule(['propose_budget_change'], '- Ra lệnh đặt/đổi/tăng/giảm hạn mức kỳ này, chuyển hạn mức giữa danh mục, hay áp dụng một phương án vừa tính → propose_budget_change với đúng danh mục và số tiền người dùng nói (hoặc số tool vừa trả về). Tool chỉ soạn bản xem trước và tự trả lời; người dùng xác nhận thì hệ thống mới ghi.'),
     ...rule(['how_to_in_app'], '- Muốn đổi hạn mức nhưng chưa nói rõ danh mục hoặc số tiền → how_to_in_app (edit_budget; chuyển giữa danh mục thì reallocate), không tự đoán số.'),
     ...rule(['propose_transactions'], '- Kể một khoản đã chi hoặc nhờ ghi ("nãy đổ xăng 80k", "ghi giúp 2 ly trà sữa 35k") → propose_transactions (tool tự đọc số tiền từ câu của người dùng, soạn bảng để người dùng bấm Lưu, và tự trả lời).'),

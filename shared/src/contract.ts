@@ -333,6 +333,8 @@ export interface RecommendationCard {
   combo_items?: ComboItem[];
   /** Ưu đãi MoMo tốt nhất áp được cho món này (theo nền tảng/danh mục và giá tối đa); null nếu không có. */
   voucher?: MomoVoucher | null;
+  /** Thẻ trong kế hoạch ăn uống một ngày: bữa của món này ("Bữa sáng", "Bữa trưa", "Bữa tối"). Thẻ gợi ý thường không có. */
+  meal?: string | null;
 }
 
 /**

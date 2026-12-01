@@ -15,6 +15,7 @@ import {
 import { buildBudgetProposal } from '../services/budgetProposal';
 import { z } from 'zod';
 import type { FinanceContext } from '../chat/context';
+import { mealPlanReply } from '../chat/mealPlanReply';
 import { recommendationReply } from '../chat/recommendReply';
 import { searchCatalog } from '../services/catalogSearch';
 import { catalogCard, MAX_CARDS } from '../services/recommendation';
@@ -873,7 +874,7 @@ const findRecommendations: AgentTool<{ kind: 'food' | 'grocery' | 'product'; bud
   name: 'find_recommendations',
   kind: 'recommendation',
   description:
-    'Gợi ý món ăn/quán (food), combo đi chợ nấu ăn (grocery) hoặc sản phẩm mua sắm (product) vừa ngân sách, kèm thẻ mở app đối tác. Gọi khi người dùng hỏi nên ăn/mua/nấu gì. budget = số tiền người dùng nêu (VND); không nêu thì bỏ trống để hệ thống tự tính theo phần còn lại. Tool này tự trả lời người dùng, không cần viết thêm.',
+    'Gợi ý món ăn/quán (food), combo đi chợ nấu ăn (grocery) hoặc sản phẩm mua sắm (product) vừa ngân sách, kèm thẻ mở app đối tác. Gọi khi người dùng hỏi nên ăn/mua/nấu gì cho MỘT bữa hoặc một lần mua (kế hoạch cả ngày, nhiều bữa thì dùng plan_meals). budget = số tiền người dùng nêu (VND); không nêu thì bỏ trống để hệ thống tự tính theo phần còn lại. Tool này tự trả lời người dùng, không cần viết thêm.',
   schema: z
     .object({
       kind: z.enum(['food', 'grocery', 'product']),
@@ -901,6 +902,34 @@ const findRecommendations: AgentTool<{ kind: 'food' | 'grocery' | 'product'; bud
       amounts: r.amounts,
       content: json({ so_the: r.cards.length }),
       final: { reply: r.reply, cards, intent: 'recommendation_query' },
+    };
+  },
+};
+
+const planMealsTool: AgentTool<{ budget?: number; days?: number; people?: number; no_spicy?: boolean; exclude?: string[] }> = {
+  name: 'plan_meals',
+  kind: 'recommendation',
+  description:
+    'Lên kế hoạch ăn uống MỘT NGÀY gồm 3 bữa sáng, trưa, tối từ danh mục mẫu, tổng vừa ngân sách ngày (hệ thống tự chọn món và cộng giá), kèm thẻ từng bữa. Gọi khi người dùng nhờ lên kế hoạch/thực đơn ăn uống, hỏi cả ngày hay 3 bữa nên ăn gì, hoặc muốn đổi món trong kế hoạch vừa đưa. budget = số tiền người dùng nêu (VND); không nêu thì bỏ trống để hệ thống lấy phần còn lại của Ăn uống chia theo ngày. Đổi món: giữ nguyên budget, days, people, no_spicy của kế hoạch trước (người dùng đã nêu ở lượt trước) và chép tên mọi món đã đưa trong các kế hoạch trước vào exclude. Tool này tự trả lời người dùng, không cần viết thêm.',
+  schema: z
+    .object({
+      budget: amountArg.optional(),
+      days: z.number().int().min(1).max(62).optional().describe('Số ngày số tiền phải đủ dùng khi người dùng nói tiền cho nhiều ngày (vd "700k cả tuần" → 7). Bỏ trống nếu tiền cho một ngày.'),
+      people: z.number().int().min(1).max(10).optional().describe('Số người ăn khi người dùng nói rõ (vd "cho 2 người" → 2).'),
+      no_spicy: z.boolean().optional().describe('true khi người dùng nói không ăn cay (ở lượt này hoặc lượt trước).'),
+      exclude: z
+        .array(z.string().max(60))
+        .max(12)
+        .optional()
+        .describe('Tên mọi món đã đưa trong các kế hoạch trước của cuộc trò chuyện khi người dùng muốn đổi món khác (chép từ các câu trả lời trước).'),
+    })
+    .strict(),
+  run({ budget, days, people, no_spicy, exclude }, { ctx, userMessage }) {
+    const r = mealPlanReply(ctx, neutralize(userMessage ?? ''), { budget, days, people, notSpicy: no_spicy, avoid: exclude?.map((a) => neutralize(a)) });
+    return {
+      amounts: r.amounts,
+      content: json({ so_bua: r.cards.length }),
+      final: { reply: r.reply, cards: r.cards.length > 0 ? r.cards : null, intent: 'recommendation_query' },
     };
   },
 };
@@ -1247,6 +1276,7 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   getExchangeRate,
   webSearch,
   findRecommendations,
+  planMealsTool,
   searchCatalogTool,
   rememberNote,
   howToInApp,
