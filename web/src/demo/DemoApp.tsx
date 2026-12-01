@@ -136,7 +136,7 @@ function Phone() {
               try {
                 await client.reset();
                 await refresh();
-                toast('Đã khôi phục dữ liệu ban đầu', 'ok');
+                toast('Đã đặt lại dữ liệu mẫu, các thay đổi vừa rồi đã được xoá', 'ok');
               } catch (e) {
                 toast((e as Error).message, 'warn');
               }
@@ -329,7 +329,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
           <div className="scroll-fade-x no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
             <QuickAction icon="plus" label="Thêm chi tiêu" onClick={onAdd} strong />
             <QuickAction icon="chat" label="Hỏi trợ lý" tone="mint" onClick={onChat} />
-            <QuickAction icon="refresh" label="Khôi phục dữ liệu" tone="gold" onClick={onReset} />
+            <QuickAction icon="refresh" label="Đặt lại dữ liệu mẫu" tone="gold" onClick={onReset} />
             <QuickAction icon="users" label="Đổi tài khoản" tone="neutral" onClick={onSwitch} />
           </div>
         </div>

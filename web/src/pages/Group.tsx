@@ -333,7 +333,7 @@ function AskException({ g, run, busy, onDone }: { g: G; run: Run; busy: boolean;
   const left = g.exceptions_left_this_week;
   const alone = g.members.length < 2;
   return (
-    <Card title="Có lý do chính đáng?" id="ask-h" aside={<span className="text-right text-[12.5px] font-semibold leading-tight text-body">1 lần mỗi ngày<br />Còn {left}/2 lần tuần này</span>}>
+    <Card title="Có lý do chính đáng?" id="ask-h" aside={<span className="text-right text-[12.5px] font-semibold leading-tight text-body">Mỗi ngày 1 lần<br />Tuần này còn {left} lần xin miễn</span>}>
       {!open ? (
         <>
           <p className="mt-1.5 text-[14px] leading-relaxed text-body">Mời bạn bè, việc gấp hay ốm đau: nhờ cả nhóm duyệt để hôm nay không làm đứt chuỗi chung. Mỗi ngày xin được một lần, mỗi tuần tối đa 2 lần.</p>

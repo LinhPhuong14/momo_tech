@@ -30,8 +30,8 @@ export const STAGE_COPY: Record<string, StageCopy> = {
     caption: 'Ví mô phỏng tới cuối kỳ theo nhịp chi của chính bạn: cuối tuần, ngày sau lương, ngày không chi. Nhắn "bớt ăn uống 20%" hay "mua tai nghe 2 triệu ngày 20" là thấy kết quả đổi ngay.',
     tips: [
       { icon: 'chat', title: 'Hỏi bằng lời hoặc chạm gợi ý', body: 'Mỗi lần thử, Ví trả thẻ trước và sau: dự kiến chi, còn dư hay vượt, khả năng giữ trong ngân sách.' },
-      { icon: 'calendar', title: 'Kỳ này và kỳ tới', body: 'Kỳ tới chưa đặt ngân sách thì Ví ước theo chi thực tế 3 kỳ gần nhất và nói rõ điều đó.' },
-      { icon: 'trend', title: 'Bật Trực tiếp', body: 'Tài khoản demo có khoản chi mới theo khung giờ, cứ 15 giây một lần; mô phỏng tính lại ngay.' },
+      { icon: 'calendar', title: 'Kỳ lương này và kỳ lương sau', body: 'Kỳ sau chưa đặt ngân sách thì Ví ước theo chi thực tế 3 kỳ gần nhất và nói rõ điều đó.' },
+      { icon: 'trend', title: 'Bật Tự cập nhật', body: 'Tài khoản demo có khoản chi mới theo khung giờ, cứ 15 giây một lần; mô phỏng tính lại ngay.' },
     ],
   },
   '/streak': {
@@ -55,14 +55,14 @@ export const STAGE_COPY: Record<string, StageCopy> = {
     title: 'Đặt hạn mức cho từng danh mục',
     caption: 'Hạn mức theo tháng hoặc theo kỳ lương. Mức ưu tiên quyết định danh mục nào bị lấy bớt trước khi cần cân lại.',
     tips: [
-      { icon: 'settings', title: 'Ưu tiên thấp, trung bình, cao', body: 'Chọn ngay trên từng danh mục.' },
+      { icon: 'settings', title: 'Bớt trước, bớt sau, giữ lại', body: 'Chọn ngay trên từng mục: mục nào được lấy bớt tiền trước khi cần.' },
       { icon: 'tag', title: 'Thêm danh mục riêng', body: 'Đặt tên và biểu tượng cho khoản chi của riêng bạn.' },
     ],
   },
   '/onboarding': {
     title: 'Bắt đầu trong một phút',
     caption: 'Đặt hạn mức cho vài danh mục chính là đủ để Ví bắt đầu canh chừng giúp bạn.',
-    tips: [{ icon: 'upload', title: 'Nhập từ file CSV', body: 'Đã có lịch sử chi tiêu thì nhập một lần, khỏi gõ lại.' }],
+    tips: [{ icon: 'upload', title: 'Nhập từ file Excel (.csv)', body: 'Đã có lịch sử chi tiêu thì nhập một lần, khỏi gõ lại.' }],
   },
   '/transactions': {
     title: 'Mọi khoản chi, theo từng ngày',
@@ -92,11 +92,11 @@ export const STAGE_COPY: Record<string, StageCopy> = {
   },
   '/group': {
     title: 'Giữ chuỗi chi tiêu cùng nhau',
-    caption: 'Cả nhóm cùng một hạn mức ngày. Ngày nào mọi người đều giữ được, chú thú của nhóm lớn thêm.',
+    caption: 'Cả nhóm có chung một mức chi mỗi ngày. Ngày nào ai cũng giữ được, thú cưng của nhóm sẽ lớn thêm.',
     tips: [
       { icon: 'bell', title: 'Nhắc nhẹ', body: 'Mỗi ngày nhắc mỗi người một lần bằng câu soạn sẵn.' },
       { icon: 'shield', title: 'Xin miễn khi có lý do', body: 'Mời bạn bè hay việc gấp: cả nhóm duyệt thì chuỗi vẫn giữ.' },
-      { icon: 'gift', title: 'Xu và cửa hàng', body: 'Chi dưới hạn mức để có xu, tặng bạn hoặc mua đồ cho thú.' },
+      { icon: 'gift', title: 'Xu và cửa hàng', body: 'Chi trong mức mỗi ngày để nhận xu. Xu dùng để tặng bạn trong nhóm hoặc mua đồ cho thú cưng.' },
     ],
   },
 };

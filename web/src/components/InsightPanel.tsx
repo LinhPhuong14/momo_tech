@@ -99,7 +99,7 @@ export function InsightPanel() {
           onClick={() => navigate('/simulate')}
           className="press mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-well bg-blush text-[14px] font-bold text-primary hover:bg-primary hover:text-white"
         >
-          <Icon name="trend" size={16} duo={false} /> Mô phỏng tới cuối kỳ theo nhịp chi
+          <Icon name="trend" size={16} duo={false} /> Xem cuối kỳ lương ra sao nếu chi như mấy ngày qua
         </button>
 
         {nearEnd && (
@@ -107,7 +107,7 @@ export function InsightPanel() {
             onClick={() => navigate('/budget/setup?next=1')}
             className="mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-well border border-line text-[14px] font-bold text-heading hover:border-primary/40 hover:text-primary"
           >
-            Xem đề xuất ngân sách kỳ sau <Icon name="chevron-right" size={16} />
+            Xem gợi ý ngân sách kỳ lương sau <Icon name="chevron-right" size={16} />
           </button>
         )}
       </div>
@@ -131,10 +131,10 @@ function ForecastRow({ f, start, end, dayIndex }: { f: CategoryForecast; start: 
   const text = f.spent > f.limit
     ? `Đã vượt ${formatVND(f.spent - f.limit)}`
     : over && f.date100
-      ? `Dự kiến vượt ${formatVND(Math.round(f.overBy / 1000) * 1000)} vào ${ddmm(f.date100)}`
+      ? `Dự kiến hết tiền vào ${ddmm(f.date100)}`
       : f.date90
-        ? `Chạm 90% vào ${ddmm(f.date90)}`
-        : 'Đủ tới cuối kỳ';
+        ? `Dùng tới 90% vào ${ddmm(f.date90)}`
+        : 'Đủ tới cuối kỳ lương';
   return (
     <li>
       <div className="flex items-baseline justify-between gap-2 text-[13px]">

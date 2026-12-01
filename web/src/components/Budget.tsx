@@ -27,7 +27,7 @@ export function CategoryRow({ c, onAction, actionLabel, index = 0 }: { c: Catego
   const status: BudgetStatus = fixedOk ? 'none' : c.status;
   const note =
     fixedOk
-      ? `Chi cố định · còn ${formatVND(c.remaining ?? 0)}`
+      ? `Khoản trả hằng tháng · còn ${formatVND(c.remaining ?? 0)}`
       : c.limit === null
       ? 'Chưa đặt ngân sách'
       : c.status === 'over'

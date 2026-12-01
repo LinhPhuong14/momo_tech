@@ -40,7 +40,7 @@ export async function renderWrappedImage(s: WrappedShare): Promise<Blob> {
   if (s.top_category) rows.push([`${s.top_category.pct}%`, `chi tiêu dành cho ${s.top_category.label}`]);
   rows.push([`${s.longest_streak} ngày`, 'chuỗi dài nhất chi trong mục tiêu']);
   if (s.reallocations > 0) rows.push([`${s.reallocations} lần`, 'cân lại ngân sách thay vì để vượt']);
-  if (s.change_pct !== null) rows.push([`${s.change_pct > 0 ? '+' : ''}${s.change_pct}%`, 'tổng chi so với tháng trước']);
+  if (s.change_pct !== null) rows.push([`${s.change_pct > 0 ? '+' : ''}${s.change_pct}%`, 'chi hằng ngày so với tháng trước']);
   if (s.biggest_day_ratio !== null && s.biggest_day_ratio > 1) rows.push([`×${String(s.biggest_day_ratio).replace('.', ',')}`, 'ngày chi lớn nhất so với ngày thường']);
 
   const top = 470;

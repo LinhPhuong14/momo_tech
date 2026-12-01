@@ -204,7 +204,7 @@ function DemoNote() {
           try {
             await api.reset();
             await refresh();
-            toast('Đã khôi phục dữ liệu mẫu', 'ok');
+            toast('Đã đặt lại dữ liệu mẫu, các thay đổi vừa rồi đã được xoá', 'ok');
           } catch (e) {
             toast((e as Error).message, 'warn');
           } finally {
@@ -213,7 +213,7 @@ function DemoNote() {
         }}
         className="press mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-well border border-line bg-white text-[15px] font-bold text-heading hover:border-primary/40 hover:text-primary disabled:opacity-60"
       >
-        <Icon name="refresh" size={18} /> {busy ? 'Đang khôi phục…' : 'Khôi phục dữ liệu mẫu'}
+        <Icon name="refresh" size={18} /> {busy ? 'Đang đặt lại…' : 'Đặt lại dữ liệu mẫu (xoá thay đổi của bạn)'}
       </button>
     </Card>
   );

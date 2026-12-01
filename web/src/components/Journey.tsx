@@ -15,9 +15,9 @@ export function Journey() {
   const hasBudget = !!dash && dash.categories.some((c) => c.limit !== null);
   const left = dash ? dash.totalLimit - dash.totalSpent : 0;
   const steps: { n: number; icon: string; title: string; note: string; href: string; done?: boolean; current?: boolean }[] = [
-    { n: 1, icon: 'settings', title: 'Đặt ngân sách', note: hasBudget ? `${dash!.categories.filter((c) => c.limit !== null).length} danh mục` : 'Chưa đặt', href: '/budget/setup', done: hasBudget },
+    { n: 1, icon: 'settings', title: 'Đặt ngân sách', note: hasBudget ? `${dash!.categories.filter((c) => c.limit !== null).length} mục chi` : 'Chưa đặt', href: '/budget/setup', done: hasBudget },
     { n: 2, icon: 'home', title: 'Tình trạng', note: hasBudget ? `Còn ${formatVND(Math.max(0, left))}` : 'Cần ngân sách', href: '/dashboard', current: true },
-    { n: 3, icon: 'trend', title: 'Mô phỏng', note: 'Cuối kỳ ra sao', href: '/simulate' },
+    { n: 3, icon: 'trend', title: 'Thử trước', note: 'Cuối kỳ lương ra sao', href: '/simulate' },
     { n: 4, icon: 'flame', title: 'Thử thách tuần', note: plan?.today_budget != null ? `Hôm nay ${formatVND(plan.today_budget)}` : 'Mức từng ngày', href: '/streak' },
     { n: 5, icon: 'tag', title: 'Mua sắm vừa túi', note: plan?.today_left != null ? `Còn ${formatVND(plan.today_left)}` : 'Gợi ý + ưu đãi', href: '/streak#shop-h' },
     { n: 6, icon: 'calendar', title: 'Báo cáo ngày', note: plan?.report ? (plan.report.kept ? 'Hôm qua giữ được' : 'Hôm qua vượt mức') : 'Sáng mai có', href: '/streak#report-h' },

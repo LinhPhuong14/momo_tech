@@ -93,10 +93,10 @@ export function Settings() {
               }
             }}
           />
-          <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Đề xuất ngân sách kỳ sau" hint="Theo số đã chi kỳ này" />
-          <Item href="/simulate" icon="trend" tone="mint" label="Mô phỏng tới cuối kỳ" hint="Theo nhịp chi của bạn, thử trước một khoản lớn" />
+          <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Gợi ý ngân sách kỳ lương sau" hint="Dựa trên số tiền bạn đã chi" />
+          <Item href="/simulate" icon="trend" tone="mint" label="Xem trước cuối kỳ lương" hint="Thử xem một khoản chi lớn ảnh hưởng thế nào" />
           <Item href="/transactions" icon="receipt" tone="neutral" label="Lịch sử giao dịch" hint="Xem, sửa hoặc xoá khoản chi" />
-          <Item onClick={() => void openCsv()} icon="upload" tone="neutral" label="Nhập giao dịch từ file CSV" hint="Xem trước rồi mới nhập, có file mẫu" />
+          <Item onClick={() => void openCsv()} icon="upload" tone="neutral" label="Nhập khoản chi từ file Excel (.csv)" hint="Xem trước rồi mới nhập, có file mẫu" />
           <Item
             href="/streak"
             icon="flame"
@@ -107,8 +107,8 @@ export function Settings() {
         </Group>
 
         <Group title="Tài khoản ngân hàng">
-          <Item href="/banks" icon="bank" tone="gold" label="Liên kết ngân hàng" hint="Bản mô phỏng: xem số dư các tài khoản đã liên kết" />
-          <Item href="/transfer" icon="transfer" tone="mint" label="Chuyển tiền (mô phỏng)" hint="Xem Ví tự gợi ý nhãn cho khoản thu chi mới" />
+          <Item href="/banks" icon="bank" tone="gold" label="Liên kết ngân hàng" hint="Bản thử: xem số dư các tài khoản bạn thêm vào" />
+          <Item href="/transfer" icon="transfer" tone="mint" label="Chuyển tiền (mô phỏng)" hint="Ví tự gợi ý mục chi (ăn uống, di chuyển...) cho mỗi khoản chuyển" />
           <Item href="/splits" icon="users" tone="blush" label="Chia tiền nhóm" hint="Đọc tin nhắn chốt đơn, tạo QR trả nợ, tự đánh dấu khi tiền về" />
         </Group>
 
@@ -153,7 +153,7 @@ export function Settings() {
  */
 function PaydayItem({ payday, onChange }: { payday: number; onChange: (p: number) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  const value = payday === 1 ? 'Theo tháng' : payday >= 31 ? 'Cuối tháng' : `Ngày ${payday}`;
+  const value = payday === 1 ? 'Ngày 1' : payday >= 31 ? 'Cuối tháng' : `Ngày ${payday}`;
   return (
     <li className="relative flex min-h-[60px] items-center gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-well/70 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent">
       <span className={`tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-well ${TONE.gold}`}>
@@ -161,14 +161,14 @@ function PaydayItem({ payday, onChange }: { payday: number; onChange: (p: number
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold text-heading">Ngày nhận lương</span>
-        <span className="block truncate text-[12.5px] text-body">Ngày bắt đầu kỳ ngân sách</span>
+        <span className="block truncate text-[12.5px] text-body">Ví tính ngân sách từ ngày này mỗi tháng</span>
       </span>
       <span className={`num shrink-0 text-[14px] font-semibold ${busy ? 'text-body' : 'text-primary'}`} aria-hidden>
         {busy ? 'Đang lưu…' : value}
       </span>
       <Icon name="chevron-down" size={18} className="-ml-1.5 shrink-0 text-body" />
       <select
-        aria-label="Ngày nhận lương: kỳ ngân sách, mục tiêu ngày và streak tính theo kỳ lương"
+        aria-label="Ngày nhận lương: ngân sách, mục tiêu ngày và chuỗi ngày tính từ ngày này mỗi tháng"
         value={payday}
         disabled={busy}
         onChange={async (e) => {

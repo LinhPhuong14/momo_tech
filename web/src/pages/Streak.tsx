@@ -16,7 +16,7 @@ import { Link, navigate } from '../router';
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const DAY_NAMES = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
-const STATUS_LABEL: Record<StreakDay['status'], string> = { met: 'Đạt', missed: 'Không đạt', no_data: 'Không chi', no_goal: 'Chưa có ngân sách' };
+const STATUS_LABEL: Record<StreakDay['status'], string> = { met: 'Trong mức', missed: 'Chi quá mức', no_data: 'Không chi', no_goal: 'Chưa có ngân sách' };
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 = CN
 const dm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
@@ -104,8 +104,8 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
         </span>
         <p className="num mt-2 flex items-center justify-center gap-2 text-balance text-[28px] font-extrabold leading-tight tracking-[-0.03em]" aria-live="polite">
           {n > 0 && <Flame size={34} />}
-          <span className="sr-only">{n > 0 ? `${n} ngày liên tiếp!` : 'Bắt đầu streak từ hôm nay'}</span>
-          <span aria-hidden>{n > 0 ? `${shown} ngày liên tiếp!` : 'Bắt đầu streak từ hôm nay'}</span>
+          <span className="sr-only">{n > 0 ? `${n} ngày liên tiếp!` : 'Bắt đầu chuỗi ngày từ hôm nay'}</span>
+          <span aria-hidden>{n > 0 ? `${shown} ngày liên tiếp!` : 'Bắt đầu chuỗi ngày từ hôm nay'}</span>
         </p>
         {/* Chưa có mục tiêu ngày thì chưa có chuỗi để đếm tới mốc */}
         {next && streak.daily_goal !== null && <NextMilestone n={n} next={next} prev={prev} />}
@@ -158,12 +158,12 @@ function Today({ streak }: { streak: StreakResponse }) {
   const bar = spent > goal ? 'bg-danger' : pct >= 0.9 ? 'bg-caution' : 'bg-success';
   const line =
     streak.today_status === 'over'
-      ? 'Vượt mục tiêu rồi. Streak sẽ reset lúc 23:59. Cố lên ngày mai!'
+      ? 'Hôm nay bạn chi quá mức rồi. Chuỗi ngày sẽ đếm lại từ ngày mai. Mai mình thử lại nhé!'
       : streak.today_status === 'no_data'
         ? `Chưa chi khoản nào hôm nay. Giữ dưới ${formatVND(goal)} để lên ${streak.streak_count + 1} ngày.`
         : pct >= 0.9
           ? `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)}, còn ${formatVND(left)}. Cẩn thận nhé!`
-          : `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)}. Streak đang tiếp tục!`;
+          : `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)}. Chuỗi ngày vẫn đang giữ!`;
 
   return (
     <section className="rounded-panel bg-white p-5 shadow-panel" aria-labelledby="today-h">
@@ -240,8 +240,8 @@ function Today({ streak }: { streak: StreakResponse }) {
               ? 'Mục tiêu bạn tự đặt.'
               : streak.auto_goal !== null && goal > streak.auto_goal
                 ? `Tự tính: ${formatVND(streak.auto_goal)} mỗi ngày, tuần này nới thêm ${formatVND(goal - streak.auto_goal)} để bạn dễ giữ chuỗi.`
-                : 'Tự tính: ngân sách tháng chia đều cho từng ngày.'}{' '}
-            Không tính Hóa đơn &amp; Tiện ích (chi cố định).
+                : 'Tự tính: số tiền chi tự do trong tháng chia đều cho mỗi ngày.'}{' '}
+            Không tính mục Hóa đơn &amp; Tiện ích (điện, nước...).
           </p>
         </>
       )}
@@ -276,7 +276,7 @@ function NextMilestone({ n, next, prev }: { n: number; next: number; prev: numbe
           ))}
       </div>
       <p className="num mt-1.5 text-[14px] text-white/85">
-        Còn {next - n} ngày nữa tới mốc {next} ngày
+        Còn {next - n} ngày chi trong mức nữa là tới mốc {next} ngày
       </p>
     </div>
   );
@@ -311,7 +311,7 @@ function Heatmap({ days, selected, onSelect }: { days: StreakDay[]; selected: st
           const isSel = d.date === selected;
           const col = (lead + i) % 7;
           const cls = isToday && d.status === 'no_data' ? 'cell-today bg-white text-heading' : CELL[d.status];
-          const money = d.goal !== null && d.status !== 'no_goal' ? `${formatVND(d.spent)} / ${formatVND(d.goal)}` : null;
+          const money = d.goal !== null && d.status !== 'no_goal' ? `${formatVND(d.spent)} (mức ${formatVND(d.goal)})` : null;
           const side = col <= 1 ? 'left-0' : col >= 5 ? 'right-0' : 'left-1/2 -translate-x-1/2';
           return (
             <li key={d.date} className="cell-in" style={{ '--i': i } as CSSProperties}>
@@ -340,10 +340,10 @@ function Heatmap({ days, selected, onSelect }: { days: StreakDay[]; selected: st
       </ol>
       <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-body">
         <li className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-[4px] bg-success/[0.16] ring-1 ring-success/40" aria-hidden /> Đạt
+          <span className="h-3 w-3 rounded-[4px] bg-success/[0.16] ring-1 ring-success/40" aria-hidden /> Trong mức
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-[4px] bg-danger/[0.12] ring-1 ring-danger/40" aria-hidden /> Không đạt
+          <span className="h-3 w-3 rounded-[4px] bg-danger/[0.12] ring-1 ring-danger/40" aria-hidden /> Chi quá mức
         </li>
         <li className="flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-[4px] bg-well ring-1 ring-line" aria-hidden /> Không chi / chưa có dữ liệu
@@ -502,7 +502,7 @@ function LastWeek({ days, selected, onSelect }: { days: StreakDay[]; selected: s
               <span className="flex items-center gap-2 text-body">
                 {d.goal !== null && d.status !== 'no_data' && (
                   <span>
-                    {formatVND(d.spent)} / {formatVND(d.goal)}
+                    {formatVND(d.spent)} (mức {formatVND(d.goal)})
                   </span>
                 )}
                 <span

@@ -28,36 +28,36 @@ const SCENES: Scene[] = [
     tab: 'An toàn',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 1_180_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 310_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 120_000)],
     streak: null,
-    aside: { title: 'Mọi danh mục dưới 90%', body: 'Trạng thái an toàn. Màn chính chỉ hiển thị số dư còn lại của tháng, không cần mở báo cáo.' },
+    aside: { title: 'Mọi mục đều dưới 90%', body: 'Mọi thứ ổn. Màn chính chỉ cho bạn biết tháng này còn bao nhiêu, không cần mở báo cáo.' },
   },
   {
     id: 'worried',
-    tab: 'Chạm 90%',
+    tab: 'Sắp hết',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 1_820_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 310_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 120_000)],
     streak: null,
-    aside: { title: 'Ăn uống chạm 91%', body: 'Cảnh báo sớm theo danh mục, kèm số dư còn lại, để điều chỉnh trước khi vượt hạn mức.' },
+    aside: { title: 'Ăn uống đã dùng 91%', body: 'Ví báo sớm khi một mục sắp hết, kèm số tiền còn lại, để bạn kịp điều chỉnh.' },
   },
   {
     id: 'stressed',
-    tab: 'Vượt hạn mức',
+    tab: 'Đã vượt',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 2_150_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 310_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 100_000)],
     streak: null,
-    aside: { title: 'Ăn uống vượt 150.000đ', body: 'Reallocation engine xếp hạng các danh mục còn dư theo mức ưu tiên và số dư, đề xuất tối đa 3 nguồn bù. Áp dụng trong một chạm.' },
+    aside: { title: 'Ăn uống vượt 150.000đ', body: 'Ví tìm các mục còn dư, ưu tiên mục bạn xếp “lấy bớt trước”, rồi gợi ý tối đa 3 cách bù. Một lần bấm là xong.' },
   },
   {
     id: 'celebrate',
-    tab: 'Giữ streak',
+    tab: 'Giữ chuỗi ngày',
     cats: [cat('food', 'Ăn uống', 'utensils', 2, 2_000_000, 640_000), cat('transport', 'Di chuyển', 'car', 3, 800_000, 180_000), cat('entertainment', 'Giải trí', 'film', 1, 500_000, 0)],
     streak: 6,
-    aside: { title: '6 ngày liên tiếp đạt mục tiêu', body: 'Không danh mục nào chạm 90%, chuỗi ngày chi trong mục tiêu được duy trì và tính vào mốc thưởng.' },
+    aside: { title: '6 ngày liên tiếp chi trong mức', body: 'Chưa mục nào dùng tới 90%. Chuỗi ngày chi trong mức vẫn giữ và được tính vào các mốc thưởng.' },
   },
 ];
 
 const NAV = [
   { href: '#tinh-nang', label: 'Sản phẩm' },
   { href: '#cach-hoat-dong', label: 'Cách hoạt động' },
-  { href: '#tro-ly', label: 'Agent' },
-  { href: '#hoi-dap', label: 'FAQ' },
+  { href: '#tro-ly', label: 'Trợ lý' },
+  { href: '#hoi-dap', label: 'Hỏi đáp' },
   { href: '/vi-va-momo', label: 'Ví và MoMo' },
 ];
 
@@ -210,7 +210,7 @@ function Header() {
 
 // ───────── Hero + preview ─────────
 
-const HERO_TAGS = ['Budget theo danh mục', 'Cảnh báo 90% / 100%', 'Tái phân bổ 1 chạm', 'Agent tiếng Việt', 'Adaptive streak'];
+const HERO_TAGS = ['Chia tiền theo từng mục chi', 'Báo khi sắp hết và khi đã vượt', 'Chuyển bớt tiền 1 chạm', 'Hỏi đáp bằng tiếng Việt', 'Chuỗi ngày, mục tiêu theo bạn'];
 
 function Hero() {
   return (
@@ -223,8 +223,8 @@ function Hero() {
               <span className="sm:whitespace-nowrap">Kiểm soát ngân sách</span> <span className="grad-text">trước khi chi vượt</span>
             </h1>
             <p className="mx-auto mt-5 max-w-[48ch] text-[16px] leading-[1.6] text-body sm:text-[17px] md:text-[18px] xl:mx-0">
-              {APP_NAME} là trợ lý ngân sách theo danh mục cho người trẻ đi làm: cảnh báo ở ngưỡng 90%, tái phân bổ hạn mức trong
-              một chạm và agent tiếng Việt trả lời bằng số liệu có căn cứ.
+              {APP_NAME} giúp bạn chi tiêu không quá tay. Ví báo trước khi một mục sắp hết tiền và gợi ý chuyển bớt từ mục khác chỉ với
+              một lần bấm. Bạn hỏi bằng tiếng Việt, Ví trả lời bằng số liệu thật của bạn.
             </p>
             <div className="mt-7 flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center sm:justify-center xl:justify-start">
               <PrimaryCta />
@@ -293,7 +293,7 @@ function HeroArt() {
         <span className="grid h-8 w-8 place-items-center rounded-full bg-caution/10 text-cautionink">
           <Icon name="bell" size={16} />
         </span>
-        <span className="text-[13px] font-bold">Ăn uống chạm 90%</span>
+        <span className="text-[13px] font-bold">Ăn uống đã dùng 90%</span>
       </div>
       <div className="float-c absolute bottom-[1%] left-[10%] hidden items-center sm:flex gap-2 rounded-full bg-primary py-1.5 pl-1.5 pr-3.5 text-white shadow-cta">
         <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20">
@@ -312,9 +312,9 @@ function MoodSection() {
     <section id="xem-vi" className="mx-auto max-w-content scroll-mt-20 px-5 pt-16 md:px-8 md:pt-24">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <H2 className="max-w-[18ch]">
-          Trạng thái ngân sách, <Em>cập nhật theo từng giao dịch</Em>
+          Tình hình ngân sách, <Em>cập nhật sau mỗi khoản chi</Em>
         </H2>
-        <p className="max-w-[40ch] text-[16px] leading-[1.6] text-body">Hệ thống phân loại theo thứ tự ưu tiên: vượt hạn mức, chạm 90%, giữ streak, an toàn. Chọn từng tab để xem.</p>
+        <p className="max-w-[40ch] text-[16px] leading-[1.6] text-body">Ví cho bạn biết bạn đang ở tình huống nào: đã vượt, sắp hết, đang giữ chuỗi ngày, hoặc an toàn. Bấm từng thẻ để xem ví dụ.</p>
       </div>
       <MoodPreview />
     </section>
@@ -403,9 +403,9 @@ function MoodPreview() {
               {m.mood === 'stressed' && (
                 <ol className="mt-4 space-y-2">
                   {[
-                    ['Giải trí', 'Thấp', 400_000],
-                    ['Mua sắm', 'Thấp', 250_000],
-                    ['Khác', 'Trung bình', 180_000],
+                    ['Giải trí', 'lấy bớt trước', 400_000],
+                    ['Mua sắm', 'lấy bớt trước', 250_000],
+                    ['Khác', 'lấy bớt sau', 180_000],
                   ].map(([l, p, r]) => (
                     <li key={l as string} className="flex items-center justify-between gap-3 rounded-well bg-well px-3 py-2.5 text-[14px]">
                       <span className="flex items-center gap-2 font-semibold">
@@ -413,7 +413,7 @@ function MoodPreview() {
                         {l as string} → Ăn uống
                       </span>
                       <span className="num text-body">
-                        dư {formatVND(r as number)} · ưu tiên {p as string}
+                        dư {formatVND(r as number)} · {p as string}
                       </span>
                     </li>
                   ))}
@@ -422,9 +422,9 @@ function MoodPreview() {
               {m.mood === 'celebrate' && <WeekDots />}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-              <p className="text-[13px] text-body">Số liệu minh họa · Bản demo chạy trên dữ liệu máy chủ</p>
+              <p className="text-[13px] text-body">Số liệu minh họa · Bản dùng thử có sẵn dữ liệu mẫu</p>
               <Link href="/demo" className="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary hover:text-accent">
-                Trải nghiệm trong demo <Icon name="arrow-right" size={16} />
+                Dùng thử ngay <Icon name="arrow-right" size={16} />
               </Link>
             </div>
           </div>
@@ -483,17 +483,17 @@ function Features() {
   return (
     <section id="tinh-nang" className="mx-auto max-w-content scroll-mt-20 px-5 py-16 md:px-8 md:py-28">
       <H2 className="max-w-[20ch]">
-        Ít dashboard, <Em>nhiều quyết định</Em>
+        Ít con số, <Em>nhiều gợi ý hành động</Em>
       </H2>
       <p className="mt-4 max-w-[56ch] text-[17px] leading-[1.6] text-body">
-        Số liệu do engine tất định tính từ giao dịch, hiển thị thành một câu kết luận kèm hành động tiếp theo.
+        Mọi con số do hệ thống tính từ các khoản chi của bạn, rồi tóm lại thành một câu kèm việc nên làm tiếp.
       </p>
 
       <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-12 md:gap-5">
         <Card
           span="md:col-span-8"
-          title="Tái phân bổ một chạm"
-          body="Danh mục vượt hạn mức, hệ thống xếp hạng nguồn còn dư theo mức ưu tiên và số dư, đề xuất tối đa 3 phương án. Áp dụng xong, hạn mức hai bên cập nhật ngay."
+          title="Chuyển bớt tiền, một lần bấm"
+          body="Khi một mục chi quá tay, Ví gợi ý tối đa 3 mục còn dư để chuyển bớt tiền sang, ưu tiên mục bạn xếp “lấy bớt trước”. Bấm áp dụng là số tiền của cả hai mục đổi ngay."
         >
           <div className="rounded-well bg-well p-3">
             <div className="flex items-center gap-2 rounded-[10px] bg-danger/10 px-3 py-2 text-[14px] font-semibold text-danger">
@@ -501,9 +501,9 @@ function Features() {
             </div>
             <ul className="mt-2 space-y-2">
               {[
-                ['Giải trí', 'Giải trí còn dư 400.000đ, mức ưu tiên: Thấp. Chuyển 150.000đ sang Ăn uống.'],
-                ['Mua sắm', 'Mua sắm còn dư 250.000đ, mức ưu tiên: Thấp. Chuyển 150.000đ sang Ăn uống.'],
-                ['Khác', 'Khác còn dư 180.000đ, mức ưu tiên: Trung bình. Chuyển 150.000đ sang Ăn uống.'],
+                ['Giải trí', 'Giải trí còn dư 400.000đ, bạn xếp mục này “lấy bớt trước”. Chuyển 150.000đ sang Ăn uống.'],
+                ['Mua sắm', 'Mua sắm còn dư 250.000đ, bạn xếp mục này “lấy bớt trước”. Chuyển 150.000đ sang Ăn uống.'],
+                ['Khác', 'Khác còn dư 180.000đ, bạn xếp mục này “lấy bớt sau”. Chuyển 150.000đ sang Ăn uống.'],
               ].map(([from, why], i) => (
                 <li key={from} className="flex items-start gap-3 rounded-[10px] bg-white p-3">
                   <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${i === 0 ? 'bg-primary text-white' : 'bg-blush text-primary'}`}>
@@ -521,14 +521,14 @@ function Features() {
           </div>
         </Card>
 
-        <Card span="md:col-span-4" tone="plum" title="Chỉ báo trạng thái" body="Một hàm thuần chuyển dữ liệu ngân sách thành 4 trạng thái và một câu tóm tắt. Không qua LLM, kết quả luôn nhất quán.">
+        <Card span="md:col-span-4" tone="plum" title="Ví báo tình hình" body="Ví đánh giá tình hình ngân sách bằng quy tắc cố định, nên cùng một số liệu luôn cho cùng một kết quả.">
           <ul className="grid grid-cols-2 gap-2">
             {(
               [
                 ['calm', 'An toàn', 'dưới 90%'],
-                ['worried', 'Cảnh báo', 'chạm 90%'],
-                ['stressed', 'Vượt hạn mức', 'trên 100%'],
-                ['celebrate', 'Giữ streak', 'đạt mục tiêu ngày'],
+                ['worried', 'Sắp hết', 'đã dùng từ 90% trở lên'],
+                ['stressed', 'Đã vượt', 'dùng quá 100%'],
+                ['celebrate', 'Giữ chuỗi ngày', 'chi không quá mức trong ngày'],
               ] as const
             ).map(([mood, name, rule]) => (
               <li key={mood} className="flex flex-col items-center rounded-well bg-white/[0.07] px-2 pb-3 pt-2 text-center ring-1 ring-white/10">
@@ -540,7 +540,7 @@ function Features() {
           </ul>
         </Card>
 
-        <Card span="md:col-span-6" tone="blush" mark="chat" title="Trợ lý hội thoại tiếng Việt" body="Hỏi bằng ngôn ngữ tự nhiên, nhận câu trả lời ngắn dựa trên số liệu tháng này của chính bạn.">
+        <Card span="md:col-span-6" tone="blush" mark="chat" title="Trợ lý hội thoại tiếng Việt" body="Hỏi như nói chuyện bình thường, nhận câu trả lời ngắn dựa trên số liệu tháng này của chính bạn.">
           <div className="space-y-2 rounded-[16px] bg-white/80 p-3 text-[14px] shadow-panel">
             <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-white">Ngân sách tháng này?</p>
             <p className="w-fit max-w-[88%] rounded-2xl rounded-bl-md bg-white px-3.5 py-2 leading-snug">
@@ -549,7 +549,7 @@ function Features() {
             <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-white">Hôm nay ăn gì với 150k?</p>
             <p className="w-fit max-w-[88%] rounded-2xl rounded-bl-md bg-white px-3.5 py-2 leading-snug">Đây là vài món dưới 150.000đ cho bạn chọn.</p>
           </div>
-          <p className="mt-3 text-[13px] text-body">Hội thoại minh họa theo tài khoản demo.</p>
+          <p className="mt-3 text-[13px] text-body">Hội thoại minh họa theo tài khoản mẫu.</p>
         </Card>
 
         <Card span="md:col-span-6" title="Gợi ý theo ngân sách" body="Nhập số tiền, nhận món ăn hoặc sản phẩm nằm trong mức đó, kèm liên kết tới nền tảng giao hàng.">
@@ -571,7 +571,7 @@ function Features() {
           <p className="mt-3 text-[13px] text-body">Dữ liệu mẫu. Giá chỉ để tham khảo và có thể khác trên ứng dụng bên thứ ba.</p>
         </Card>
 
-        <Card span="md:col-span-4" tone="gold" mark="flame" title="Adaptive streak" body="Mục tiêu ngày và mốc thưởng hiệu chỉnh hằng tuần theo lịch sử chi tiêu của từng người.">
+        <Card span="md:col-span-4" tone="gold" mark="flame" title="Chuỗi ngày theo bạn" body="Mục tiêu mỗi ngày tự điều chỉnh theo thói quen chi tiêu của riêng bạn.">
           <WeekDots compact />
           <p className="mt-4 flex items-center gap-2 text-[15px] font-bold">
             <Icon name="flame" size={18} className="text-goldink" /> 6 ngày liền
@@ -580,17 +580,17 @@ function Features() {
 
         <Card
           span="md:col-span-8"
-          title="Number guard"
-          body="LLM chỉ diễn đạt, không tính toán. Câu trả lời có số tiền lệch với hệ thống bị chặn và thay bằng template đúng số."
+          title="Kiểm tra số tiền"
+          body="Trợ lý không tự tính tiền. Nếu câu trả lời có số tiền sai, Ví thay bằng câu trả lời đúng số."
         >
           <ol className="grid gap-2 sm:grid-cols-3">
             <li className="rounded-well bg-well p-3">
-              <p className="text-[13px] font-semibold text-body">Engine tính</p>
+              <p className="text-[13px] font-semibold text-body">Hệ thống tính</p>
               <p className="num mt-1 text-[15px] font-bold">Ăn uống còn 240.000đ</p>
             </li>
             <li className="rounded-well bg-success/10 p-3">
               <p className="flex items-center gap-1 text-[13px] font-semibold text-success">
-                <Icon name="check" size={14} /> Khớp số, hiển thị
+                <Icon name="check" size={14} /> Khớp số, gửi cho bạn
               </p>
               <p className="mt-1 text-[15px] font-bold">“Bạn còn 240.000đ cho ăn uống.”</p>
             </li>
@@ -602,7 +602,7 @@ function Features() {
             </li>
           </ol>
           <p className="mt-3 flex items-center gap-2 text-[14px] text-body">
-            <Icon name="lock" size={16} className="text-primary" /> Không gửi tên, email hay merchant cho LLM.
+            <Icon name="lock" size={16} className="text-primary" /> Tên, email hay tên cửa hàng của bạn không bị gửi đi khi trợ lý trả lời.
           </p>
         </Card>
       </div>
@@ -614,9 +614,9 @@ function Features() {
 
 function Steps() {
   const steps: [string, string, string, string][] = [
-    ['settings', 'Thiết lập ngân sách', 'Đặt hạn mức và mức ưu tiên cho từng danh mục, hoặc nhập lịch sử chi tiêu từ CSV.', 'Hệ thống biết khoản nào được cắt trước.'],
-    ['plus', 'Ghi giao dịch', 'Trạng thái danh mục cập nhật ngay khi lưu. Chạm 90% hoặc vượt hạn mức, cảnh báo hiện tức thì.', 'Màn chính phản ánh tình trạng ngân sách hôm nay.'],
-    ['transfer', 'Tái phân bổ khi vượt', 'Chọn một phương án chuyển hạn mức từ danh mục còn dư.', 'Ngân sách cân bằng lại trong một chạm.'],
+    ['settings', 'Đặt ngân sách', 'Chọn số tiền cho từng mục chi và mục nào được lấy bớt trước, hoặc nhập bảng chi tiêu từ file .csv.', 'Ví biết mục nào được lấy bớt trước.'],
+    ['plus', 'Ghi khoản chi', 'Ví cập nhật ngay khi bạn lưu. Mục nào dùng tới 90% hoặc đã vượt, Ví báo liền.', 'Màn chính cho thấy tình hình ngân sách hôm nay.'],
+    ['transfer', 'Chuyển bớt khi vượt', 'Chọn một gợi ý lấy bớt tiền từ mục còn dư.', 'Ngân sách cân lại chỉ với một lần bấm.'],
   ];
   return (
     <section id="cach-hoat-dong" className="band-wide relative scroll-mt-20 overflow-hidden text-white">
@@ -686,62 +686,62 @@ function BalanceCard() {
 // ───────── Trợ lý làm việc thế nào ─────────
 
 const AGENT_SPECS: [string, string][] = [
-  ['14', 'công cụ chuyên biệt'],
-  ['100%', 'con số do engine tất định tính'],
-  ['≤ 4 giây', 'mỗi lượt, có phương án dự phòng'],
-  ['0', 'thao tác ghi không qua người dùng'],
+  ['2 cách', 'để hỏi: gõ chữ hoặc nói'],
+  ['100%', 'con số do hệ thống tự tính'],
+  ['≤ 4 giây', 'là có câu trả lời, chậm thì Ví dùng câu dự phòng'],
+  ['0', 'thay đổi nào xảy ra khi bạn chưa đồng ý'],
 ];
 
 const PIPELINE: { icon: string; term: string; body: string }[] = [
-  { icon: 'shield', term: 'Input guard', body: 'Lọc prompt injection, câu lệnh đổi vai, truy vấn dữ liệu người khác' },
-  { icon: 'chat', term: 'Planner', body: 'Mô hình ngôn ngữ hiểu ý định và chọn công cụ' },
-  { icon: 'settings', term: 'Tool calling', body: '14 công cụ chỉ đọc, tham số kiểm bằng schema' },
-  { icon: 'receipt', term: 'Deterministic engine', body: 'Code tính mọi con số từ giao dịch thật' },
-  { icon: 'check', term: 'Output guard', body: 'Number guard, chặn PII, link, câu nhận đã thao tác' },
+  { icon: 'shield', term: 'Lọc câu hỏi', body: 'Chặn các yêu cầu lạ hoặc cố xem dữ liệu của người khác' },
+  { icon: 'chat', term: 'Hiểu câu hỏi', body: 'Trợ lý hiểu bạn muốn hỏi gì và chọn việc cần tra' },
+  { icon: 'settings', term: 'Tra số liệu', body: 'Chỉ đọc dữ liệu của bạn, không sửa gì' },
+  { icon: 'receipt', term: 'Tự tính tiền', body: 'Hệ thống tính mọi con số từ các khoản chi thật' },
+  { icon: 'check', term: 'Kiểm tra lần cuối', body: 'Số tiền phải khớp, không kèm đường link hay thông tin cá nhân' },
 ];
 
 const MODULES: { icon: string; title: string; term: string; body: string; tools: string }[] = [
   {
     icon: 'receipt',
-    title: 'Tra cứu có căn cứ',
-    term: 'Grounded retrieval',
-    body: 'Trả lời từ dữ liệu ngân sách của chính người dùng, không suy đoán.',
-    tools: 'Tổng quan tháng · Từng danh mục · Chi theo kỳ · Giao dịch gần đây',
+    title: 'Tra cứu số liệu',
+    term: 'Trả lời từ số liệu thật',
+    body: 'Trả lời từ chính các khoản chi và ngân sách của bạn, không đoán.',
+    tools: 'Tổng quan tháng · Từng mục chi · Chi theo kỳ lương · Khoản chi gần đây',
   },
   {
     icon: 'refresh',
-    title: 'Mô phỏng và dự báo',
-    term: 'What-if & forecasting',
-    body: 'Tính trước tác động của một quyết định chi tiêu trước khi tiền ra khỏi ví.',
-    tools: 'Tính thử khoản chi · Tính thử hạn mức · Mức chi an toàn/ngày · Dự báo cuối tháng · So cùng kỳ',
+    title: 'Tính thử và dự báo',
+    term: 'Thử trước khi chi',
+    body: 'Cho bạn thấy một khoản chi ảnh hưởng thế nào trước khi tiền ra khỏi ví.',
+    tools: 'Tính thử khoản chi · Tính thử mức chi · Mỗi ngày chi bao nhiêu là vừa · Dự báo cuối tháng · So với tháng trước',
   },
   {
     icon: 'transfer',
-    title: 'Cố vấn tái phân bổ',
-    term: 'Reallocation advisor',
-    body: 'Đề xuất bù phần vượt từ danh mục còn dư, theo mức ưu tiên người dùng đặt.',
-    tools: 'Gợi ý cân lại · Lịch sử tái phân bổ',
+    title: 'Khi một mục chi quá tay',
+    term: 'Gợi ý chuyển bớt tiền',
+    body: 'Gợi ý lấy bớt tiền từ mục còn dư để bù, theo thứ tự bạn đã chọn.',
+    tools: 'Gợi ý cân lại · Các lần đã chuyển',
   },
   {
     icon: 'tag',
     title: 'Gợi ý theo ngân sách',
-    term: 'Budget-aware recommendations',
-    body: 'Món ăn, combo đi chợ, sản phẩm nằm trong số tiền còn lại, kèm thẻ mở ứng dụng đối tác.',
+    term: 'Gợi ý vừa túi tiền',
+    body: 'Món ăn, đồ đi chợ, sản phẩm nằm trong số tiền còn lại, kèm nút mở ứng dụng đối tác.',
     tools: 'Ăn uống · Đi chợ · Mua sắm',
   },
   {
     icon: 'lock',
-    title: 'Con người quyết định',
-    term: 'Human-in-the-loop',
-    body: 'Agent chỉ đọc. Yêu cầu thêm, sửa, chuyển được dẫn tới đúng màn hình để người dùng tự xác nhận.',
-    tools: 'Thêm/sửa giao dịch · Chuyển hạn mức · Sửa ngân sách · Nhập CSV',
+    title: 'Ví không tự làm thay',
+    term: 'Bạn luôn là người quyết định',
+    body: 'Trợ lý chỉ đọc. Muốn thêm, sửa hay chuyển tiền giữa các mục, Ví mở đúng màn hình để bạn tự bấm xác nhận.',
+    tools: 'Thêm/sửa khoản chi · Chuyển tiền giữa các mục · Sửa ngân sách · Nhập từ file',
   },
   {
     icon: 'shield',
-    title: 'Vận hành bền vững',
-    term: 'Resilience by design',
-    body: 'Giới hạn bước và thời gian, tự sửa một lần khi bị chặn, lỗi bất kỳ chuyển sang câu trả lời tất định đúng số.',
-    tools: 'Deadline 4 giây · Tối đa 6 lần gọi công cụ · Fallback tất định',
+    title: 'Không để bạn chờ',
+    term: 'Luôn chạy ổn định',
+    body: 'Mỗi câu trả lời có giới hạn thời gian. Nếu có trục trặc, Ví vẫn trả lời bằng câu dự phòng, đúng số.',
+    tools: 'Tối đa 4 giây · Tối đa 6 lần tra cứu · Luôn có câu trả lời dự phòng',
   },
 ];
 
@@ -777,10 +777,10 @@ function Assistant() {
       <div className="mx-auto max-w-[1320px] rounded-[32px] border border-line bg-white shadow-panel">
       <div className="mx-auto max-w-content px-5 py-12 md:px-8 md:py-20">
       <H2 className="max-w-[20ch]">
-        Agent tài chính, <Em>mọi con số đều có căn cứ</Em>
+        Trợ lý tài chính, <Em>con số nào cũng có nguồn</Em>
       </H2>
       <p className="mt-4 max-w-[60ch] text-[17px] leading-[1.6] text-body">
-        Tool-calling agent chạy trên dữ liệu ngân sách của từng người dùng. LLM lập kế hoạch và diễn đạt; deterministic engine tính toán; mọi câu trả lời được kiểm trước khi gửi.
+        Trợ lý chỉ đọc dữ liệu của bạn, hệ thống tự tính các con số, và câu trả lời nào cũng được kiểm tra trước khi gửi.
       </p>
 
       <dl className="mt-10 grid grid-cols-2 border-y border-line md:grid-cols-4">
@@ -797,8 +797,8 @@ function Assistant() {
 
       <figure className="wash mt-10 rounded-[24px] border border-line p-5 shadow-lift md:p-7">
         <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <span className="text-[17px] font-bold">Pipeline 5 lớp cho mỗi câu hỏi</span>
-          <span className="text-[13px] text-body">Lớp nào không đạt → fallback tất định, vẫn đúng số</span>
+          <span className="text-[17px] font-bold">Mỗi câu trả lời được kiểm tra qua 5 bước</span>
+          <span className="text-[13px] text-body">Bước nào có lỗi, Ví dùng câu trả lời dự phòng, vẫn đúng số</span>
         </figcaption>
         <ol ref={ref} className="relative mt-5 grid gap-3 md:grid-cols-5 md:gap-0">
           {/* Desktop: một đường ngang nối tâm 5 biểu tượng (mỗi cột 20%) */}
@@ -852,7 +852,10 @@ function Assistant() {
       </ul>
 
       <p className="mt-10 max-w-[70ch] text-[13.5px] leading-snug text-body">
-        Model-agnostic: OpenAI, Anthropic hoặc self-hosted. Đánh giá tự động, gồm 26 kịch bản tấn công red-team. Không gửi tên, email hay merchant cho LLM.
+        Dịch vụ bên ngoài giúp trợ lý hiểu câu hỏi chỉ nhận câu hỏi và số liệu cần để trả lời, không nhận tên, email hay tên cửa hàng của bạn.{' '}
+        <Link href="/vi-va-momo" className="font-semibold text-primary hover:text-accent">
+          Xem chi tiết kỹ thuật
+        </Link>
       </p>
       </div>
       </div>
@@ -863,12 +866,12 @@ function Assistant() {
 // ───────── Hỏi đáp ─────────
 
 const FAQ = [
-  ['Số liệu lấy từ đâu?', 'Từ giao dịch và hạn mức bạn nhập. Engine tính trạng thái từng danh mục (an toàn, chạm 90%, vượt hạn mức); giao diện chỉ hiển thị kết quả đó.'],
-  ['Nếu trợ lý trả lời sai số?', 'Number guard đối chiếu mọi số tiền với hệ thống. Lệch số thì câu trả lời bị chặn và thay bằng template đúng số. LLM lỗi hoặc quá thời gian chờ thì chuyển sang câu trả lời tất định.'],
-  ['Dữ liệu có được chia sẻ cho bên thứ ba?', 'Nhà cung cấp LLM nhận câu hỏi và số liệu chi tiêu cần để trả lời, không nhận tên, email hay merchant. Bạn có thể xoá tài khoản cùng toàn bộ dữ liệu trong Cài đặt.'],
-  [`${APP_NAME} có giữ hay chuyển tiền thật không?`, `Không. ${APP_NAME} là công cụ theo dõi và lập ngân sách. "Chuyển" là chuyển hạn mức giữa các danh mục, không phải chuyển tiền.`],
-  ['Gợi ý quán ăn, sản phẩm có thật không?', 'Ở phiên bản hiện tại là dữ liệu mẫu, minh họa cơ chế lọc theo ngân sách. Giá chỉ để tham khảo.'],
-  ['Có thể dùng thử trước khi đăng ký?', 'Có. Demo gồm 2 tài khoản mẫu: Minh Anh (vượt ngân sách) và Quang Huy (giữ streak). Mỗi phiên là một bản sao dữ liệu riêng.'],
+  ['Số liệu lấy từ đâu?', 'Từ các khoản chi và số tiền bạn đặt cho từng mục. Hệ thống tự tính tình hình từng mục (an toàn, sắp hết, đã vượt), màn hình chỉ hiển thị kết quả đó.'],
+  ['Nếu trợ lý trả lời sai số?', 'Ví đối chiếu mọi số tiền trong câu trả lời với số hệ thống đã tính. Sai số thì câu đó bị chặn và thay bằng câu đúng số. Trợ lý trục trặc hay chậm quá thì Ví dùng câu trả lời dự phòng.'],
+  ['Dữ liệu có được chia sẻ cho bên thứ ba?', 'Dịch vụ bên ngoài giúp trợ lý hiểu câu hỏi chỉ nhận câu hỏi và số liệu cần để trả lời. Họ không nhận tên, email hay tên cửa hàng của bạn. Bạn có thể xoá tài khoản cùng toàn bộ dữ liệu trong Cài đặt.'],
+  [`${APP_NAME} có giữ hay chuyển tiền thật không?`, `Không. ${APP_NAME} là công cụ theo dõi và lập ngân sách. "Chuyển" ở đây là dời số tiền định chi từ mục này sang mục khác, không phải chuyển tiền thật.`],
+  ['Gợi ý quán ăn, sản phẩm có thật không?', 'Ở phiên bản hiện tại là dữ liệu mẫu, để minh họa cách Ví lọc theo số tiền bạn còn. Giá chỉ để tham khảo.'],
+  ['Có thể dùng thử trước khi đăng ký?', 'Có. Bạn dùng thử 2 tài khoản mẫu: Minh Anh (đang chi quá tay) và Quang Huy (đang giữ chuỗi ngày tốt). Mỗi lần thử là một bản riêng, bạn cứ bấm thoải mái.'],
 ];
 
 function Faq() {
@@ -910,7 +913,7 @@ function FinalCta() {
               Bắt đầu với <Em>ngân sách tháng này</Em>
             </H2>
             <p className="mt-3 max-w-[46ch] text-[17px] leading-[1.6] text-body">
-              Đặt hạn mức theo danh mục, ghi giao dịch hằng ngày, nhận cảnh báo trước khi vượt.
+              Đặt số tiền cho từng mục chi, ghi khoản chi mỗi ngày, Ví báo trước khi bạn chi quá tay.
             </p>
             <div className="mt-7 flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
               <PrimaryCta />

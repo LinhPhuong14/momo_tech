@@ -21,7 +21,7 @@ export const APP_ROUTES: Record<string, AppRoute> = {
   '/settings/account': { title: 'Tài khoản', chrome: 'bare' },
   '/wrapped': { title: 'Tổng kết tháng', chrome: 'bare' },
   '/group': { title: 'Chuỗi chung', chrome: 'bare' },
-  '/simulate': { title: 'Mô phỏng tới cuối kỳ', chrome: 'tabs' },
+  '/simulate': { title: 'Xem trước cuối kỳ lương', chrome: 'tabs' },
   '/banks': { title: 'Liên kết ngân hàng', chrome: 'bare' },
   '/transfer': { title: 'Chuyển tiền', chrome: 'bare' },
   '/splits': { title: 'Chia tiền nhóm', chrome: 'bare' },

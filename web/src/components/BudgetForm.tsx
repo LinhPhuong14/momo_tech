@@ -3,7 +3,6 @@ import {
   CUSTOM_CATEGORY_ICONS,
   formatVND,
   isDefaultCategory,
-  PRIORITY_LABELS,
   type BudgetItemView,
   type BudgetUpsertItem,
   type CategoryKey,
@@ -26,6 +25,8 @@ interface Row {
 const MAX_LIMIT = 10_000_000_000;
 const INVALID = 'Vui lòng nhập số tiền hợp lệ.';
 const PRIORITIES: Priority[] = [1, 2, 3];
+/** Nhãn nói rõ việc Ví sẽ làm (QC: "ưu tiên Cao" không rõ là giữ lại hay lấy trước). Mục 3 chỉ bị lấy khi không còn nguồn nào khác. */
+const PRIORITY_TEXT: Record<Priority, string> = { 1: 'Bớt trước', 2: 'Bớt sau', 3: 'Giữ lại' };
 
 /**
  * '' → null (không đặt ngân sách, US-02 rule 5); số nguyên dương → number; còn lại → 'invalid'.
@@ -151,7 +152,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
         {intro}
         <p className="flex items-start gap-2 rounded-well bg-well px-3 py-2.5 text-[13px] leading-snug text-body">
           <Icon name="transfer" size={16} className="mt-0.5 text-primary" />
-          Khi một mục bị vượt, Ví gợi ý lấy bớt từ mục ưu tiên Thấp trước. Để trống mục nào không cần theo dõi.
+          Nếu một mục chi quá, Ví gợi ý lấy tiền từ mục “Bớt trước”, rồi tới “Bớt sau”. Mục “Giữ lại” chỉ bị lấy khi không còn mục nào khác. Mục nào không cần theo dõi thì cứ để trống.
         </p>
 
         <ul className="mt-3 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
@@ -214,7 +215,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                     <span className="text-[15px] font-bold text-body">đ</span>
                   </div>
                   {/* Mức ưu tiên hiện cả 3 lựa chọn thay cho select: thấy ngay mục nào sẽ bị lấy bớt trước khi vượt */}
-                  <div role="radiogroup" aria-label={`Mức ưu tiên của ${r.label}`} className="flex shrink-0 rounded-well bg-well p-1">
+                  <div role="radiogroup" aria-label={`Thứ tự lấy bớt tiền của ${r.label}`} className="flex shrink-0 rounded-well bg-well p-1">
                     {PRIORITIES.map((p) => (
                       <label
                         key={p}
@@ -230,7 +231,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                           onChange={() => update(i, { priority: p })}
                           className="sr-only"
                         />
-                        {PRIORITY_LABELS[p]}
+                        {PRIORITY_TEXT[p]}
                       </label>
                     ))}
                   </div>
@@ -281,7 +282,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
         {invalid ? (
           <p className="text-[12.5px] font-semibold text-dangerink">Sửa số tiền được đánh dấu đỏ để tiếp tục.</p>
         ) : (
-          empty && <p className="text-[12.5px] text-body">Nhập ngân sách cho ít nhất 1 danh mục.</p>
+          empty && <p className="text-[12.5px] text-body">Nhập số tiền cho ít nhất 1 mục thì mới bấm tiếp được.</p>
         )}
         <div className="mt-3 flex gap-2">
           {onCancel && (

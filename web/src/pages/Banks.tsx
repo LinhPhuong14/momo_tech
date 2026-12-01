@@ -209,8 +209,8 @@ export function Banks() {
             <Icon name="shield" size={18} /> Đây là bản mô phỏng
           </h2>
           <p className="mt-1.5 text-[13.5px] leading-relaxed text-body">
-            Ứng dụng chưa kết nối ngân hàng nào. Mã OTP và số dư do máy chủ mô phỏng để thử luồng liên kết. Chỉ lưu 4 số cuối tài khoản, không lưu số
-            đầy đủ hay mật khẩu. Đừng nhập mật khẩu hay mã OTP ngân hàng thật vào đây.
+            Đây là bản thử. Ví chưa nối với ngân hàng thật, mã xác nhận và số dư đều là dữ liệu giả. Ví chỉ lưu 4 số cuối tài khoản, không lưu số
+            đầy đủ hay mật khẩu. Đừng nhập mật khẩu hay mã xác nhận của ngân hàng thật vào đây.
           </p>
         </section>
       </div>
@@ -367,7 +367,7 @@ function OtpStep({ bank, pending, last4, onBack, onLinked }: { bank: BankInfo; p
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Nhập mã OTP" onBack={onBack} />
+      <PageHeader title="Nhập mã xác nhận (6 số)" onBack={onBack} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-10 pt-4">
         {sms && (
           <button
@@ -376,7 +376,7 @@ function OtpStep({ bank, pending, last4, onBack, onLinked }: { bank: BankInfo; p
               void submit(pending.demoOtp);
             }}
             className="rise-in flex w-full items-start gap-3 rounded-panel bg-white p-3 text-left shadow-lift"
-            aria-label={`Tin nhắn mô phỏng: mã OTP ${pending.demoOtp.split('').join(' ')}. Chạm để điền`}
+            aria-label={`Tin nhắn mô phỏng: mã xác nhận ${pending.demoOtp.split('').join(' ')}. Chạm để điền`}
           >
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-mintsoft text-mintink">
               <Icon name="chat" size={18} />
@@ -384,7 +384,7 @@ function OtpStep({ bank, pending, last4, onBack, onLinked }: { bank: BankInfo; p
             <span className="min-w-0">
               <span className="block text-[12px] font-semibold text-body">Tin nhắn mô phỏng · {bank.shortName}</span>
               <span className="num block text-[14px] leading-snug text-heading">
-                Mã OTP liên kết tài khoản •••• {last4} là <b className="tracking-[0.2em]">{pending.demoOtp}</b>. Chạm để điền.
+                Mã xác nhận liên kết tài khoản •••• {last4} là <b className="tracking-[0.2em]">{pending.demoOtp}</b>. Chạm để điền.
               </span>
             </span>
           </button>
@@ -396,7 +396,7 @@ function OtpStep({ bank, pending, last4, onBack, onLinked }: { bank: BankInfo; p
           ref={input}
           inputMode="numeric"
           autoComplete="one-time-code"
-          aria-label="Mã OTP 6 số"
+          aria-label="Mã xác nhận 6 số"
           value={otp}
           onChange={(e) => {
             const v = e.target.value.replace(/\D/g, '').slice(0, 6);

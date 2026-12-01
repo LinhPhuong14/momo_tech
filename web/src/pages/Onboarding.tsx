@@ -110,7 +110,7 @@ export function Onboarding() {
             <p className="mt-5 text-[15px] font-semibold text-primary">Chào {user?.name ?? 'bạn'}, mình là Ví</p>
             <h2 className="text-balance mt-2 text-[26px] font-bold leading-tight tracking-[-0.03em]">Bắt đầu kiểm soát chi tiêu: thiết lập ngân sách tháng này</h2>
             <p className="mt-3 max-w-[34ch] text-[15px] leading-[1.6] text-body">
-              Đặt hạn mức cho từng danh mục. Khi một mục sắp hết, Ví báo trước và gợi ý lấy bớt từ mục khác.
+              Chọn số tiền bạn muốn chi cho từng mục (ăn uống, di chuyển...). Khi một mục sắp hết, Ví sẽ nhắc và gợi ý lấy bớt tiền từ mục khác.
             </p>
           </div>
           <div className="border-t border-line bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
@@ -136,7 +136,7 @@ export function Onboarding() {
             intro={
               <>
                 <h2 className="text-[20px] font-bold tracking-[-0.02em]">Ngân sách tháng {monthSlash(budget.month)}</h2>
-                <p className="mb-3 mt-1 text-[14px] text-body">Điền số tiền định chi cho từng danh mục, chọn mức ưu tiên.</p>
+                <p className="mb-3 mt-1 text-[14px] text-body">Ghi số tiền bạn định chi cho từng mục, rồi chọn mục nào được lấy bớt tiền trước khi cần.</p>
                 {budget.copiedFrom && <CopiedNote from={budget.copiedFrom} />}
               </>
             }
@@ -166,8 +166,8 @@ export function Onboarding() {
           <div className="mt-4 space-y-3">
             <Choice
               icon="upload"
-              title="Nhập file CSV"
-              text="Đưa sổ chi tiêu sẵn có vào app: xem trước 5 dòng đầu rồi mới nhập. Có template mẫu để tải."
+              title="Nhập từ file Excel (.csv)"
+              text="Đưa bảng chi tiêu bạn đang có vào Ví (file .csv, lưu được từ Excel). Bạn xem trước 5 dòng đầu rồi mới nhập. Có file mẫu để tải về."
               disabled={busy !== null || !budget}
               onClick={() => setCsv(true)}
             />

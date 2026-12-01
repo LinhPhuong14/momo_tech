@@ -78,7 +78,7 @@ export function WeekStrip({ plan }: { plan: WeekPlanResponse }) {
             Thử thách tuần này
           </h2>
           <p className="num mt-0.5 text-[13px] text-body">
-            Giữ được {plan.kept_days}/7 ngày · đã chi {formatVND(plan.spent)} / {formatVND(plan.target)}
+            Tuần này: {plan.kept_days}/7 ngày chi trong mức. Đã chi {formatVND(plan.spent)}, mức cả tuần là {formatVND(plan.target)}.
           </p>
         </div>
         <span className="num shrink-0 rounded-full bg-blush px-2.5 py-1 text-[12.5px] font-bold text-primary">{plan.streak} ngày liền</span>
@@ -122,7 +122,7 @@ export function WeekStrip({ plan }: { plan: WeekPlanResponse }) {
           Đã tính khoản sắp tới từ màn Mô phỏng: {plan.planned.map((p) => `${p.label} ${formatVND(p.amount)}`).join(', ')}.
         </p>
       )}
-      <p className="mt-2 text-[12px] leading-snug text-body">Mức mỗi ngày là phần chi linh hoạt (không tính Hoá đơn); giữ được mức của ngày là thêm một ngày vào chuỗi.</p>
+      <p className="mt-2 text-[12px] leading-snug text-body">Mỗi ngày bạn có một mức chi riêng (không tính hóa đơn cố định). Chi không quá mức đó là được thêm 1 ngày vào chuỗi.</p>
     </section>
   );
 }
@@ -149,7 +149,7 @@ export function DailyReportCard({ plan }: { plan: WeekPlanResponse }) {
       <p className="num mt-3 text-[14px] leading-relaxed text-heading">{r.line}</p>
       {r.momo_savings > 0 ? (
         <p className="num mt-2 rounded-well bg-blush px-3 py-2 text-[13px] leading-snug text-heading">
-          Trả bằng MoMo cho {r.momo_txns} khoản hôm qua có thể bớt khoảng <b className="text-primary">{formatVND(r.momo_savings)}</b> (ví dụ minh hoạ từ ưu đãi mẫu).
+          Ví dụ minh hoạ từ ưu đãi mẫu, chưa phải ưu đãi thật: trả bằng MoMo cho {r.momo_txns} khoản hôm qua có thể bớt khoảng <b className="text-primary">{formatVND(r.momo_savings)}</b>.
         </p>
       ) : (
         <p className="mt-2 text-[12.5px] text-body">Hôm qua không có khoản nào khớp ưu đãi MoMo.</p>

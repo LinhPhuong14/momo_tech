@@ -111,6 +111,8 @@ export function QuickCapture({
   const [items, setItems] = useState<ParsedTransaction[] | null>(null);
   const [busy, setBusy] = useState<'parse' | 'photo' | 'save' | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** Lời giải thích đi kèm kết quả (khoản thu hay nợ bị bỏ qua, ngày kỳ trước đổi về hôm nay). */
+  const [note, setNote] = useState<string | null>(null);
   const [visionOff, setVisionOff] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   // Nói thay vì gõ: chữ nghe được hiện ngay trong ô, nói xong thì tự tách khoản (vẫn phải bấm Lưu mới ghi).
@@ -126,10 +128,12 @@ export function QuickCapture({
   const run = async (kind: 'parse' | 'photo', fn: () => Promise<{ items: ParsedTransaction[]; message: string | null }>) => {
     setBusy(kind);
     setErr(null);
+    setNote(null);
     try {
       const r = await fn();
       setItems(r.items.length ? r.items : null);
-      if (!r.items.length) setErr(r.message);
+      if (r.items.length) setNote(r.message);
+      else setErr(r.message);
     } catch (x) {
       if (x instanceof ApiRequestError && x.status === 501) setVisionOff(true);
       setErr((x as Error).message);
@@ -221,6 +225,7 @@ export function QuickCapture({
           {err ?? listen.error}
         </p>
       )}
+      {note && <p className="mt-3 rounded-well bg-well p-2.5 text-[14px] leading-snug text-body">{note}</p>}
 
       {items && (
         <div className="mt-4">

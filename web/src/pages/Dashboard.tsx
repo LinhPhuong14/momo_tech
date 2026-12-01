@@ -146,7 +146,7 @@ export function Dashboard() {
         <section className="mt-5 px-4" aria-labelledby="cats-h">
           <div className="flex items-center justify-between px-1">
             <h2 id="cats-h" className="text-[17px] font-bold">
-              Danh mục
+              Các mục chi
             </h2>
             {view.totalSpent > 0 && (
               <Link

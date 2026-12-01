@@ -60,6 +60,16 @@ const LLM_ROWS: { task: string; rule: string; llm: string; guard: string }[] = [
   },
 ];
 
+const TECH: { term: string; body: string }[] = [
+  { term: 'Tool calling', body: 'Mô hình lập kế hoạch rồi gọi các công cụ chỉ đọc trên dữ liệu của đúng người dùng; tham số công cụ được kiểm bằng schema.' },
+  { term: 'Bộ tính tất định', body: 'Mọi con số tài chính do code tính từ giao dịch thật. Mô hình chỉ diễn đạt lại kết quả công cụ trả về.' },
+  { term: 'Number guard', body: 'Đối chiếu mọi số tiền trong câu trả lời với số công cụ trả về; câu lệch bị chặn và thay bằng mẫu câu đúng số.' },
+  { term: 'Lọc chèn lệnh', body: 'Chặn trước khi tới mô hình các câu chèn lệnh, đòi đổi vai, đòi lộ hướng dẫn hệ thống hoặc hỏi dữ liệu người khác.' },
+  { term: 'Giới hạn và dự phòng', body: 'Mỗi lượt tối đa 4 giây và 6 lần gọi công cụ, tự sửa một lần khi bị chặn; lỗi hay quá giờ thì lui về câu trả lời tất định.' },
+  { term: 'Không khoá nhà cung cấp', body: 'Chạy được với OpenAI, Anthropic hoặc mô hình tự host qua vLLM; test và CI dùng bản giả lập, không gọi mạng.' },
+  { term: 'Đánh giá tự động', body: 'Bộ đánh giá ý định, câu trả lời, hội thoại nhiều lượt và 26 kịch bản tấn công red-team.' },
+];
+
 const ROADMAP: { phase: string; title: string; items: string[] }[] = [
   {
     phase: 'Giai đoạn 1',
@@ -182,6 +192,14 @@ export function HowItWorks() {
             liệu), công cụ chỉ đọc, mọi thay đổi ngân sách phải xem trước và xác nhận. Không gửi tên, email hay tên nơi chi tới mô hình. Mô hình lỗi hoặc quá giờ thì
             lui về luồng cố định.
           </p>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+            {TECH.map((t) => (
+              <div key={t.term} className="rounded-panel bg-white p-4 shadow-panel">
+                <dt className="text-[14.5px] font-semibold">{t.term}</dt>
+                <dd className="mt-1 text-[13.5px] leading-snug text-body">{t.body}</dd>
+              </div>
+            ))}
+          </dl>
         </Section>
 
         <Section title="Lộ trình đưa vào MoMo">

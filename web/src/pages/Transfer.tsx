@@ -291,7 +291,7 @@ export function Transfer() {
               onClick={() => switchDir(d)}
               className={`min-h-[38px] rounded-[9px] text-[14px] font-bold transition-colors ${dir === d ? 'bg-white text-primary shadow-panel' : 'text-body hover:text-heading'}`}
             >
-              {d === 'out' ? 'Chuyển đi' : 'Nhận tiền (mẫu)'}
+              {d === 'out' ? 'Chuyển đi' : 'Nhận tiền (ví dụ để thử)'}
             </button>
           ))}
         </div>
@@ -409,8 +409,8 @@ export function Transfer() {
           </label>
           {dir === 'out' && (
             <div>
-              <span className="text-[12.5px] font-semibold text-body">Giờ giao dịch (thử khung giờ)</span>
-              <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Giờ giao dịch">
+              <span className="text-[12.5px] font-semibold text-body">Giờ chuyển (để thử gợi ý theo buổi trong ngày)</span>
+              <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Giờ chuyển">
                 {TIMES.map((t) => (
                   <button
                     key={t.label}
