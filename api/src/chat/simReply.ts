@@ -57,11 +57,16 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
 
   const amount = parseMoney(message)!;
   const cat: CategoryKey = categoryFromText(normalizeVN(message)) ?? 'shopping';
-  const withIt = simSummary(model, { planned: [{ amount, category: cat, date: today, label: 'Khoản đang tính' }] });
+  // Mô phỏng chỉ nhận khoản dự định từ ngày mai (hôm nay đã tính theo số thật), nên khoản đặt vào "hôm nay" bị bỏ qua và
+  // câu trả lời ra "cuối kỳ chi X (thay vì X)". Đặt vào ngày đầu tiên còn mô phỏng; ngày cuối kỳ thì cộng thẳng vào dự báo.
+  const when = model.future[0]?.date;
+  const withIt: SimSummary = when
+    ? simSummary(model, { planned: [{ amount, category: cat, date: when, label: 'Khoản đang tính' }] })
+    : { ...base, projectedSpend: base.projectedSpend + amount, savingsAmount: base.savingsAmount === null ? null : base.savingsAmount - amount, keepWithinProb: null };
   const label = CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS] ?? 'Mua sắm';
   return {
     reply:
-      `Nếu chi thêm ${formatVND(amount)} cho ${label} hôm nay, cuối kỳ bạn sẽ chi khoảng ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(withIt)}.` +
+      `Nếu chi thêm ${formatVND(amount)} cho ${label}, cuối kỳ bạn sẽ chi khoảng ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(withIt)}.` +
       chance(withIt.keepWithinProb),
     amounts: [amount, withIt.projectedSpend, base.projectedSpend, Math.abs(withIt.savingsAmount ?? 0), base.flexibleBudget],
   };

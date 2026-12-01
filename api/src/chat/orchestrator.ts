@@ -17,6 +17,7 @@ import type { LlmMessage } from '../llm/types';
 import { buildFinanceContext, type FinanceContext } from './context';
 import { randomBytes } from 'node:crypto';
 import { normalizeVN } from '../lib/text';
+import { normalizeSpokenMoney } from '../services/spokenAmount';
 import {
   applyBudgetChange,
   BUDGET_COMMAND_HINT,
@@ -216,6 +217,9 @@ export async function handleChat(
   onEvent?: (e: AgentEvent) => void,
   opts: ChatOptions = {},
 ): Promise<ChatResponse & { debug?: Record<string, unknown> }> {
+  // Câu nói qua micro hay ra số bằng chữ ("năm trăm nghìn", "hai triệu rưỡi"): đổi sang số trước khi các đường code đọc số
+  // tiền, để nói và gõ cho cùng một câu trả lời (gõ "500k" cũng không bị đổi).
+  message = normalizeSpokenMoney(message);
   const session = await deps.sessions.get(userId, sessionId);
   if (deps.sessions.isFull(session)) {
     return { reply: LIMIT_REPLY, turn_count: session.turns, max_turns: CHAT_MAX_TURNS, intent: 'limit_reached', recommendation_cards: null };

@@ -20,8 +20,14 @@ export function speakableVI(text: string): string {
   return text
     .replace(/(-?)(\d{1,3}(?:\.\d{3})+|\d+)\s*đ(?![\p{L}])/gu, (_m, sign: string, num: string) => `${sign ? 'âm ' : ''}${moneyWords(Number(num.replace(/\./g, '')))}`)
     .replace(/(\d+)\s*k\b/gi, (_m, n: string) => `${n} nghìn`)
+    // "1tr2", "2tr" (cách viết tắt người dùng hay gõ, trợ lý có khi nhắc lại)
+    .replace(/(\d+)\s*tr(\d{1,3})?(?![\p{L}])/giu, (_m, n: string, t?: string) => `${n} triệu${t ? ` ${t}` : ''}`)
     .replace(/(\d+)\s*%/g, '$1 phần trăm')
     .replace(/(ngày\s+)?(\d{1,2})\/(\d{1,2})(?!\/)/g, 'ngày $2 tháng $3')
+    // Đọc dấu "/" theo nghĩa (giọng đọc hay đọc thành "gạch chéo"): "18 nghìn đồng/ngày" → "mỗi ngày", "X / Y" → "X trên Y"
+    .replace(/\s*\/\s*(ngày|tháng|tuần|người|lần|kỳ)(?![\p{L}])/gu, ' mỗi $1')
+    .replace(/\s+\/\s+/g, ' trên ')
+    .replace(/\s+&\s+/g, ' và ')
     .replace(/[•*#_`]/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
