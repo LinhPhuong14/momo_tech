@@ -30,8 +30,11 @@ export class MemoryRepo implements Repo {
   }
 
   private loadSeed(template: 'demo1' | 'demo2', userId: string): UserRow {
-    const seed = buildSeed(template, userId, todayVN());
+    // Bản sao (u_demo1_xxxx) ở giữa kỳ lương; tài khoản mẫu tĩnh giữ lịch tháng
+    const seed = buildSeed(template, userId, todayVN(), { midCycle: userId !== `u_${template}` });
     this.users.set(userId, seed.user);
+    if (seed.payday === 1) this.paydays.delete(userId);
+    else this.paydays.set(userId, seed.payday);
     for (const [month, rows] of Object.entries(seed.budgets)) {
       this.budgets.set(`${userId}|${month}`, rows.map((r) => ({ ...r })));
     }

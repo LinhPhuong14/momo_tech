@@ -1,5 +1,5 @@
 import { CATEGORY_ICONS, CATEGORY_LABELS, type CategoryKey, type DefaultCategoryKey, type Priority } from '@app/shared';
-import { addDays, addMonths, monthOf, previousMonth } from '../lib/time';
+import { addDays, addMonths, cycleOf, previousMonth } from '../lib/time';
 import type { BudgetRow, TransactionRow, UserRow } from './types';
 
 /**
@@ -50,6 +50,8 @@ const MERCHANTS: Record<DefaultCategoryKey, string[]> = {
 
 export interface SeedData {
   user: UserRow;
+  /** Ngày lương của tài khoản (1 = tháng dương lịch). */
+  payday: number;
   budgets: Record<string, BudgetRow[]>; // theo tháng
   transactions: Omit<TransactionRow, 'id' | 'userId'>[];
 }
@@ -123,11 +125,28 @@ export function sampleTransactions(budgets: BudgetRow[], first: string, today: s
 export const DEMO_LOGINS: Record<string, 'demo1' | 'demo2'> = { 'demo1@test.com': 'demo1', 'demo2@test.com': 'demo2' };
 export const DEMO_PASSWORD = 'demo123';
 
-export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: string): SeedData {
-  const month = monthOf(today);
+/** Ngày thứ mấy của kỳ mà bản sao demo luôn rơi vào: đủ dữ liệu để dự báo hợp lý, vẫn còn nửa kỳ để "cứu". */
+export const DEMO_STORY_DAY = 18;
+
+/**
+ * Ngày lương cho bản sao demo sao cho hôm nay là ngày DEMO_STORY_DAY của kỳ (QC 01/12: đầu tháng mà số liệu demo như
+ * cuối tháng làm dự báo phi lý). Ngày đầu kỳ rơi vào 29 đến 31 thì lùi về 28 để kỳ không bị kẹp ở tháng ngắn.
+ */
+export function demoPayday(today: string): number {
+  return Math.min(28, Number(addDays(today, -(DEMO_STORY_DAY - 1)).slice(8, 10)));
+}
+
+/**
+ * `midCycle`: bản sao demo (người dùng mở /demo hay đăng nhập email demo) dùng ngày lương demoPayday để luôn ở giữa kỳ;
+ * tài khoản mẫu tĩnh (u_demo1, u_demo2, dùng trong test và header dev) giữ lịch tháng.
+ */
+export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: string, opts: { midCycle?: boolean } = {}): SeedData {
+  const payday = opts.midCycle ? demoPayday(today) : 1;
+  const cycle = cycleOf(payday);
+  const month = cycle.of(today);
   const prev = previousMonth(month);
-  const first = `${month}-01`;
-  const prevFirst = `${prev}-01`;
+  const first = cycle.start(month);
+  const prevFirst = cycle.start(prev);
   const prevLast = addDays(first, -1);
 
   const user: UserRow =
@@ -150,10 +169,13 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
     const yesterday = addDays(today, -1);
     const lateFood = { amount: 260_000, category: 'food' as const, merchant: 'Lẩu Phan', date: yesterday, description: null, isIncome: false };
     // Bữa lẩu hôm qua nằm trong tháng này thì trừ vào tổng Ăn uống để vẫn đúng 1.760.000; ngày 1 thì nó thuộc tháng trước.
-    const foodNow = yesterday >= first ? 1_760_000 - lateFood.amount : 1_760_000;
+    // Ly cà phê sáng nay: Tổng quan và câu "hôm nay chi bao nhiêu" luôn có số của hôm nay
+    const coffee = { amount: 45_000, category: 'food' as const, merchant: 'Highlands Coffee', date: today, description: null, isIncome: false };
+    const foodNow = (yesterday >= first ? 1_760_000 - lateFood.amount : 1_760_000) - coffee.amount;
     curTx = [
-      ...spread('food', foodNow, 8, first, today),
+      ...spread('food', foodNow, 8, first, yesterday >= first ? yesterday : today),
       lateFood,
+      coffee,
       ...spread('transport', 520_000, 5, first, today),
       ...spread('shopping', 1_250_000, 4, first, today),
       ...spread('entertainment', 100_000, 1, first, today),
@@ -180,10 +202,11 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
 
   // demo1: thêm 2 tháng cũ hơn có nhịp chi rõ (cuối tuần, sau lương, hoá đơn đúng ngày) cho mô phỏng cuối kỳ học.
   const older = template === 'demo1' ? [addMonths(prev, -2), addMonths(prev, -1)] : [];
-  const olderTx = older.length > 0 ? [...patternedHistory(`${older[0]}-01`, addDays(prevFirst, -1)), ...transferHistory(`${older[0]}-01`, addDays(prevFirst, -1))] : [];
+  const olderTx = older.length > 0 ? [...patternedHistory(cycle.start(older[0]!), addDays(prevFirst, -1)), ...transferHistory(cycle.start(older[0]!), addDays(prevFirst, -1))] : [];
 
   return {
     user,
+    payday,
     budgets: { ...Object.fromEntries(older.map((m) => [m, defaultBudgets()])), [prev]: defaultBudgets(), [month]: defaultBudgets() },
     transactions: [...olderTx, ...prevKept, ...curTx],
   };

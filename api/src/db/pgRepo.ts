@@ -236,10 +236,11 @@ export class PgRepo implements Repo {
 
   /** Nạp seed cho 1 user trong 1 transaction (dùng cho seed script, reset, clone). */
   async loadSeed(template: 'demo1' | 'demo2', userId: string): Promise<UserRow> {
-    const seed = buildSeed(template, userId, todayVN());
+    // Bản sao (u_demo1_xxxx) ở giữa kỳ lương; tài khoản mẫu tĩnh giữ lịch tháng
+    const seed = buildSeed(template, userId, todayVN(), { midCycle: userId !== `u_${template}` });
     await this.db.transaction(async (tx) => {
       await tx.delete(s.users).where(eq(s.users.id, userId)); // cascade xóa hết dữ liệu con
-      await tx.insert(s.users).values({ id: userId, name: seed.user.name, email: seed.user.email, passwordHash: null, demoTemplate: template });
+      await tx.insert(s.users).values({ id: userId, name: seed.user.name, email: seed.user.email, passwordHash: null, demoTemplate: template, payday: seed.payday });
       // Mọi tháng trong một lệnh: mỗi lượt truy vấn tới DB khác vùng tốn ~200 ms.
       const budgetRows = Object.entries(seed.budgets).flatMap(([month, rows]) =>
         rows.map((b) => ({ userId, month, key: b.key, label: b.label, icon: b.icon, monthlyLimit: b.limit, priority: b.priority })),

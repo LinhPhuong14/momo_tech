@@ -184,3 +184,32 @@ describe('[QC 01/12] "gần nhất" chỉ là hỏi quán khi có quán/chỗ', 
     expect(routeMessage('Có quán nào gần không?', [])).toBe('nearby');
   });
 });
+
+describe('[QC 01/12] bản sao demo luôn ở giữa kỳ lương', () => {
+  it.each(['2026-12-01', '2026-12-18', '2026-12-31', '2027-03-02', '2027-03-30'])('hôm nay %s là ngày thứ ~18 của kỳ; Ăn uống vẫn 1.760.000đ', async (today) => {
+    const { buildSeed, demoPayday } = await import('../src/data/seed');
+    const { cycleOf } = await import('../src/lib/time');
+    const seed = buildSeed('demo1', 'u_demo1_x', today, { midCycle: true });
+    const c = cycleOf(seed.payday);
+    expect(seed.payday).toBe(demoPayday(today));
+    expect(c.dayIndex(today)).toBeGreaterThanOrEqual(15);
+    expect(c.dayIndex(today)).toBeLessThanOrEqual(21);
+    const key = c.of(today);
+    const cur = seed.transactions.filter((t) => t.date >= c.start(key) && t.date <= today);
+    expect(cur.filter((t) => t.category === 'food').reduce((s, t) => s + t.amount, 0)).toBe(1_760_000);
+    expect(cur.some((t) => t.date === today)).toBe(true);
+    expect(seed.budgets[key]).toBeDefined();
+  });
+  it('tài khoản mẫu tĩnh giữ lịch tháng; bản sao qua API có ngày lương giữa kỳ và dự báo hợp lý', async () => {
+    const { buildSeed } = await import('../src/data/seed');
+    expect(buildSeed('demo1', 'u_demo1', '2026-12-01').payday).toBe(1);
+    const app = createApp({ cfg: loadConfig() }).app;
+    const login = await request(app).post('/api/demo/clone').send({ account: 'demo1' }).expect(201);
+    const H = { Authorization: `Bearer ${login.body.token}` };
+    const d = (await request(app).get('/api/dashboard').set(H).expect(200)).body;
+    expect(d.period.dayIndex).toBeGreaterThanOrEqual(15);
+    const ins = (await request(app).get('/api/insights').set(H).expect(200)).body;
+    const food = ins.forecast.find((f: { key: string }) => f.key === 'food');
+    expect(food.projected).toBeLessThan(3 * food.limit);
+  });
+});
