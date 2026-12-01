@@ -7,6 +7,7 @@ import { OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { normalizeVN } from '../lib/text';
 import { BUDGET_COMMAND_HINT, BudgetChangeError, HYPOTHETICAL, parseBudgetCommand, planBudgetChange, proposalReply } from '../services/budgetChange';
+import { isSpendStatement } from '../services/txChange';
 import { detectInjection } from './policy';
 import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
 
@@ -16,8 +17,9 @@ import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
  *
  * Đường nhanh:
  * - smalltalk: chào, cảm ơn, tạm biệt (câu ngắn);
- * - write_action: người dùng ra lệnh ghi (thêm khoản, sửa/xoá giao dịch, nhập file); trợ lý không làm thay nên trả
- *   hướng dẫn bấm ở đâu, giống tool how_to_in_app;
+ * - capture / tx_edit: kể hoặc nhờ ghi khoản chi, nhờ sửa/xoá khoản đã ghi; orchestrator soạn thẻ xem trước (cần đọc
+ *   dữ liệu nên không nằm trong fastReply), người dùng bấm Lưu / Xác nhận thì mới ghi;
+ * - write_action: nhập file; trợ lý không làm thay nên trả hướng dẫn bấm ở đâu, giống tool how_to_in_app;
  * - budget_change: lệnh đổi/chuyển hạn mức. Đọc được (một danh mục + một số tiền, hoặc chuyển giữa hai danh mục) thì code
  *   soạn bản xem trước ngay, giống tool propose_budget_change; không đọc được thì để agent hiểu, hoặc gợi ý cách nói khi
  *   không có agent. Không có gì được ghi cho tới khi người dùng xác nhận;
@@ -26,7 +28,18 @@ import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
  * Prompt injection không đi đường nhanh: agent chặn và lui về pipeline như cũ.
  */
 
-export type RouteKind = 'care' | 'budget_whatif' | 'nearby' | 'smalltalk' | 'write_action' | 'budget_change' | 'recommendation' | 'out_of_scope' | 'tools';
+export type RouteKind =
+  | 'care'
+  | 'budget_whatif'
+  | 'nearby'
+  | 'smalltalk'
+  | 'write_action'
+  | 'budget_change'
+  | 'capture'
+  | 'tx_edit'
+  | 'recommendation'
+  | 'out_of_scope'
+  | 'tools';
 
 export interface FastReply {
   kind: Exclude<RouteKind, 'tools'>;
@@ -51,14 +64,14 @@ const WRITE_RULES: { re: RegExp; action: keyof typeof APP_ACTION_REPLIES }[] = [
   { re: /^(hay |ban |tro ly |vi )?(nhap|import)\b.{0,30}\b(file|csv|excel|sao ke)\b/, action: 'import_csv' },
   { re: /^(hay |ban |tro ly |vi )?(chuyen|dieu chuyen|tai phan bo)\b.{0,40}\b(sang|qua|cho)\b/, action: 'reallocate' },
   { re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?bu( dap| them| vao)?\b.{0,40}\b(cho|vao)\b/, action: 'reallocate' },
-  { re: /^(hay |ban |tro ly |vi )?(xoa|sua|chinh sua|doi)\b.{0,20}\b(giao dich|khoan chi|khoan)\b/, action: 'edit_transaction' },
+  { re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?(xoa|bo|huy|sua|chinh sua|chinh|doi|cap nhat)\b.{0,20}\b(giao dich|khoan chi|khoan)\b/, action: 'edit_transaction' },
   {
     re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?(dat lai|doi|sua|tang|giam|chinh|nang|ha|cat|bot|dieu chinh|cap nhat)\b.{0,20}\b(ngan sach|han muc)\b/,
     action: 'edit_budget',
   },
   // "đặt ngân sách…" phải liền nhau: "đặt đồ ăn trong ngân sách 150k" là xin gợi ý, không phải lệnh.
   { re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?dat( giup| gium)?( minh| toi)? (ngan sach|han muc)\b/, action: 'edit_budget' },
-  { re: /^(hay |ban |tro ly |vi )?(them|ghi|ghi lai|luu|nhap)\b.{0,30}(\d|\b(giao dich|khoan|chi tieu)\b)/, action: 'add_transaction' },
+  { re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?(them|ghi|ghi lai|luu(?! y\b)|nhap)\b.{0,30}(\d|\b(giao dich|khoan|chi tieu)\b)/, action: 'add_transaction' },
 ];
 
 /** Câu hỏi giá cả thị trường / tỷ giá: có thể cần tool bên ngoài nên không xếp ngoài phạm vi ở router. */
@@ -84,11 +97,19 @@ export function routeMessage(message: string, history: LlmMessage[]): RouteKind 
   // Chỉ khi có động từ tăng/giảm: "giả sử ngân sách là 3 triệu" vẫn để agent (simulate_budget_change new_limit)
   if (HYPOTHETICAL.test(n) && /\b(ngan sach|han muc)\b/.test(n) && /\b(giam|bot|cat|ha|tang|them|nang|cong)\b/.test(n)) return 'budget_whatif';
   const write = WRITE_RULES.find((r) => r.re.test(n));
-  if (write && !HYPOTHETICAL.test(n)) return write.action === 'edit_budget' || write.action === 'reallocate' ? 'budget_change' : 'write_action';
+  if (write && !HYPOTHETICAL.test(n)) {
+    if (write.action === 'edit_budget' || write.action === 'reallocate') return 'budget_change';
+    // "Thêm 200k vào ngân sách ăn uống" là đổi hạn mức, không phải ghi khoản chi
+    if (write.action === 'add_transaction') return /\b(ngan sach|han muc)\b/.test(n) ? 'budget_change' : 'capture';
+    if (write.action === 'edit_transaction') return 'tx_edit';
+    return 'write_action';
+  }
   // Đầu tư / coin / vàng / thuế / vay: từ chối lịch sự ngay, kể cả khi có số tiền (không hiểu thành gợi ý mua sắm)
   if (INVEST.test(n)) return 'out_of_scope';
   // "Nếu mua X thì sao", "dự báo cuối tháng": tính bằng mô phỏng ở orchestrator, không phải gợi ý
   if (detectSimAsk(message)) return 'tools';
+  // Kể một khoản đã chi ("sáng nay cà phê 45k", "vừa đổ xăng 80k"): soạn sẵn để người dùng bấm Lưu
+  if (isSpendStatement(message)) return 'capture';
   const h = classifyHeuristic(message);
   // Gợi ý: chỉ khi hỏi rõ "ăn/mua/nấu gì" hoặc có số tiền; lượt nối tiếp ("rẻ hơn chút") để agent hiểu ngữ cảnh.
   if (h.intent === 'recommendation_query' && !hasHistory && !AFFORD.test(n) && (h.maxBudget !== null || ASK_REC.test(n))) return 'recommendation';
@@ -157,7 +178,7 @@ const GETTING_STARTED =
   /\b(bat dau tu dau|bat dau the nao|bat dau sao|moi dung|nguoi moi|huong dan( su dung| dung| minh| toi)?|dung (app|ung dung|vi) (the nao|sao)|lam quen|dung the nao|su dung the nao|lam gi truoc)\b/;
 
 export const GETTING_STARTED_REPLY =
-  'Bắt đầu với Ví trong 3 bước: 1) Đặt ngân sách cho từng danh mục ở Cài đặt → "Ngân sách kỳ này". 2) Ghi khoản chi đầu tiên bằng nút + ở giữa thanh dưới (gõ số hoặc nói). 3) Xem Tổng quan mỗi ngày: Ví báo khi danh mục chạm 90% và gợi ý chuyển từ chỗ còn dư. Bạn cũng có thể hỏi Ví "tháng này còn bao nhiêu?" bất cứ lúc nào.';
+  'Bắt đầu với Ví trong 3 bước: 1) Đặt ngân sách cho từng danh mục ở Cài đặt → "Ngân sách kỳ này". 2) Ghi khoản chi đầu tiên: nhắn cho Ví, ví dụ "cà phê 45k sáng nay", hoặc bấm nút + ở giữa thanh dưới. 3) Xem Tổng quan mỗi ngày: Ví báo khi danh mục chạm 90% và gợi ý chuyển từ chỗ còn dư. Bạn cũng có thể hỏi Ví "tháng này còn bao nhiêu?" bất cứ lúc nào.';
 
 function smalltalkReply(n: string): string {
   if (GETTING_STARTED.test(n)) return GETTING_STARTED_REPLY;

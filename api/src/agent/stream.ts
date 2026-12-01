@@ -25,6 +25,8 @@ const CAPTIONS: Record<string, string | ((label: string | null) => string)> = {
   breakdown_by_weekday: 'Đang xem chi theo thứ trong tuần',
   plan_savings_goal: 'Đang lập phương án để dành',
   propose_budget_change: 'Đang soạn thay đổi ngân sách để bạn xem trước',
+  propose_transactions: 'Đang soạn khoản chi để bạn xem lại',
+  propose_transaction_edit: 'Đang tìm khoản chi cần sửa',
   get_streak_status: 'Đang xem streak',
   get_spending_trend: 'Đang xem xu hướng chi tiêu',
   get_challenge: 'Đang xem thử thách tuần',

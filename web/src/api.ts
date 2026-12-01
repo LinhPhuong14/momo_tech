@@ -7,6 +7,9 @@ import type {
   GroupResponse,
   WrappedResponse,
   BudgetChangeActionResponse,
+  TxChangeActionRequest,
+  TxChangeActionResponse,
+  TxChangeEdit,
   BudgetResponse,
   BudgetUpsertRequest,
   CategoryKey,
@@ -352,6 +355,12 @@ export const api = {
   /** Bảng xem trước đổi ngân sách trong chat. 410: hết hạn / đã thay; 409: hạn mức đã đổi ở nơi khác. */
   budgetChange: (action: 'confirm' | 'cancel', session_id: string, proposal_id: string) =>
     call<BudgetChangeActionResponse>(`/chat/budget-change/${action}`, post({ session_id, proposal_id })),
+  /**
+   * Thẻ khoản chi trong chat (ghi / sửa / xoá). Mã đề xuất chỉ ghi được một lần nên bấm đúp hay thử lại không ghi trùng.
+   * 410: hết hạn; 409: đã lưu rồi, khoản đã đổi ở nơi khác hoặc đã sang kỳ mới; 400: bỏ hết các dòng.
+   */
+  txChange: (action: 'confirm' | 'cancel', session_id: string, proposal_id: string, edits?: TxChangeEdit[]) =>
+    call<TxChangeActionResponse>(`/chat/tx-change/${action}`, post({ session_id, proposal_id, ...(edits?.length ? { edits } : {}) } satisfies TxChangeActionRequest)),
   /** Bản stream (SSE): caption tiến trình và câu trả lời theo từng câu; trả về ChatResponse cuối (bản chuẩn). */
   chatStream: (message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void, pending_proposal_id?: string) =>
     chatStream(message, session_id, onEvent, pending_proposal_id),

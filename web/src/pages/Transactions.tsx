@@ -10,21 +10,9 @@ import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
 import { AddSheet } from '../components/Sheets';
 import { Vi } from '../components/Vi';
-import { monthSlash, monthVN, todayVN } from '../demo/time';
+import { dayLabel, monthSlash, monthVN, todayVN } from '../demo/time';
 import { navigate, useLocation } from '../router';
 import { MonthSwitch } from './Dashboard';
-
-const DAY_NAMES = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
-
-/** '2026-11-27' → 'Hôm nay' / 'Hôm qua' / 'Thứ sáu, 27/11'. */
-function dayLabel(date: string, today: string): string {
-  const d = Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10));
-  const t = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
-  const diff = Math.round((t - d) / 86_400_000);
-  if (diff === 0) return 'Hôm nay';
-  if (diff === 1) return 'Hôm qua';
-  return `${DAY_NAMES[new Date(d).getUTCDay()]}, ${date.slice(8, 10)}/${date.slice(5, 7)}`;
-}
 
 /**
  * /transactions: lịch sử khoản chi theo tháng, nhóm theo ngày, lọc theo danh mục.

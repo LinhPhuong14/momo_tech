@@ -14,6 +14,8 @@ import {
   parseTransactionsCsv,
   isDefaultCategory,
   type BudgetChangeActionResponse,
+  type TxChangeActionResponse,
+  type TxChangeEdit,
   type BudgetResponse,
   type CreateTransactionResponse,
   type ImportTransactionsResponse,
@@ -40,7 +42,7 @@ import { ttsRouter } from './tts';
 import type { TtsService } from '../external/tts';
 import type pino from 'pino';
 import type { ExternalSources } from '../external';
-import { handleChat, resolveBudgetChange } from '../chat/orchestrator';
+import { handleChat, resolveBudgetChange, resolveTxChange } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
 import { EmailTakenError, type BudgetRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
@@ -55,7 +57,8 @@ import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth'
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
 import { matchVouchers } from '../services/vouchers';
-import { evaluateAlert, suggestReallocation } from '../services/reallocation';
+import { suggestReallocation } from '../services/reallocation';
+import { raiseAlerts } from '../services/alerts';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
 import { seedDemoGroup } from '../services/demoGroup';
 import { catalogRouter } from './catalog';
@@ -591,12 +594,8 @@ export function buildRouter(d: Deps): Router {
   /** Tính lại danh mục của khoản vừa ghi; chạm 90% hoặc vượt lần đầu ở mức đó → lưu cảnh báo và trả kèm (US-03 rule 1–2). */
   async function withAlert(userId: string, tx: TransactionRow): Promise<CreateTransactionResponse> {
     const cycle = await cycleFor(userId);
-    const month = cycle.of(tx.date);
-    const { views, alerts } = await monthViews(userId, month, cycle);
-    const view = views.find((v) => v.key === tx.category);
-    const hit = view ? evaluateAlert(view, month, alerts) : null;
-    if (hit) await d.repo.addAlert({ ...hit.event, userId, createdAt: new Date().toISOString() });
-    return { transaction: { id: tx.id, amount: tx.amount, category: tx.category, date: tx.date }, alert: hit?.alert ?? null };
+    const [alert] = await raiseAlerts(d.repo, userId, cycle, cycle.of(tx.date), [tx.category]);
+    return { transaction: { id: tx.id, amount: tx.amount, category: tx.category, date: tx.date }, alert: alert ?? null };
   }
 
   /** Khoản chi của chính user, thuộc tháng này (tháng đã qua chỉ để xem). */
@@ -781,8 +780,8 @@ export function buildRouter(d: Deps): Router {
     skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
     message: { error: { code: 'rate_limited', message: 'Bạn hỏi hơi nhiều, thử lại sau ít phút nhé.' } },
   });
-  /** Mã đề xuất đổi ngân sách: token ký (base64url.chữ ký). */
-  const ProposalId = z.string().min(1).max(2000).regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  /** Mã đề xuất: token ký (base64url.chữ ký); thẻ khoản chi có thêm tiền tố "tx." và dài hơn (chứa tối đa 10 khoản). */
+  const ProposalId = z.string().min(1).max(8000).regex(/^(?:tx\.)?[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
   const ChatBody = z.object({
     message: z.string().trim().min(1).max(500),
     session_id: z.string().min(1).max(100),
@@ -848,6 +847,40 @@ export function buildRouter(d: Deps): Router {
       // Lịch sử chat trong RAM (có thể đã mất trên serverless): ghi để lượt sau trợ lý biết đã áp dụng.
       d.sessions.note(d.sessions.get(userId, b.session_id), action === 'confirm' ? 'Xác nhận thay đổi ngân sách' : 'Huỷ thay đổi ngân sách', out.reply);
       const body: BudgetChangeActionResponse = { proposal_id: b.proposal_id, status: out.status as BudgetChangeActionResponse['status'], reply: out.reply };
+      res.json(body);
+    });
+  }
+
+  /**
+   * Thẻ khoản chi trong chat (ghi / sửa / xoá): nút "Lưu" / "Xác nhận" / "Xoá" và "Huỷ". Với thẻ ghi mới, `edits` cho đổi
+   * danh mục hoặc bỏ dòng ngay trên thẻ (số tiền, ngày giữ như đề xuất). 410 khi hết hạn; 409 khi đã lưu rồi, khoản chi đã
+   * đổi ở nơi khác hoặc đã sang kỳ mới; 400 khi bỏ hết các dòng.
+   */
+  const TxChangeBody = z.object({
+    session_id: z.string().min(1).max(100),
+    proposal_id: ProposalId,
+    edits: z
+      .array(z.object({ index: z.number().int().min(0).max(9), category: CategoryKeyZ.optional(), skip: z.boolean().optional() }).strict())
+      .max(10)
+      .optional(),
+  });
+  for (const action of ['confirm', 'cancel'] as const) {
+    r.post(`/chat/tx-change/${action}`, auth, async (req, res) => {
+      const b = TxChangeBody.parse(req.body);
+      const userId = userIdOf(res);
+      const out = await resolveTxChange({ repo: d.repo, secret: d.cfg.JWT_SECRET }, userId, b.proposal_id, action, b.edits as TxChangeEdit[] | undefined);
+      req.log?.info({ txChange: { action, status: out.status, reason: out.reason, staleReason: out.staleReason ?? null, items: out.transactionIds?.length ?? 0 } }, 'tx_change');
+      if (out.reason === 'expired') throw new HttpError(410, 'proposal_expired', out.reply);
+      if (out.reason === 'stale') throw new HttpError(409, 'stale_proposal', out.reply);
+      if (out.reason === 'invalid') throw new HttpError(400, 'invalid_edits', out.reply);
+      d.sessions.note(d.sessions.get(userId, b.session_id), action === 'confirm' ? 'Lưu khoản chi' : 'Huỷ khoản chi', out.reply);
+      const body: TxChangeActionResponse = {
+        proposal_id: b.proposal_id,
+        status: out.status as TxChangeActionResponse['status'],
+        reply: out.reply,
+        ...(out.transactionIds?.length ? { transaction_ids: out.transactionIds } : {}),
+        ...(out.alerts?.length ? { alerts: out.alerts } : {}),
+      };
       res.json(body);
     });
   }

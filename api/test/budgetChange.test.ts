@@ -50,7 +50,8 @@ describe('đọc lệnh đổi ngân sách (tất định, không cần LLM)', (
   it('router: lệnh đổi ngân sách tách khỏi thao tác ghi khác; xin gợi ý không bị bắt nhầm', () => {
     expect(routeMessage('Tăng ngân sách giải trí thêm 200k', [])).toBe('budget_change');
     expect(routeMessage('Chuyển 200k từ giải trí sang ăn uống giúp mình', [])).toBe('budget_change');
-    expect(routeMessage('Thêm giao dịch 50k ăn sáng giúp mình', [])).toBe('write_action');
+    expect(routeMessage('Thêm giao dịch 50k ăn sáng giúp mình', [])).toBe('capture');
+    expect(routeMessage('Thêm 200k vào ngân sách ăn uống', [])).toBe('budget_change');
     expect(routeMessage('Đặt đồ ăn trong ngân sách 150k', [])).not.toBe('budget_change');
     expect(routeMessage('Giả sử ngân sách ăn uống là 3 triệu thì sao?', [])).toBe('tools');
   });

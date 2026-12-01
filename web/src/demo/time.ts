@@ -43,3 +43,15 @@ export function dateTimeVN(iso: string): string {
 export function todayVN(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
+
+const DAY_NAMES = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+
+/** '2026-11-27' → 'Hôm nay' / 'Hôm qua' / 'Thứ sáu, 27/11'. */
+export function dayLabel(date: string, today: string): string {
+  const d = Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10));
+  const t = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10));
+  const diff = Math.round((t - d) / 86_400_000);
+  if (diff === 0) return 'Hôm nay';
+  if (diff === 1) return 'Hôm qua';
+  return `${DAY_NAMES[new Date(d).getUTCDay()]}, ${date.slice(8, 10)}/${date.slice(5, 7)}`;
+}

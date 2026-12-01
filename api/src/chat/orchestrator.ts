@@ -1,4 +1,4 @@
-import { CHAT_MAX_TURNS, type BudgetChangeStatus, type ChatResponse } from '@app/shared';
+import { CHAT_MAX_TURNS, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
 import { fastReply, routeMessage } from '../agent/router';
 import { detectSimAsk, simReply } from './simReply';
@@ -24,6 +24,21 @@ import {
   STALE_REPLY,
   StaleProposalError,
 } from '../services/budgetChange';
+import {
+  applyTxChange,
+  isTxProposalId,
+  openTx,
+  parseTxEditCommand,
+  planCapture,
+  planTxEdit,
+  sealTx,
+  StaleTxError,
+  TX_EXPIRED_REPLY,
+  TX_STALE_REPLY,
+  txCancelledReply,
+  TxChangeError,
+  type TxStaleReason,
+} from '../services/txChange';
 import { recommendationReply } from './recommendReply';
 import type { SessionStore } from './session';
 
@@ -52,7 +67,7 @@ export interface ChatLog {
 /** Gateway mock: pipeline chạy bằng heuristic + câu mẫu, không gọi mạng. Dùng làm đường lui của agent. */
 const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock', LLM_MODEL_SMART: 'mock', LLM_TIMEOUT_MS: 1 });
 
-type ChatResult = Pick<ChatResponse, 'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result'> & {
+type ChatResult = Pick<ChatResponse, 'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result'> & {
   debug: Record<string, unknown>;
 };
 
@@ -84,6 +99,40 @@ export async function resolveBudgetChange(
   }
 }
 
+export interface TxChangeOutcome {
+  status: TxChangeStatus;
+  /** expired: mã sai / hết hạn / của user khác; stale: đã lưu rồi, khoản đã đổi, hoặc đã sang kỳ mới; invalid: chỉnh sửa trên thẻ không hợp lệ. */
+  reason: 'expired' | 'stale' | 'invalid' | null;
+  staleReason?: TxStaleReason;
+  reply: string;
+  transactionIds?: string[];
+  alerts?: BudgetAlert[];
+}
+
+/**
+ * Xác nhận hoặc huỷ thẻ khoản chi (ghi / sửa / xoá). Dùng cho nút trên thẻ (POST /api/chat/tx-change/*) và câu trả lời
+ * "đồng ý"/"thôi" trong chat. Mã đề xuất là token ký nên không cần phiên còn trong RAM (serverless).
+ */
+export async function resolveTxChange(
+  deps: Pick<ChatDeps, 'repo' | 'secret'>,
+  userId: string,
+  proposalId: string,
+  action: 'confirm' | 'cancel',
+  edits?: TxChangeEdit[],
+): Promise<TxChangeOutcome> {
+  const sealed = openTx(proposalSecret(deps), userId, proposalId);
+  if (!sealed) return { status: 'expired', reason: 'expired', reply: TX_EXPIRED_REPLY };
+  if (action === 'cancel') return { status: 'cancelled', reason: null, reply: txCancelledReply(sealed.kind) };
+  try {
+    const r = await applyTxChange(deps.repo, userId, sealed, edits);
+    return { status: 'applied', reason: null, reply: r.reply, transactionIds: r.transactionIds, alerts: r.alerts };
+  } catch (err) {
+    if (err instanceof StaleTxError) return { status: 'expired', reason: 'stale', staleReason: err.reason, reply: TX_STALE_REPLY[err.reason] };
+    if (err instanceof TxChangeError) return { status: 'expired', reason: 'invalid', reply: err.message };
+    throw err;
+  }
+}
+
 export interface ChatOptions {
   /** Mã đề xuất đang mở ở tin trả lời ngay trước (web gửi kèm): câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
   pendingProposalId?: string;
@@ -105,6 +154,8 @@ const FAST_STEPS: Partial<Record<string, string[]>> = {
   recommendation: ['Ví đang đọc câu hỏi…', 'Đang tìm chỗ chi hợp túi tiền…', 'Đang so với ngân sách còn lại…'],
   write_action: ['Ví đang đọc câu hỏi…', 'Đang xem cách làm trong app…'],
   budget_change: ['Ví đang đọc câu hỏi…', 'Đang xem ngân sách các danh mục…', 'Đang soạn đề xuất đổi ngân sách…'],
+  capture: ['Ví đang đọc khoản chi…', 'Đang xếp vào danh mục…', 'Đang soạn bảng để bạn xem lại…'],
+  tx_edit: ['Ví đang đọc yêu cầu…', 'Đang tìm khoản chi…', 'Đang soạn bản xem trước…'],
   out_of_scope: ['Ví đang đọc câu hỏi…'],
 };
 
@@ -130,7 +181,17 @@ export async function handleChat(
   const pendingId = opts.pendingProposalId;
   const answer = pendingId ? confirmationOf(message) : null;
   const status = (text: string) => onEvent?.({ type: 'status', text });
-  if (pendingId && answer) {
+  if (pendingId && answer && isTxProposalId(pendingId)) {
+    status(answer === 'yes' ? 'Đang lưu khoản chi…' : 'Đang huỷ…');
+    const r = await resolveTxChange(deps, userId, pendingId, answer === 'yes' ? 'confirm' : 'cancel');
+    out = {
+      reply: r.reply,
+      intent: 'financial_query',
+      recommendation_cards: null,
+      tx_change_result: { proposal_id: pendingId, status: r.status, ...(r.alerts?.length ? { alerts: r.alerts } : {}) },
+      debug: { mode: 'fast', route: 'tx_confirm', usedLlm: false, status: r.status },
+    };
+  } else if (pendingId && answer) {
     status(answer === 'yes' ? 'Đang áp dụng thay đổi ngân sách…' : 'Đang huỷ đề xuất…');
     const r = await resolveBudgetChange(deps, userId, pendingId, answer === 'yes' ? 'confirm' : 'cancel');
     out = {
@@ -149,7 +210,23 @@ export async function handleChat(
     const fast = isQuickReply(message) || asksCoins ? null : fastReply(message, session.history, ctx, { agent: useAgent });
     // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
     const simAsk = fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message);
-    if (asksCoins) {
+    if (routeKind === 'capture' || routeKind === 'tx_edit') {
+      // Ghi / sửa / xoá khoản chi: code đọc câu và soạn thẻ xem trước; chỉ ghi khi người dùng bấm hoặc trả lời đồng ý.
+      for (const t of FAST_STEPS[routeKind] ?? []) status(t);
+      let plan: { reply: string; proposal: ChatResult['tx_change'] };
+      if (routeKind === 'capture') plan = await planCapture(deps.repo, userId, ctx, message, deps.llm);
+      else {
+        const cmd = parseTxEditCommand(message, ctx);
+        plan = cmd.ok ? await planTxEdit(deps.repo, userId, ctx, cmd.cmd) : { reply: cmd.reply, proposal: null };
+      }
+      out = {
+        reply: plan.reply,
+        intent: 'financial_query',
+        recommendation_cards: null,
+        tx_change: plan.proposal ?? null,
+        debug: { mode: 'fast', route: routeKind, usedLlm: false },
+      };
+    } else if (asksCoins) {
       // "Mình có bao nhiêu xu?": đọc số dư xu (QC 01/12), trước đây bị coi là ngoài phạm vi
       status('Đang xem số xu của bạn…');
       const coins = await deps.repo.groups.coinBalance(userId);
@@ -182,12 +259,13 @@ export async function handleChat(
     } else if (useAgent) {
       const t0 = Date.now();
       try {
-        const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext }, message, session.history, { ...deps.agent!, onEvent });
+        const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext, llm: deps.llm }, message, session.history, { ...deps.agent!, onEvent });
         out = {
           reply: a.reply,
           intent: a.intent,
           recommendation_cards: a.cards,
           budget_change: a.budgetChange ?? null,
+          tx_change: a.txChange ?? null,
           debug: { mode: 'agent', toolsUsed: a.toolsUsed, steps: a.steps, usedLlm: true, ms: Date.now() - t0 },
         };
       } catch (err) {
@@ -209,6 +287,7 @@ export async function handleChat(
   }
 
   if (out.budget_change) out.budget_change = sealProposal(proposalSecret(deps), userId, out.budget_change);
+  if (out.tx_change) out.tx_change = sealTx(proposalSecret(deps), userId, out.tx_change);
   deps.sessions.record(session, message, out.reply);
   const d = out.debug as { mode?: string; toolsUsed?: string[]; steps?: number; fallbackReason?: string; usedLlm?: boolean };
   deps.log?.info(
@@ -224,6 +303,7 @@ export async function handleChat(
         usedLlm: d.usedLlm ?? null,
         cards: out.recommendation_cards?.length ?? 0,
         budgetChange: out.budget_change ? 'proposed' : (out.budget_change_result?.status ?? null),
+        txChange: out.tx_change ? `proposed_${out.tx_change.kind}` : (out.tx_change_result?.status ?? null),
         turn: session.turns,
         provider: deps.llm.providerName,
         ms: Date.now() - started,
@@ -239,6 +319,8 @@ export async function handleChat(
     recommendation_cards: out.recommendation_cards,
     ...(out.budget_change ? { budget_change: out.budget_change } : {}),
     ...(out.budget_change_result ? { budget_change_result: out.budget_change_result } : {}),
+    ...(out.tx_change ? { tx_change: out.tx_change } : {}),
+    ...(out.tx_change_result ? { tx_change_result: out.tx_change_result } : {}),
     debug: out.debug,
   };
 }

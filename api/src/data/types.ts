@@ -36,6 +36,8 @@ export interface TransactionRow {
   date: string; // YYYY-MM-DD (giờ VN)
   description: string | null;
   isIncome: boolean;
+  /** Lúc ghi (ISO). Dữ liệu mẫu và bản ghi cũ có thể trùng nhau; dùng để biết "khoản vừa ghi". */
+  createdAt?: string;
 }
 
 export type TransactionPatch = Partial<Pick<TransactionRow, 'amount' | 'category' | 'merchant' | 'date' | 'description'>>;

@@ -9,6 +9,8 @@ import {
   type DefaultCategoryKey,
   type RecommendationCard,
   type StreakProfile,
+  type CategoryKey,
+  type TxChangeProposal,
 } from '@app/shared';
 import { buildBudgetProposal } from '../services/budgetProposal';
 import { z } from 'zod';
@@ -26,7 +28,10 @@ import { ExternalError } from '../external/http';
 import { extractMoneyAmounts } from '../lib/money';
 import { addDays, formatTimeVN, previousMonth, weekStartOf } from '../lib/time';
 import { buildCategoryViews } from '../services/budget';
-import { BudgetChangeError, MAX_CHANGES, planBudgetChange, proposalReply } from '../services/budgetChange';
+import { BudgetChangeError, MAX_CHANGES, planBudgetChange, proposalReply, resolveBudgetCategory } from '../services/budgetChange';
+import { amountsIn } from '../services/capture';
+import { planCapture, planTxEdit } from '../services/txChange';
+import type { LlmGateway } from '../llm/gateway';
 import { frequencyVsTicket, weekdayBreakdown } from '../services/analysis';
 import { forecastCategories } from '../services/insights';
 import { dailySpend } from '../services/challenge';
@@ -39,8 +44,8 @@ import { computeStreak, lookbackDays, lookbackMonths, nextMilestone } from '../s
  * Bộ tool của trợ lý. Nguyên tắc (ADR-003):
  * - Mọi con số do CODE tính ở đây; model chỉ chọn tool và diễn đạt lại.
  * - Tool chỉ ĐỌC dữ liệu của chính user đang đăng nhập (userId lấy từ JWT, không bao giờ từ model).
- *   Thao tác ghi (thêm giao dịch, áp dụng tái phân bổ) vẫn do người dùng bấm trong app. Riêng đổi hạn mức:
- *   propose_budget_change chỉ SOẠN đề xuất; ghi khi người dùng bấm Xác nhận hoặc trả lời đồng ý (code xử lý, không qua model).
+ *   Thao tác ghi chỉ đi qua các tool propose_*: tool SOẠN bản xem trước (đổi hạn mức, ghi / sửa / xoá khoản chi), hệ
+ *   thống ghi khi người dùng bấm Xác nhận / Lưu hoặc trả lời đồng ý (code xử lý, không qua model).
  * - Không trả merchant/mô tả giao dịch cho model (BRIEF mục 4: không gửi merchant tới LLM).
  * - Mỗi kết quả khai báo `amounts`: các số tiền model được phép nhắc lại (number guard).
  */
@@ -53,6 +58,8 @@ export interface ToolEnv {
   ext?: ExternalSources;
   /** Câu gốc của người dùng ở lượt này (đọc khoảng thời gian của số tiền, vd "tới chủ nhật"). */
   userMessage?: string;
+  /** Gateway cho bộ tách khoản chi khi câu khó (propose_transactions); thiếu thì chỉ dùng bộ tách tất định. */
+  llm?: LlmGateway;
 }
 
 export type ToolKind = 'finance' | 'guide' | 'recommendation' | 'external' | 'out_of_scope';
@@ -63,7 +70,7 @@ export interface ToolOutcome {
   /** Số tiền model được phép nói lại. */
   amounts: number[];
   /** Tool kết thúc lượt chat bằng câu trả lời tất định (không cần model diễn đạt). */
-  final?: { reply: string; cards: RecommendationCard[] | null; intent: ChatIntent; budgetChange?: BudgetChangeProposal };
+  final?: { reply: string; cards: RecommendationCard[] | null; intent: ChatIntent; budgetChange?: BudgetChangeProposal; txChange?: TxChangeProposal };
   /** Dữ liệu bên ngoài: số lấy từ đây chỉ được nói kèm tên một trong các nguồn. */
   external?: { sources: string[]; amounts: number[] };
 }
@@ -974,14 +981,89 @@ const proposeBudgetChange: AgentTool<{ changes: z.infer<typeof changeArg>[] }> =
   },
 };
 
-/** Thao tác ghi người dùng tự làm trong app; agent chỉ hướng dẫn (ADR-003). Đổi hạn mức thì dùng propose_budget_change. */
+// ───────── Ghi / sửa / xoá khoản chi (soạn thẻ, người dùng bấm mới ghi) ─────────
+
+const proposeTransactions: AgentTool<Record<string, never>> = {
+  name: 'propose_transactions',
+  kind: 'finance',
+  description:
+    'Soạn sẵn khoản chi để GHI khi người dùng kể một khoản đã chi hoặc nhờ ghi ("sáng nay cà phê 45k", "nãy đổ xăng 80k với gửi xe 5k", "ghi giúp mình 2 ly trà sữa mỗi ly 35k"). Hệ thống tự đọc số tiền, ngày và danh mục từ chính câu của người dùng rồi hiện bảng để người dùng bấm Lưu; tool CHƯA ghi gì và tự trả lời. Không dùng cho câu hỏi ("ăn gì 50k", "mua X được không") hay câu giả định ("nếu mua…").',
+  schema: z.object({}).strict(),
+  async run(_args, env) {
+    if (!env.userMessage) throw new ToolInputError('Chưa có câu của người dùng để đọc khoản chi.');
+    const plan = await planCapture(env.repo, env.userId, env.ctx, env.userMessage, env.llm);
+    return {
+      amounts: [],
+      content: json({ ok: true }),
+      final: { reply: plan.reply, cards: null, intent: 'financial_query', ...(plan.proposal ? { txChange: plan.proposal } : {}) },
+    };
+  },
+};
+
+const txEditArgs = z
+  .object({
+    action: z.enum(['edit', 'delete']).describe('edit: đổi số tiền hoặc danh mục; delete: xoá khoản.'),
+    latest: z.boolean().optional().describe('true khi người dùng nói "khoản vừa rồi / vừa ghi / cuối cùng / gần nhất".'),
+    amount: amountArg.optional().describe('Số tiền của khoản cần tìm (VND), nếu người dùng nêu.'),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional()
+      .describe('Ngày của khoản cần tìm (YYYY-MM-DD), nếu người dùng nêu ("hôm qua").'),
+    keyword: z.string().trim().min(1).max(40).optional().describe('Vài chữ người dùng dùng để tả khoản đó, ví dụ "cà phê", "grab".'),
+    new_amount: amountArg.optional().describe('edit: số tiền mới (VND).'),
+    new_category: categoryArg.optional().describe('edit: danh mục mới.'),
+  })
+  .strict();
+
+const proposeTransactionEdit: AgentTool<z.infer<typeof txEditArgs>> = {
+  name: 'propose_transaction_edit',
+  kind: 'finance',
+  description:
+    'Soạn bản xem trước để SỬA (số tiền, danh mục) hoặc XOÁ một khoản chi của kỳ này khi người dùng ra lệnh ("xoá khoản vừa rồi", "sửa khoản cà phê hôm qua thành 40k", "đổi khoản grab sang Di chuyển"). Chọn khoản bằng latest, hoặc lọc theo amount / date / keyword đúng như người dùng nói. Tool CHƯA ghi gì: hệ thống hiện khoản tìm được để người dùng xác nhận, và tự trả lời.',
+  schema: txEditArgs,
+  async run(args, env) {
+    // Số tiền phải đúng như người dùng nói: model không tự đặt số cho khoản chi.
+    const said = [...amountsIn(env.userMessage ?? '')];
+    for (const v of [args.amount, args.new_amount]) {
+      if (v !== undefined && !said.some((a) => Math.abs(a - v) <= 1)) throw new ToolInputError('Số tiền phải đúng như người dùng nói trong câu này.');
+    }
+    if (args.action === 'edit' && args.new_amount === undefined && args.new_category === undefined) {
+      throw new ToolInputError('Sửa thì cần new_amount hoặc new_category; chưa rõ thì hỏi lại người dùng muốn sửa gì.');
+    }
+    let newCategory: CategoryKey | undefined;
+    if (args.new_category) {
+      try {
+        newCategory = resolveBudgetCategory(env.ctx, args.new_category).key;
+      } catch (err) {
+        if (err instanceof BudgetChangeError) throw new ToolInputError(err.message);
+        throw err;
+      }
+    }
+    const plan = await planTxEdit(env.repo, env.userId, env.ctx, {
+      action: args.action,
+      target: { latest: args.latest, amount: args.amount, date: args.date, keyword: args.keyword ? neutralize(args.keyword) : undefined },
+      newAmount: args.new_amount,
+      newCategory,
+    });
+    return {
+      amounts: [],
+      content: json({ ok: true }),
+      final: { reply: plan.reply, cards: null, intent: 'financial_query', ...(plan.proposal ? { txChange: plan.proposal } : {}) },
+    };
+  },
+};
+
+/** Thao tác người dùng tự làm trong app; agent chỉ hướng dẫn (ADR-003). Ghi / sửa / xoá khoản chi và đổi hạn mức có tool propose_*. */
 export const APP_ACTION_REPLIES = {
-  add_transaction: 'Trợ lý chỉ xem và gợi ý, chưa ghi giao dịch thay bạn được. Bạn bấm nút + ở giữa thanh dưới, nhập số tiền và chọn danh mục là xong nhé.',
+  add_transaction:
+    'Bạn cứ nhắn khoản chi cho mình, ví dụ "cà phê 45k sáng nay, grab 30k", mình soạn sẵn để bạn xem lại rồi bấm Lưu. Hoặc bấm nút + ở giữa thanh dưới.',
   reallocate:
     'Bạn nói rõ số tiền và hai danh mục, ví dụ "Chuyển 200k từ mua sắm sang ăn uống", mình cho xem trước rồi bạn xác nhận. Hoặc khi một danh mục vượt, bấm "Xem gợi ý" trên thẻ cảnh báo rồi chọn "Áp dụng gợi ý này".',
   edit_budget:
     'Hạn mức kỳ này thì bạn nói với mình, ví dụ "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn xác nhận. Thêm danh mục, đổi mức ưu tiên hay đặt cho kỳ sau thì bạn vào Cài đặt → "Ngân sách tháng này".',
-  edit_transaction: 'Trợ lý chưa sửa hay xoá giao dịch thay bạn được. Bạn vào Cài đặt (nút bánh răng trên Tổng quan) → "Lịch sử giao dịch" để sửa hoặc xoá khoản chi của tháng này.',
+  edit_transaction:
+    'Bạn nói rõ khoản nào, ví dụ "xoá khoản vừa rồi" hoặc "sửa khoản cà phê thành 40k", mình cho xem trước rồi bạn xác nhận. Hoặc vào Cài đặt (nút bánh răng trên Tổng quan) → "Lịch sử giao dịch".',
   import_csv: 'Trợ lý chưa nhập file thay bạn được. Bạn vào Cài đặt (nút bánh răng trên Tổng quan) → "Nhập giao dịch từ file CSV", xem trước rồi mới nhập.',
 } as const;
 
@@ -989,7 +1071,7 @@ const howToInApp: AgentTool<{ action: keyof typeof APP_ACTION_REPLIES }> = {
   name: 'how_to_in_app',
   kind: 'guide',
   description:
-    'Gọi khi người dùng muốn trợ lý THỰC HIỆN thao tác ghi mà trợ lý không làm thay được: thêm/ghi giao dịch (add_transaction), sửa/xoá giao dịch (edit_transaction), nhập giao dịch từ file (import_csv), thêm danh mục mới / đổi mức ưu tiên / đặt ngân sách kỳ sau (edit_budget), muốn chuyển ngân sách nhưng chưa nói số tiền hay danh mục (reallocate). Đổi hạn mức kỳ này có đủ danh mục và số tiền thì dùng propose_budget_change. Tool tự trả lời hướng dẫn.',
+    'Gọi khi người dùng muốn trợ lý làm việc mà chưa đủ thông tin hoặc trợ lý không làm thay được: muốn ghi khoản chi nhưng chưa nói số tiền (add_transaction), muốn sửa/xoá khoản chi nhưng chưa rõ khoản nào hay sửa gì (edit_transaction), nhập giao dịch từ file (import_csv), thêm danh mục mới / đổi mức ưu tiên / đặt ngân sách kỳ sau (edit_budget), muốn chuyển ngân sách nhưng chưa nói số tiền hay danh mục (reallocate). Đủ thông tin thì dùng propose_transactions, propose_transaction_edit hoặc propose_budget_change. Tool tự trả lời hướng dẫn.',
   schema: z.object({ action: z.enum(['add_transaction', 'reallocate', 'edit_budget', 'edit_transaction', 'import_csv']) }).strict(),
   run({ action }) {
     return { amounts: [], content: json({ ok: true }), final: { reply: APP_ACTION_REPLIES[action], cards: null, intent: 'financial_query' } };
@@ -1023,6 +1105,8 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   breakdownByWeekday,
   planSavingsGoal,
   proposeBudgetChange,
+  proposeTransactions,
+  proposeTransactionEdit,
   getStreakStatus,
   getChallenge,
   getGroupStatus,

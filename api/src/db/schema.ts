@@ -48,6 +48,8 @@ export const transactions = pgTable(
     transactionDate: date('transaction_date', { mode: 'string' }).notNull(),
     description: text('description'),
     isIncome: boolean('is_income').notNull().default(false),
+    /** Lúc ghi: chat hiểu "khoản vừa rồi" là khoản ghi gần nhất, không phải khoản có ngày gần nhất. */
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   },
   (t) => [index('tx_user_date').on(t.userId, t.transactionDate)],
 );

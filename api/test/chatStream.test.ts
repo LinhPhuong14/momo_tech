@@ -27,7 +27,10 @@ describe('router: câu không cần function calling trả lời ngay', () => {
   it.each([
     ['chào bạn', 'smalltalk'],
     ['cảm ơn nhé', 'smalltalk'],
-    ['Thêm giao dịch 50k ăn sáng giúp mình', 'write_action'],
+    ['Thêm giao dịch 50k ăn sáng giúp mình', 'capture'],
+    ['Sáng nay cà phê 45k', 'capture'],
+    ['Xoá khoản vừa rồi', 'tx_edit'],
+    ['Nhập file sao kê giúp mình', 'write_action'],
     ['Chuyển giúp mình 200k từ mua sắm sang ăn uống', 'budget_change'],
     ['Đặt lại ngân sách ăn uống thành 5 triệu', 'budget_change'],
     ['Hôm nay ăn gì với 150k?', 'recommendation'],
@@ -58,6 +61,8 @@ describe('router: câu không cần function calling trả lời ngay', () => {
       smalltalk: 'out_of_scope',
       write_action: 'financial_query',
       budget_change: 'financial_query',
+      capture: 'financial_query',
+      tx_edit: 'financial_query',
       recommendation: 'recommendation_query',
       out_of_scope: 'out_of_scope',
       // Route thêm ở QC 01/12
@@ -86,7 +91,13 @@ describe('router: câu không cần function calling trả lời ngay', () => {
     expect(r.intent).toBe('recommendation_query');
     expect(r.recommendation_cards!.length).toBeGreaterThan(0);
     const ctx = await buildFinanceContext(repo, 'u_demo1');
-    expect(fastReply('Thêm giao dịch 50k ăn sáng giúp mình', [], ctx)!.reply).toContain('nút +');
+    expect(fastReply('Nhập file sao kê giúp mình', [], ctx)!.reply).toContain('CSV');
+    // Ghi khoản chi: code soạn thẻ, không gọi LLM, chưa ghi gì
+    const before = (await repo.listTransactions('u_demo1', ctx.periodStart, ctx.today)).length;
+    const c = await handleChat({ repo, llm, sessions: new SessionStore(), agent: AGENT }, 'u_demo1', 's2', 'Thêm giao dịch 50k ăn sáng giúp mình');
+    expect(requests).toHaveLength(0);
+    expect(c.tx_change).toMatchObject({ kind: 'add', items: [{ amount: 50_000, category: 'food' }] });
+    expect((await repo.listTransactions('u_demo1', ctx.periodStart, ctx.today)).length).toBe(before);
   });
 });
 

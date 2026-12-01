@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_MAX_TURNS, QUICK_REPLIES, type BudgetChangeProposal, type ChatResponse, type Mood, type RecommendationCard } from '@app/shared';
+import {
+  CHAT_MAX_TURNS,
+  QUICK_REPLIES,
+  type BudgetAlert,
+  type BudgetChangeProposal,
+  type CategoryKey,
+  type ChatResponse,
+  type Mood,
+  type RecommendationCard,
+  type TxChangeEdit,
+  type TxChangeProposal,
+} from '@app/shared';
 import { api, ApiRequestError } from '../api';
 import { BudgetChangeCard, type ProposalState } from '../components/BudgetChangeCard';
 import { RecCarousel } from '../components/RecCards';
+import { TxChangeCard } from '../components/TxChangeCard';
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
 import { ViAvatar, type VoiceState } from '../components/ViAvatar';
@@ -33,17 +45,30 @@ interface Msg {
   proposal?: BudgetChangeProposal | null;
   proposalState?: ProposalState;
   proposalNote?: string | null;
+  /** Thẻ ghi / sửa / xoá khoản chi kèm theo câu trả lời: chờ người dùng bấm Lưu. */
+  tx?: TxChangeProposal | null;
+  txState?: ProposalState;
+  txNote?: string | null;
+  /** Cảnh báo sau khi lưu (chạm 90% / vượt). */
+  txAlerts?: BudgetAlert[];
 }
 
 const isOpen = (m: Msg) => !!m.proposal && (m.proposalState === 'pending' || m.proposalState === 'applying');
+const isTxOpen = (m: Msg) => !!m.tx && (m.txState === 'pending' || m.txState === 'applying');
 
 /** Cập nhật các thẻ đề xuất theo câu trả lời mới: đã xác nhận/huỷ bằng lời, hoặc bị thay bằng đề xuất mới. */
 function settleProposals(ms: Msg[], r: ChatResponse): Msg[] {
   const res = r.budget_change_result;
+  const tx = r.tx_change_result;
   return ms.map((m) => {
-    if (!isOpen(m)) return m;
-    if (res && m.proposal!.id === res.proposal_id) return { ...m, proposalState: res.status, proposalNote: res.status === 'expired' ? r.reply : null };
-    if (r.budget_change && m.proposal!.id !== r.budget_change.id) return { ...m, proposalState: 'expired', proposalNote: 'Đã thay bằng đề xuất mới bên dưới' };
+    if (isOpen(m)) {
+      if (res && m.proposal!.id === res.proposal_id) m = { ...m, proposalState: res.status, proposalNote: res.status === 'expired' ? r.reply : null };
+      else if (r.budget_change && m.proposal!.id !== r.budget_change.id) m = { ...m, proposalState: 'expired', proposalNote: 'Đã thay bằng đề xuất mới bên dưới' };
+    }
+    if (isTxOpen(m)) {
+      if (tx && m.tx!.id === tx.proposal_id) m = { ...m, txState: tx.status, txNote: tx.status === 'expired' ? r.reply : null, txAlerts: tx.alerts };
+      else if (r.tx_change && m.tx!.id !== r.tx_change.id) m = { ...m, txState: 'expired', txNote: 'Đã thay bằng thẻ mới bên dưới' };
+    }
     return m;
   });
 }
@@ -57,12 +82,14 @@ interface Props {
   mood?: Mood;
   /** true: lấp đầy khung cha (demo); false: chiếm cả màn hình (route /chat). */
   embedded?: boolean;
-  /** Sau khi một thay đổi ngân sách được áp dụng (tải lại Tổng quan). */
+  /** Sau khi một thay đổi ngân sách hay khoản chi được áp dụng (tải lại Tổng quan). */
   onBudgetChanged?: () => void;
+  /** Mở màn gợi ý bù cho danh mục vừa vượt sau khi lưu khoản chi từ chat; không truyền thì ẩn nút. */
+  onSuggest?: (category: CategoryKey) => void;
 }
 
 /** T34: màn chat (US-06). */
-export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChanged }: Props) {
+export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChanged, onSuggest }: Props) {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [msgs, setMsgs] = useState<Msg[]>([{ role: 'bot', text: GREETING }]);
   const [input, setInput] = useState('');
@@ -142,7 +169,8 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     setInput('');
     // Đề xuất còn mở ở tin trả lời cuối: gửi kèm để "đồng ý"/"thôi" xác nhận hoặc huỷ đúng nó.
     const lastReply = [...msgs].reverse().find((x) => x.role === 'bot' && !x.failed);
-    const pendingId = lastReply && lastReply.proposalState === 'pending' ? lastReply.proposal?.id : undefined;
+    const pendingId =
+      lastReply && lastReply.proposalState === 'pending' ? lastReply.proposal?.id : lastReply && lastReply.txState === 'pending' ? lastReply.tx?.id : undefined;
     setMsgs((m) => (retry ? m.filter((x) => x.failed !== t) : m).concat({ role: 'user', text: t }));
     setBusy(true);
     // Tin trả lời đang dựng (stream): cập nhật tin cuối cùng của bot.
@@ -154,8 +182,10 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     try {
       let r: ChatResponse;
       const voiceOn = avatarRef.current || readAloud;
-      const proposal = (r: ChatResponse): Partial<Msg> =>
-        r.budget_change ? { proposal: r.budget_change, proposalState: 'pending', proposalNote: null } : {};
+      const proposal = (r: ChatResponse): Partial<Msg> => ({
+        ...(r.budget_change ? { proposal: r.budget_change, proposalState: 'pending' as const, proposalNote: null } : {}),
+        ...(r.tx_change ? { tx: r.tx_change, txState: 'pending' as const, txNote: null } : {}),
+      });
       if (send) {
         r = await send(t, sessionId, pendingId);
         setMsgs((m) => settleProposals([...m, { role: 'bot', text: r.reply, cards: r.recommendation_cards, typed: true, ...proposal(r) }], r));
@@ -225,7 +255,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           else speak(r.reply, afterSpeak);
         }
       }
-      if (r.budget_change_result?.status === 'applied') onBudgetChanged?.();
+      if (r.budget_change_result?.status === 'applied' || r.tx_change_result?.status === 'applied') onBudgetChanged?.();
       setTurns(r.intent === 'limit_reached' ? CHAT_MAX_TURNS : r.turn_count);
     } catch (e) {
       setMsgs((m) => [...m, { role: 'bot', text: `Chưa gửi được: ${(e as Error).message}.`, failed: t }]);
@@ -255,6 +285,41 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
       }
     }
   }
+
+  const patchTx = (id: string, patch: Partial<Msg>) => setMsgs((ms) => ms.map((m) => (m.tx?.id === id ? { ...m, ...patch } : m)));
+
+  /** Nút trên thẻ khoản chi: chỉ khi người dùng bấm thì API mới ghi (kèm đổi danh mục / bỏ dòng trên thẻ). */
+  async function actOnTx(p: TxChangeProposal, action: 'confirm' | 'cancel', edits: TxChangeEdit[] = []) {
+    patchTx(p.id, { txState: 'applying', txNote: null });
+    try {
+      const r = await api.txChange(action, sessionId, p.id, action === 'confirm' ? edits : undefined);
+      patchTx(p.id, { txState: r.status, txAlerts: r.alerts });
+      setMsgs((m) => [...m, { role: 'bot', text: r.reply }]);
+      if (r.status === 'applied') onBudgetChanged?.();
+      if (avatarRef.current || readAloud) speak(r.reply, afterSpeak);
+    } catch (e) {
+      if (e instanceof ApiRequestError && (e.status === 409 || e.status === 410)) {
+        patchTx(p.id, { txState: 'expired', txNote: e.message });
+      } else {
+        patchTx(p.id, { txState: 'pending' });
+        setMsgs((m) => [...m, { role: 'bot', text: `Chưa lưu được: ${(e as Error).message}. Bạn thử bấm lại nhé.` }]);
+      }
+    }
+  }
+
+  const txCard = (m: Msg) =>
+    m.tx ? (
+      <TxChangeCard
+        proposal={m.tx}
+        state={m.txState ?? 'pending'}
+        note={m.txNote}
+        alerts={m.txAlerts}
+        canReply={m === lastBot}
+        onConfirm={(edits) => void actOnTx(m.tx!, 'confirm', edits)}
+        onCancel={() => void actOnTx(m.tx!, 'cancel')}
+        onSuggest={onSuggest}
+      />
+    ) : null;
 
   const proposalCard = (m: Msg) =>
     m.proposal ? (
@@ -342,6 +407,10 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             const m = [...msgs].reverse().find((x) => x.proposal);
             return m && (isOpen(m) || m === lastBot) ? <div className="flex justify-center px-3 pb-2">{proposalCard(m)}</div> : null;
           })()}
+          {(() => {
+            const m = [...msgs].reverse().find((x) => x.tx);
+            return m && (isTxOpen(m) || m === lastBot) ? <div className="flex justify-center px-3 pb-2">{txCard(m)}</div> : null;
+          })()}
           {(listen.error || (!canSpeakVi && listen.supported)) && (
             <p role="status" className="mx-4 mb-3 rounded-well bg-well px-3 py-2 text-center text-[12.5px] text-body">
               {listen.error ?? 'Máy này chưa có giọng đọc tiếng Việt, Ví sẽ trả lời bằng chữ.'}
@@ -392,6 +461,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             )}
             {m.cards && <RecCarousel cards={m.cards} />}
             {proposalCard(m)}
+            {txCard(m)}
             </div>
           </div>
         ))}
@@ -457,7 +527,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           onChange={(e) => setInput(e.target.value)}
           disabled={full}
           aria-label="Câu hỏi cho trợ lý"
-          placeholder={full ? 'Đã hết lượt, bấm “Bắt đầu phiên mới”' : 'Hỏi về ngân sách của bạn...'}
+          placeholder={full ? 'Đã hết lượt, bấm “Bắt đầu phiên mới”' : 'Hỏi Ví, hoặc nhắn "cà phê 45k"...'}
           className="min-w-0 flex-1 rounded-full bg-transparent px-3 py-2 text-base text-heading outline-none placeholder:text-body focus-visible:bg-well/60"
         />
         <button

@@ -131,6 +131,7 @@ docs/DECISIONS.md        quyết định sản phẩm và lý do
 | PATCH | `/api/streak/goal` | `{daily_goal}` đặt mục tiêu ngày; `null` = dùng lại mức tự tính |
 | POST | `/api/chat` | US-04 + US-06. Lệnh đổi hạn mức ("Đặt ngân sách ăn uống 3 triệu", "Chuyển 200k từ mua sắm sang ăn uống") trả kèm `budget_change` (bản xem trước, chưa ghi). Gửi lại `pending_proposal_id` cùng câu "đồng ý"/"thôi" ở tin kế tiếp thì xác nhận/huỷ, kèm `budget_change_result` |
 | POST | `/api/chat/budget-change/confirm` · `/cancel` | `{session_id, proposal_id}` → `{status, reply}`. `proposal_id` là token ký HMAC tự chứa thay đổi, chỉ hợp lệ với user đã nhận nó (không lưu ở máy chủ, chạy được trên serverless). 410 `proposal_expired` (mã sai / quá 15 phút), 409 `stale_proposal` (hạn mức đã đổi ở nơi khác hoặc đã xác nhận rồi) |
+| POST | `/api/chat/tx-change/confirm` · `/cancel` | `{session_id, proposal_id, edits?}` → `{status, reply, transaction_ids?, alerts?}`. Thẻ khoản chi trong chat: kể khoản đã chi ("sáng nay cà phê 45k, grab 30k") hoặc nhờ sửa/xoá ("xoá khoản vừa rồi", "sửa khoản cà phê thành 40k") thì `/api/chat` trả `tx_change` (bản xem trước, chưa ghi); trả lời "đồng ý"/"thôi" kèm `pending_proposal_id` cũng được. `edits` (chỉ thẻ ghi mới): `[{index, category?, skip?}]`. Mã đề xuất bắt đầu bằng `tx.`, ghi được một lần. 410 `proposal_expired`, 409 `stale_proposal` (đã lưu rồi / khoản đã đổi / sang kỳ mới), 400 `invalid_edits` |
 
 Chưa có: push notification 20:00 (cần hạ tầng gửi thông báo nền).
 

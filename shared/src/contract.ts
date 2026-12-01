@@ -559,7 +559,7 @@ export type ChatIntent = 'financial_query' | 'recommendation_query' | 'out_of_sc
 export interface ChatRequest {
   message: string;
   session_id: string;
-  /** Mã đề xuất đổi ngân sách còn mở ở tin trả lời ngay trước: câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
+  /** Mã đề xuất (đổi ngân sách hoặc khoản chi) còn mở ở tin trả lời ngay trước: câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
   pending_proposal_id?: string;
 }
 
@@ -573,6 +573,72 @@ export interface ChatResponse {
   budget_change?: BudgetChangeProposal | null;
   /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho đề xuất ngay trước đó. */
   budget_change_result?: { proposal_id: string; status: BudgetChangeStatus } | null;
+  /** Có khi trợ lý soạn sẵn khoản chi để ghi, sửa hoặc xoá: web hiện thẻ xem trước, chưa ghi gì cho tới khi người dùng bấm. */
+  tx_change?: TxChangeProposal | null;
+  /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho thẻ khoản chi ngay trước đó. */
+  tx_change_result?: { proposal_id: string; status: TxChangeStatus; alerts?: BudgetAlert[] } | null;
+}
+
+// ───────── Ghi / sửa / xoá khoản chi từ chat ─────────
+/** add: ghi khoản mới (từ câu kể, ví dụ "cà phê 45k sáng nay"); edit: đổi số tiền hoặc danh mục; delete: xoá. */
+export type TxChangeKind = 'add' | 'edit' | 'delete';
+export interface TxChangeItem {
+  amount: number;
+  category: CategoryKey;
+  label: string;
+  date: string;
+  description: string;
+  merchant: string | null;
+}
+/** Danh mục kèm hạn mức và đã chi kỳ này (trước thay đổi), để thẻ tính "còn lại" và cho chọn lại danh mục. */
+export interface TxChangeCategory {
+  key: CategoryKey;
+  label: string;
+  icon: string;
+  limit: number | null;
+  spent: number;
+}
+/**
+ * Bản xem trước khoản chi soạn trong chat. Chỉ ghi khi người dùng bấm (POST /api/chat/tx-change/confirm) hoặc trả lời
+ * đồng ý ngay ở tin kế tiếp (gửi kèm `pending_proposal_id`). Hết hạn sau 15 phút; mỗi đề xuất chỉ ghi được một lần.
+ */
+export interface TxChangeProposal {
+  /** Token ký (tự chứa thay đổi và hạn dùng, chỉ hợp lệ với user này), bắt đầu bằng "tx.". */
+  id: string;
+  kind: TxChangeKind;
+  /** add: các khoản sẽ ghi (tối đa 10); edit/delete: đúng một khoản hiện có. */
+  items: TxChangeItem[];
+  /** edit/delete: mã khoản chi hiện có. */
+  tx_id: string | null;
+  /** edit: khoản sau khi sửa. */
+  after: TxChangeItem | null;
+  categories: TxChangeCategory[];
+  days_left: number;
+  /** Câu giải thích kèm theo: khoản thu hay nợ bị bỏ qua, ngày kỳ trước đổi về hôm nay. */
+  notes: string[];
+  expires_at: string;
+}
+export type TxChangeStatus = 'applied' | 'cancelled' | 'expired';
+/** Người dùng sửa trên thẻ trước khi lưu (chỉ với add): đổi danh mục hoặc bỏ một dòng. Số tiền và ngày giữ nguyên. */
+export interface TxChangeEdit {
+  index: number;
+  category?: CategoryKey;
+  skip?: boolean;
+}
+export interface TxChangeActionRequest {
+  session_id: string;
+  proposal_id: string;
+  edits?: TxChangeEdit[];
+}
+/** POST /api/chat/tx-change/{confirm,cancel}. 410 `proposal_expired`: mã sai / hết hạn; 409 `stale_proposal`: đã lưu rồi, khoản đã đổi, hoặc kỳ đã sang. */
+export interface TxChangeActionResponse {
+  proposal_id: string;
+  status: Exclude<TxChangeStatus, 'expired'>;
+  reply: string;
+  /** add: mã các khoản vừa ghi. */
+  transaction_ids?: string[];
+  /** Danh mục chạm 90% hoặc vượt sau khi ghi (giống POST /api/transactions). */
+  alerts?: BudgetAlert[];
 }
 
 /** Một danh mục trong đề xuất đổi ngân sách từ chat; mọi số do hệ thống tính. */

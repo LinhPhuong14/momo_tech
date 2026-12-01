@@ -1,4 +1,4 @@
-import type { BudgetChangeProposal, ChatIntent, RecommendationCard } from '@app/shared';
+import type { BudgetChangeProposal, ChatIntent, RecommendationCard, TxChangeProposal } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
 import { MAX_WORDS } from '../llm/answer';
 import type { LlmGateway } from '../llm/gateway';
@@ -35,6 +35,8 @@ export interface AgentOutcome {
   steps: number;
   /** Đề xuất đổi hạn mức (propose_budget_change): chưa ghi, chờ người dùng xác nhận. */
   budgetChange?: BudgetChangeProposal | null;
+  /** Thẻ ghi / sửa / xoá khoản chi (propose_transactions, propose_transaction_edit): chưa ghi, chờ người dùng bấm. */
+  txChange?: TxChangeProposal | null;
 }
 
 export type AgentFailureReason =
@@ -196,6 +198,7 @@ export async function runAgent(
             toolsUsed,
             steps: step,
             budgetChange: out.final.budgetChange ?? null,
+            txChange: out.final.txChange ?? null,
           };
         }
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.content });

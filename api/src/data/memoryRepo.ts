@@ -108,13 +108,14 @@ export class MemoryRepo implements Repo {
   }
 
   async addTransaction(row: Omit<TransactionRow, 'id'>) {
-    const t = { ...row, id: randomUUID() };
+    const t = { ...row, id: randomUUID(), createdAt: new Date().toISOString() };
     this.txns.push(t);
     return { ...t };
   }
 
   async addTransactions(rows: Omit<TransactionRow, 'id'>[]) {
-    this.txns.push(...rows.map((r) => ({ ...r, id: randomUUID() })));
+    const createdAt = new Date().toISOString();
+    this.txns.push(...rows.map((r) => ({ ...r, id: randomUUID(), createdAt })));
     return rows.length;
   }
 

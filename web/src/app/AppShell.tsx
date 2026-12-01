@@ -245,7 +245,7 @@ function Page({ path }: { path: string }): ReactNode {
     case '/dashboard':
       return <Dashboard />;
     case '/chat':
-      return <ChatPage embedded mood={mood?.mood ?? 'calm'} onBudgetChanged={() => void refresh()} />;
+      return <ChatPage embedded mood={mood?.mood ?? 'calm'} onBudgetChanged={() => void refresh()} onSuggest={(c) => navigate(reallocationHref(c))} />;
     case '/budget/setup':
       return <BudgetSetup />;
     case '/onboarding':

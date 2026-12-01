@@ -108,7 +108,7 @@ export class PgRepo implements Repo {
       .insert(s.transactions)
       .values({ userId: row.userId, amount: row.amount, category: row.category, merchant: row.merchant, transactionDate: row.date, description: row.description, isIncome: row.isIncome })
       .returning();
-    return { ...row, id: r!.id };
+    return { ...row, id: r!.id, createdAt: r!.createdAt };
   }
 
   async addTransactions(rows: Omit<TransactionRow, 'id'>[]): Promise<number> {
@@ -390,6 +390,7 @@ function toTx(r: typeof s.transactions.$inferSelect): TransactionRow {
     date: r.transactionDate,
     description: r.description,
     isIncome: r.isIncome,
+    createdAt: r.createdAt,
   };
 }
 
