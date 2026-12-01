@@ -44,7 +44,7 @@ export function templateAnswer(ctx: FinanceContext, intent: Pick<IntentResult, '
       .sort((a, b) => b.spent - a.spent)[0];
     return `Bạn đã chi ${formatVND(ctx.totalSpent)} / ${formatVND(ctx.totalLimit)}.${watch}${
       // Khuyên bớt CHI, không khuyên hạ hạn mức (hạ dưới mức đang chi sẽ mâu thuẫn với đề xuất ngân sách, ADR-023)
-      loose ? ` Muốn để dành thêm, bạn bớt chi ở ${loose.label} (mục "Bớt trước") trước.` : ''
+      loose ? ` Muốn để dành thêm, bạn bớt chi ở ${loose.label} (mục dự phòng) trước.` : ''
     }`;
   }
   return `Tháng này bạn đã chi ${formatVND(ctx.totalSpent)} / ${formatVND(ctx.totalLimit)}, còn lại ${formatVND(ctx.totalRemaining)}.${watch}`;

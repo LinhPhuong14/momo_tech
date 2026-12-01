@@ -3,6 +3,7 @@ import {
   CUSTOM_CATEGORY_ICONS,
   formatVND,
   isDefaultCategory,
+  isFixedCost,
   type BudgetItemView,
   type BudgetUpsertItem,
   type CategoryKey,
@@ -24,9 +25,6 @@ interface Row {
 
 const MAX_LIMIT = 10_000_000_000;
 const INVALID = 'Vui lòng nhập số tiền hợp lệ.';
-const PRIORITIES: Priority[] = [1, 2, 3];
-/** Nhãn nói rõ việc Ví sẽ làm (QC: "ưu tiên Cao" không rõ là giữ lại hay lấy trước). Mục 3 chỉ bị lấy khi không còn nguồn nào khác. */
-const PRIORITY_TEXT: Record<Priority, string> = { 1: 'Bớt trước', 2: 'Bớt sau', 3: 'Giữ lại' };
 
 /**
  * '' → null (không đặt ngân sách, US-02 rule 5); số nguyên dương → number; còn lại → 'invalid'.
@@ -151,8 +149,8 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-4">
         {intro}
         <p className="flex items-start gap-2 rounded-well bg-well px-3 py-2.5 text-[13px] leading-snug text-body">
-          <Icon name="transfer" size={16} className="mt-0.5 text-primary" />
-          Nếu một mục chi quá, Ví gợi ý lấy tiền từ mục “Bớt trước”, rồi tới “Bớt sau”. Mục “Giữ lại” chỉ bị lấy khi không còn mục nào khác. Mục nào không cần theo dõi thì cứ để trống.
+          <Icon name="settings" size={16} className="mt-0.5 text-primary" />
+          Điền số tiền định chi cho từng mục. Mục nào không cần theo dõi thì cứ để trống.
         </p>
 
         <ul className="mt-3 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
@@ -166,23 +164,11 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-well bg-blush text-primary">
                     <Icon name={r.icon} size={20} />
                   </span>
-                  <label htmlFor={id} className="min-w-0 flex-1 truncate text-[15px] font-semibold text-heading">
+                  <label htmlFor={id} className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-heading">
                     {r.label}
                   </label>
-                  {r.isNew && (
-                    <button
-                      type="button"
-                      onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
-                      aria-label={`Bỏ danh mục ${r.label}`}
-                      className="grid h-9 w-9 place-items-center rounded-full text-body hover:bg-well"
-                    >
-                      <Icon name="x" size={18} />
-                    </button>
-                  )}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
                   <div
-                    className={`flex min-w-0 flex-1 items-baseline gap-1 rounded-well border bg-canvas px-3 transition-colors ${
+                    className={`flex w-[46%] max-w-[190px] shrink-0 items-baseline gap-1 rounded-well border bg-canvas px-3 transition-colors ${
                       bad ? 'border-danger' : 'border-line focus-within:border-primary'
                     }`}
                   >
@@ -210,31 +196,20 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                       onBlur={() => setHint(null)}
                       aria-invalid={bad || undefined}
                       aria-describedby={bad ? `${id}-err` : undefined}
-                      className="num min-h-[44px] w-full min-w-[5.5rem] flex-1 bg-transparent text-[17px] font-bold text-heading outline-none placeholder:text-body/50"
+                      className="num min-h-[44px] w-full min-w-0 flex-1 bg-transparent text-right text-[17px] font-bold text-heading outline-none placeholder:text-body/50"
                     />
                     <span className="text-[15px] font-bold text-body">đ</span>
                   </div>
-                  {/* Mức ưu tiên hiện cả 3 lựa chọn thay cho select: thấy ngay mục nào sẽ bị lấy bớt trước khi vượt */}
-                  <div role="radiogroup" aria-label={`Thứ tự lấy bớt tiền của ${r.label}`} className="flex shrink-0 rounded-well bg-well p-1">
-                    {PRIORITIES.map((p) => (
-                      <label
-                        key={p}
-                        className={`press flex min-h-[36px] cursor-pointer items-center rounded-[9px] px-2.5 text-[13px] font-bold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
-                          r.priority === p ? 'bg-white text-primary shadow-panel' : 'text-body hover:text-heading'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name={`prio-${id}`}
-                          value={p}
-                          checked={r.priority === p}
-                          onChange={() => update(i, { priority: p })}
-                          className="sr-only"
-                        />
-                        {PRIORITY_TEXT[p]}
-                      </label>
-                    ))}
-                  </div>
+                  {r.isNew && (
+                    <button
+                      type="button"
+                      onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                      aria-label={`Bỏ danh mục ${r.label}`}
+                      className="grid h-9 w-9 place-items-center rounded-full text-body hover:bg-well"
+                    >
+                      <Icon name="x" size={18} />
+                    </button>
+                  )}
                 </div>
                 {bad && (
                   <p id={`${id}-err`} role="alert" className="mt-1 text-[13px] font-semibold text-danger">
@@ -271,6 +246,8 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
             <Icon name="plus" size={18} /> Thêm danh mục
           </button>
         )}
+
+        <PrioritySection rows={rows} onChange={(i, priority) => update(i, { priority })} />
       </div>
 
       <div className="border-t border-line bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
@@ -374,5 +351,55 @@ function AddCategory({ labels, onAdd, onCancel }: { labels: string[]; onAdd: (la
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Mục dự phòng: khi một mục chi quá, Ví gợi ý trích hạn mức từ các mục được đánh dấu dự phòng trước (ưu tiên 1), rồi
+ * mới tới mục khác (ưu tiên 2). Một công tắc có/không dễ hiểu hơn ba mức ưu tiên (Linh duyệt 01/12); dữ liệu và API
+ * giữ nguyên. Hóa đơn là chi cố định, không bao giờ bị trích nên không hiện. Mặc định đóng, dòng tóm tắt nói đang chọn gì.
+ */
+function PrioritySection({ rows, onChange }: { rows: Row[]; onChange: (i: number, p: Priority) => void }) {
+  const list = rows.map((r, i) => ({ r, i })).filter(({ r }) => !isFixedCost(r.key));
+  const reserves = list.filter(({ r }) => r.priority === 1).map(({ r }) => r.label);
+  return (
+    <details className="group mt-4 rounded-panel bg-white shadow-panel">
+      <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blush text-primary">
+          <Icon name="transfer" size={18} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14.5px] font-semibold text-heading">Mục dự phòng</span>
+          <span className="block truncate text-[12.5px] text-body">
+            {reserves.length ? `Đang chọn: ${reserves.join(', ')}` : 'Không bắt buộc. Chọn mục có thể trích ra khi mục khác chi quá.'}
+          </span>
+        </span>
+        <Icon name="chevron-down" size={18} className="shrink-0 text-body transition-transform duration-200 group-open:rotate-180" />
+      </summary>
+      <div className="border-t border-line px-4 pb-2 pt-3">
+        <p className="text-[13px] leading-snug text-body">
+          Khi một mục chi quá, Ví gợi ý trích tiền từ mục dự phòng trước để bù. Chưa chọn mục nào thì Ví lấy từ mục còn dư nhiều nhất.
+        </p>
+        <ul className="mt-2 divide-y divide-line">
+          {list.map(({ r, i }) => (
+            <li key={r.key}>
+              <label className="flex min-h-[52px] cursor-pointer items-center gap-3 py-2">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-well bg-blush text-primary">
+                  <Icon name={r.icon} size={16} />
+                </span>
+                <span className="min-w-0 flex-1 text-[14px] font-semibold leading-tight text-heading">{r.label}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={r.priority === 1}
+                  onChange={(e) => onChange(i, e.target.checked ? 1 : 2)}
+                  aria-label={`Dùng ${r.label} làm dự phòng`}
+                />
+              </label>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </details>
   );
 }

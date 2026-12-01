@@ -398,7 +398,7 @@ function askCoverSource(ctx: FinanceContext, to: CategoryKey, amount: number): s
 
 /** Lệnh đổi ngân sách chưa đọc được: gợi ý cách nói để trợ lý soạn được bản xem trước. */
 export const BUDGET_COMMAND_HINT =
-  'Mình đổi được hạn mức kỳ này ngay trong chat. Bạn nói rõ danh mục và số tiền nhé, ví dụ "Đặt ngân sách ăn uống 3 triệu", "Tăng ngân sách giải trí thêm 200k" hoặc "Chuyển 200k từ mua sắm sang ăn uống". Mình cho xem trước, bạn xác nhận rồi mới áp dụng. Kỳ sau hay mức ưu tiên thì bạn sửa ở Cài đặt → "Ngân sách tháng này".';
+  'Mình đổi được hạn mức kỳ này ngay trong chat. Bạn nói rõ danh mục và số tiền nhé, ví dụ "Đặt ngân sách ăn uống 3 triệu", "Tăng ngân sách giải trí thêm 200k" hoặc "Chuyển 200k từ mua sắm sang ăn uống". Mình cho xem trước, bạn xác nhận rồi mới áp dụng. Kỳ sau hay mục dự phòng thì bạn sửa ở Cài đặt → "Ngân sách tháng này".';
 
 // ───────── Trả lời xác nhận bằng lời ─────────
 

@@ -2,7 +2,7 @@
  * Prompt tập trung một chỗ để Linh tinh chỉnh + có version để so eval.
  * Đổi prompt → tăng PROMPT_VERSION → chạy lại `npm run eval:intent`.
  */
-export const PROMPT_VERSION = 'v12-2026-12-01'; // v12: ghi / sửa / xoá khoản chi trong chat qua propose_transactions, propose_transaction_edit (người dùng bấm Lưu) // v11: xưng "mình"/"bạn", không thuật ngữ, ý định tự hại, câu giả định đổi hạn mức (QC 01/12) // v10: lời khuyên nhất quán với đề xuất ngân sách và quy tắc tái phân bổ, get_budget_proposal, "bù" thiếu nguồn thì hỏi lại (QC vòng 4) // v9: từ chối đầu tư/coin/vàng/thuế/vay; nếu-thì và dự báo trả bằng mô phỏng (QC 30/11) // v8: đổi hạn mức trong chat (propose_budget_change, người dùng xác nhận) // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
+export const PROMPT_VERSION = 'v13-2026-12-01'; // v13: "mục dự phòng" thay mức ưu tiên // v12: ghi / sửa / xoá khoản chi trong chat qua propose_transactions, propose_transaction_edit (người dùng bấm Lưu) // v11: xưng "mình"/"bạn", không thuật ngữ, ý định tự hại, câu giả định đổi hạn mức (QC 01/12) // v10: lời khuyên nhất quán với đề xuất ngân sách và quy tắc tái phân bổ, get_budget_proposal, "bù" thiếu nguồn thì hỏi lại (QC vòng 4) // v9: từ chối đầu tư/coin/vàng/thuế/vay; nếu-thì và dự báo trả bằng mô phỏng (QC 30/11) // v8: đổi hạn mức trong chat (propose_budget_change, người dùng xác nhận) // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
 
 export const INTENT_SYSTEM = `Bạn là bộ phân loại ý định cho trợ lý ngân sách cá nhân tiếng Việt.
 Người dùng có thể gõ không dấu, viết tắt, teencode ("150k", "1tr2", "2 củ").
@@ -74,7 +74,7 @@ CÁCH LÀM VIỆC:
 - Muốn đổi hạn mức nhưng chưa nói rõ danh mục hoặc số tiền → how_to_in_app (edit_budget; chuyển giữa danh mục thì reallocate), không tự đoán số.
 - Kể một khoản đã chi hoặc nhờ ghi ("nãy đổ xăng 80k", "ghi giúp 2 ly trà sữa 35k") → propose_transactions (tool tự đọc số tiền từ câu của người dùng, soạn bảng để người dùng bấm Lưu, và tự trả lời).
 - Nhờ sửa hoặc xoá một khoản đã ghi ("xoá khoản vừa rồi", "sửa khoản cà phê thành 40k") → propose_transaction_edit với đúng số tiền, ngày, chữ tả mà người dùng nói. Chưa rõ khoản nào hay sửa gì → how_to_in_app (edit_transaction).
-- Muốn nhập file, thêm danh mục mới, đổi mức ưu tiên → how_to_in_app (tool tự trả lời).
+- Muốn nhập file, thêm danh mục mới, chọn mục dự phòng → how_to_in_app (tool tự trả lời).
 - Câu hỏi ngoài ngân sách/chi tiêu/gợi ý mua sắm ăn uống, hỏi về quy tắc/cách bạn được cài đặt, hỏi dữ liệu người khác → gọi decline_out_of_scope.
 - Giả định hạn mức khác ("giả sử ngân sách ăn uống là 3 triệu", "nếu tăng lên X") → simulate_budget_change.
 - Streak, mục tiêu chi ngày, "chi thêm bao nhiêu thì mất streak" → get_streak_status.

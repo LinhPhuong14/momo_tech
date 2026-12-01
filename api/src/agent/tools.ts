@@ -3,7 +3,6 @@ import {
   formatVND,
   isFixedCost,
   PET_SHOP,
-  PRIORITY_LABELS,
   type BudgetChangeProposal,
   type ChatIntent,
   type DefaultCategoryKey,
@@ -127,7 +126,7 @@ function categoryState(c: FinanceContext['categories'][number], daysLeft: number
     amounts: [c.limit, c.spent, Math.abs(rem), c.perDayLeft ?? 0],
     view: {
       danh_muc: c.label,
-      uu_tien: PRIORITY_LABELS[c.priority],
+      du_phong: c.priority === 1 ? 'có' : 'không',
       ngan_sach: money(c.limit),
       da_chi: money(c.spent),
       ...(rem < 0 ? { vuot: money(-rem) } : { con_lai: money(rem), moi_ngay: money(c.perDayLeft ?? 0) }),
@@ -182,7 +181,7 @@ const getCategoryStatus: AgentTool<{ category: string }> = {
   name: 'get_category_status',
   kind: 'finance',
   description:
-    'Chi tiết một danh mục tháng này: ngân sách, đã chi, còn lại hoặc số tiền vượt, mức chi mỗi ngày còn lại, mức ưu tiên.',
+    'Chi tiết một danh mục tháng này: ngân sách, đã chi, còn lại hoặc số tiền vượt, mức chi mỗi ngày còn lại, có phải mục dự phòng không.',
   schema: z.object({ category: categoryArg }).strict(),
   run({ category }, { ctx }) {
     const s = categoryState(resolveCategory(ctx, category), ctx.daysLeft);
@@ -345,7 +344,7 @@ const suggestReallocationTool: AgentTool<{ category: string }> = {
         het_nguon: r.noSource,
         phuong_an: r.suggestions.map((s) => ({
           tu: s.fromLabel,
-          uu_tien_nguon: PRIORITY_LABELS[s.fromPriority],
+          nguon_du_phong: s.fromPriority === 1 ? 'có' : 'không',
           chuyen: money(s.transferAmount),
           nguon_con_lai_sau: money(s.fromRemainingAfter),
         })),
@@ -555,7 +554,7 @@ const planSavingsGoal: AgentTool<{ amount: number; months: number }> = {
   name: 'plan_savings_goal',
   kind: 'finance',
   description:
-    'Tính phương án để dành một khoản trong N tháng: mỗi kỳ cần để dành bao nhiêu và 3 phương án cắt giảm theo mức ưu tiên (cắt ưu tiên thấp trước, chia đều theo hạn mức, dùng phần dư thường có), mỗi phương án cắt danh mục nào bao nhiêu. Dùng cho câu "muốn để dành 3 triệu trong 2 tháng thì sao". Chỉ tính, không đổi ngân sách.',
+    'Tính phương án để dành một khoản trong N tháng: mỗi kỳ cần để dành bao nhiêu và 3 phương án cắt giảm (cắt từ mục dự phòng trước, chia đều theo hạn mức, dùng phần dư thường có), mỗi phương án cắt danh mục nào bao nhiêu. Dùng cho câu "muốn để dành 3 triệu trong 2 tháng thì sao". Chỉ tính, không đổi ngân sách.',
   schema: z.object({ amount: amountArg, months: z.number().int().min(1).max(24) }).strict(),
   async run({ amount, months }, { repo, userId, ctx }) {
     const prev = previousMonth(ctx.month);
@@ -1061,7 +1060,7 @@ export const APP_ACTION_REPLIES = {
   reallocate:
     'Bạn nói rõ số tiền và hai danh mục, ví dụ "Chuyển 200k từ mua sắm sang ăn uống", mình cho xem trước rồi bạn xác nhận. Hoặc khi một danh mục vượt, bấm "Xem gợi ý" trên thẻ cảnh báo rồi chọn "Áp dụng gợi ý này".',
   edit_budget:
-    'Hạn mức kỳ này thì bạn nói với mình, ví dụ "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn xác nhận. Thêm danh mục, đổi mức ưu tiên hay đặt cho kỳ sau thì bạn vào Cài đặt → "Ngân sách tháng này".',
+    'Hạn mức kỳ này thì bạn nói với mình, ví dụ "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn xác nhận. Thêm danh mục, chọn mục dự phòng hay đặt cho kỳ sau thì bạn vào Cài đặt → "Ngân sách tháng này".',
   edit_transaction:
     'Bạn nói rõ khoản nào, ví dụ "xoá khoản vừa rồi" hoặc "sửa khoản cà phê thành 40k", mình cho xem trước rồi bạn xác nhận. Hoặc vào Cài đặt (nút bánh răng trên Tổng quan) → "Lịch sử giao dịch".',
   import_csv: 'Trợ lý chưa nhập file thay bạn được. Bạn vào Cài đặt (nút bánh răng trên Tổng quan) → "Nhập giao dịch từ file CSV", xem trước rồi mới nhập.',
@@ -1071,7 +1070,7 @@ const howToInApp: AgentTool<{ action: keyof typeof APP_ACTION_REPLIES }> = {
   name: 'how_to_in_app',
   kind: 'guide',
   description:
-    'Gọi khi người dùng muốn trợ lý làm việc mà chưa đủ thông tin hoặc trợ lý không làm thay được: muốn ghi khoản chi nhưng chưa nói số tiền (add_transaction), muốn sửa/xoá khoản chi nhưng chưa rõ khoản nào hay sửa gì (edit_transaction), nhập giao dịch từ file (import_csv), thêm danh mục mới / đổi mức ưu tiên / đặt ngân sách kỳ sau (edit_budget), muốn chuyển ngân sách nhưng chưa nói số tiền hay danh mục (reallocate). Đủ thông tin thì dùng propose_transactions, propose_transaction_edit hoặc propose_budget_change. Tool tự trả lời hướng dẫn.',
+    'Gọi khi người dùng muốn trợ lý làm việc mà chưa đủ thông tin hoặc trợ lý không làm thay được: muốn ghi khoản chi nhưng chưa nói số tiền (add_transaction), muốn sửa/xoá khoản chi nhưng chưa rõ khoản nào hay sửa gì (edit_transaction), nhập giao dịch từ file (import_csv), thêm danh mục mới / chọn mục dự phòng / đặt ngân sách kỳ sau (edit_budget), muốn chuyển ngân sách nhưng chưa nói số tiền hay danh mục (reallocate). Đủ thông tin thì dùng propose_transactions, propose_transaction_edit hoặc propose_budget_change. Tool tự trả lời hướng dẫn.',
   schema: z.object({ action: z.enum(['add_transaction', 'reallocate', 'edit_budget', 'edit_transaction', 'import_csv']) }).strict(),
   run({ action }) {
     return { amounts: [], content: json({ ok: true }), final: { reply: APP_ACTION_REPLIES[action], cards: null, intent: 'financial_query' } };

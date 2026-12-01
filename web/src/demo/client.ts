@@ -1,6 +1,5 @@
 import {
   formatVND,
-  PRIORITY_LABELS,
   type BudgetStatus,
   type CategoryBudgetView,
   type CategoryKey,
@@ -167,7 +166,7 @@ function offlineClient(account: DemoAccount): DemoClient {
                 transferAmount: transfer,
                 fromRemainingAfter: remaining - transfer,
                 fromPriority: src.priority,
-                explanation: `${src.label} còn dư ${formatVND(remaining)}, mức ưu tiên: ${PRIORITY_LABELS[src.priority]}. Chuyển ${formatVND(transfer)} sang ${target.label}${partial}.`,
+                explanation: `${src.label} còn dư ${formatVND(remaining)}${src.priority === 1 ? ' (mục dự phòng)' : ''}. Chuyển ${formatVND(transfer)} sang ${target.label}${partial}.`,
               };
             });
       return { exceededCategory: category, excess, suggestions, noSource: excess > 0 && suggestions.length === 0, lastAppliedAt: null };

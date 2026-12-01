@@ -1,4 +1,4 @@
-import { formatVND, PRIORITY_LABELS, type BudgetAlert, type CategoryBudgetView, type CategoryKey, type ReallocationSuggestion } from '@app/shared';
+import { formatVND, type BudgetAlert, type CategoryBudgetView, type CategoryKey, type ReallocationSuggestion } from '@app/shared';
 import type { AlertEventRow } from '../data/types';
 
 /**
@@ -46,7 +46,8 @@ export function templateExplanation(
   toLabel: string,
 ): string {
   const partial = transfer < fromRemaining ? '' : ' (dùng hết phần dư)';
-  return `${fromLabel} còn dư ${formatVND(fromRemaining)}, mức ưu tiên: ${PRIORITY_LABELS[fromPriority]}. Chuyển ${formatVND(transfer)} sang ${toLabel}${partial}.`;
+  // Ưu tiên 1 = mục dự phòng người dùng chọn ở màn Ngân sách
+  return `${fromLabel} còn dư ${formatVND(fromRemaining)}${fromPriority === 1 ? ' (mục dự phòng)' : ''}. Chuyển ${formatVND(transfer)} sang ${toLabel}${partial}.`;
 }
 
 /**

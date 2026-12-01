@@ -135,7 +135,7 @@ function Over({
           <p className="text-[17px] font-bold leading-snug text-heading">
             {label} vượt ngân sách <span className="num text-danger">{formatVND(data.excess)}</span>
           </p>
-          <p className="mt-0.5 text-[13px] text-body">Ví lấy bớt hạn mức từ mục còn dư để bù, bắt đầu từ mục bạn đặt “Bớt trước”.</p>
+          <p className="mt-0.5 text-[13px] text-body">Ví lấy bớt hạn mức từ mục còn dư để bù, ưu tiên các mục bạn chọn làm dự phòng.</p>
         </div>
       </div>
 

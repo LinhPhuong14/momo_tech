@@ -45,17 +45,17 @@ export const STAGE_COPY: Record<string, StageCopy> = {
   },
   '/reallocation': {
     title: 'Vượt rồi thì cân lại, một chạm',
-    caption: 'Ví đề xuất lấy bớt từ danh mục có ưu tiên thấp và còn dư để bù cho danh mục vừa vượt.',
+    caption: 'Ví đề xuất lấy bớt từ mục dự phòng còn dư để bù cho danh mục vừa vượt.',
     tips: [
       { icon: 'transfer', title: 'Chọn một phương án', body: 'Mỗi phương án ghi rõ lấy từ danh mục nào và bao nhiêu.' },
-      { icon: 'settings', title: 'Đổi mức ưu tiên', body: 'Danh mục ưu tiên thấp sẽ được lấy bớt trước.' },
+      { icon: 'settings', title: 'Chọn mục dự phòng', body: 'Ở màn Ngân sách, mục dự phòng sẽ được trích ra trước khi cần bù.' },
     ],
   },
   '/budget/setup': {
     title: 'Đặt hạn mức cho từng danh mục',
-    caption: 'Hạn mức theo tháng hoặc theo kỳ lương. Mức ưu tiên quyết định danh mục nào bị lấy bớt trước khi cần cân lại.',
+    caption: 'Hạn mức theo tháng hoặc theo kỳ lương. Chọn vài mục làm dự phòng để Ví trích ra khi mục khác chi quá.',
     tips: [
-      { icon: 'settings', title: 'Bớt trước, bớt sau, giữ lại', body: 'Chọn ngay trên từng mục: mục nào được lấy bớt tiền trước khi cần.' },
+      { icon: 'settings', title: 'Mục dự phòng', body: 'Bật ở cuối danh sách: mục nào có thể trích ra khi mục khác chi quá.' },
       { icon: 'tag', title: 'Thêm danh mục riêng', body: 'Đặt tên và biểu tượng cho khoản chi của riêng bạn.' },
     ],
   },

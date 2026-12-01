@@ -199,7 +199,7 @@ export function planSavings(target: number, months: number, cats: SavingsCategor
     perMonth,
     flexibleTotal,
     options: [
-      opt('low_priority_first', 'Cắt danh mục ưu tiên thấp trước', a.cuts, a.saved, 'Giữ nguyên danh mục ưu tiên cao, cắt từ danh mục ưu tiên thấp.'),
+      opt('low_priority_first', 'Cắt từ mục dự phòng trước', a.cuts, a.saved, 'Cắt trước ở các mục bạn chọn làm dự phòng, giữ nguyên mục khác.'),
       opt('proportional', 'Chia đều theo hạn mức', prop, propSaved, 'Mỗi danh mục bớt một phần tương ứng hạn mức, không danh mục nào bị cắt mạnh.'),
       opt('slack_first', 'Dùng phần dư thường có', s.cuts, s.saved, 'Cắt trước ở danh mục mà bạn thường chi không hết.'),
     ],
