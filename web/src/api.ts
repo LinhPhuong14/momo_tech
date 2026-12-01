@@ -343,7 +343,8 @@ export const api = {
   suggest: (exceeded_category: CategoryKey) =>
     call<ReallocationSuggestResponse>('/reallocation/suggest', post({ exceeded_category })),
   apply: (from_category: CategoryKey, to_category: CategoryKey, transfer_amount: number) =>
-    money<{ ok: true }>('/reallocation/apply', { from_category, to_category, transfer_amount }),
+    money<{ ok: true; reallocation?: { id: string } }>('/reallocation/apply', { from_category, to_category, transfer_amount }),
+  undoReallocation: (id: string) => money<{ ok: true }>('/reallocation/undo', { id }),
   dismiss: (category: CategoryKey) => call<{ ok: true }>('/reallocation/dismiss', post({ category })),
   reset: () => call<{ ok: true }>('/demo/reset', { method: 'POST' }),
   chat: (message: string, session_id: string, pending_proposal_id?: string) =>

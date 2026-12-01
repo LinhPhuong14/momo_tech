@@ -282,6 +282,12 @@ export function Transfer() {
     <div className="flex h-full flex-col">
       <PageHeader title="Chuyển tiền" back="/settings" />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-10 pt-4">
+        <p className="flex items-start gap-2 rounded-well bg-well px-3 py-2.5 text-[13.5px] leading-snug text-body">
+          <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-primary" />
+          <span>
+            <span className="font-semibold text-heading">Bản thử, không chuyển tiền thật.</span> Ví chỉ ghi lại khoản này vào sổ chi tiêu để bạn xem Ví gợi ý mục chi.
+          </span>
+        </p>
         <div role="radiogroup" aria-label="Loại giao dịch" className="grid grid-cols-2 gap-1 rounded-well bg-well p-1">
           {(['out', 'in'] as const).map((d) => (
             <button

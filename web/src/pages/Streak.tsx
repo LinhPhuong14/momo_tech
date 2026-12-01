@@ -96,6 +96,10 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
   const next = streak.next_milestone;
   const prev = Math.max(0, ...streak.milestones.filter((m) => m <= n));
   const shown = useCountUp(n, 'streak-count', 900);
+  // Hôm nay đã chi quá mức thì nói điều đó trước, không mời "bắt đầu từ hôm nay" (QC 01/12, P1).
+  const goal = streak.daily_goal;
+  const over = n === 0 && streak.today_status === 'over' && goal !== null;
+  const zeroTitle = over ? `Hôm nay đã chi quá mức ${formatVND(Math.max(0, streak.today_spent - goal))}` : 'Bắt đầu chuỗi ngày từ hôm nay';
   return (
     <section className="band rise-in relative overflow-hidden rounded-panel p-5 text-center text-white shadow-lift">
       <div className="relative flex flex-col items-center">
@@ -104,9 +108,10 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
         </span>
         <p className="num mt-2 flex items-center justify-center gap-2 text-balance text-[28px] font-extrabold leading-tight tracking-[-0.03em]" aria-live="polite">
           {n > 0 && <Flame size={34} />}
-          <span className="sr-only">{n > 0 ? `${n} ngày liên tiếp!` : 'Bắt đầu chuỗi ngày từ hôm nay'}</span>
-          <span aria-hidden>{n > 0 ? `${shown} ngày liên tiếp!` : 'Bắt đầu chuỗi ngày từ hôm nay'}</span>
+          <span className="sr-only">{n > 0 ? `${n} ngày liên tiếp!` : zeroTitle}</span>
+          <span aria-hidden>{n > 0 ? `${shown} ngày liên tiếp!` : zeroTitle}</span>
         </p>
+        {over && <p className="num mt-1 text-[15px] font-semibold text-white/90">Mai mình bắt đầu lại chuỗi ngày nhé.</p>}
         {/* Chưa có mục tiêu ngày thì chưa có chuỗi để đếm tới mốc */}
         {next && streak.daily_goal !== null && <NextMilestone n={n} next={next} prev={prev} />}
       </div>

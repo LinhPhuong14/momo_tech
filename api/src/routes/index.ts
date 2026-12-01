@@ -109,6 +109,9 @@ const MSG = {
   invalid: 'Email hoặc mật khẩu chưa đúng.',
 };
 
+/** Hoàn tác chuyển hạn mức được trong ngần này sau khi áp dụng. */
+export const REALLOC_UNDO_MS = 30 * 60 * 1000;
+
 const TxBody = z.object({
   amount: Money,
   category: CategoryKeyZ,
@@ -715,6 +718,25 @@ export function buildRouter(d: Deps): Router {
     });
     await d.repo.setAlertStatus(userId, month, to.key, 'resolved');
     res.json({ ok: true, reallocation: rec });
+  });
+
+  /**
+   * Hoàn tác lần chuyển hạn mức gần nhất (QC 01/12): trả hạn mức hai bên về như trước. Chỉ lần mới nhất, trong kỳ hiện tại và
+   * trong REALLOC_UNDO_MS, để không đảo ngược một lần chuyển cũ mà các lần sau đã dựa vào.
+   */
+  r.post('/reallocation/undo', auth, idempotent(d.repo, 'reallocation_undo'), async (req, res) => {
+    const userId = userIdOf(res);
+    const { id } = z.object({ id: z.string().min(1).max(64) }).parse(req.body);
+    const [last] = await d.repo.listReallocations(userId, 1);
+    if (!last || last.id !== id) throw new HttpError(409, 'not_latest', 'Chỉ hoàn tác được lần chuyển gần nhất.');
+    const month = (await cycleFor(userId)).current();
+    if (last.month !== month || Date.now() - Date.parse(last.appliedAt) > REALLOC_UNDO_MS) {
+      throw new HttpError(409, 'too_late', 'Lần chuyển này đã quá lâu để hoàn tác. Bạn đổi lại số tiền ở Cài đặt, mục Ngân sách kỳ này nhé.');
+    }
+    if (!(await d.repo.deleteReallocation(userId, id))) throw new HttpError(409, 'already_undone', 'Lần chuyển này đã được hoàn tác rồi.');
+    await d.repo.adjustLimit(userId, month, last.toCategory, -last.amount);
+    await d.repo.adjustLimit(userId, month, last.fromCategory, last.amount);
+    res.json({ ok: true });
   });
 
   r.post('/reallocation/dismiss', auth, async (req, res) => {

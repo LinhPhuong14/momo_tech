@@ -32,7 +32,8 @@ function ReallocationFor({ category: key }: { category: CategoryKey }) {
   const [data, setData] = useState<ReallocationSuggestResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [applied, setApplied] = useState<{ s: Suggestion; at: string } | null>(null);
+  const [applied, setApplied] = useState<{ s: Suggestion; at: string; id: string | null } | null>(null);
+  const [undoing, setUndoing] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -50,10 +51,10 @@ function ReallocationFor({ category: key }: { category: CategoryKey }) {
   async function apply(s: Suggestion) {
     setBusy(s.fromCategory);
     try {
-      await api.apply(s.fromCategory, s.toCategory, s.transferAmount);
+      const r = await api.apply(s.fromCategory, s.toCategory, s.transferAmount);
       await refresh();
       const at = clockVN();
-      setApplied({ s, at });
+      setApplied({ s, at, id: r.reallocation?.id ?? null });
       toast(`Đã chuyển ${formatVND(s.transferAmount)} hạn mức từ ${s.fromLabel} sang ${s.toLabel} lúc ${at}`, 'ok');
     } catch (e) {
       // Ví dụ 409: nguồn không còn đủ vì vừa đổi ở tab khác → tải lại gợi ý
@@ -61,6 +62,23 @@ function ReallocationFor({ category: key }: { category: CategoryKey }) {
       void load();
     } finally {
       setBusy(null);
+    }
+  }
+
+  /** Hoàn tác lần vừa chuyển (QC 01/12): trả hạn mức hai bên về như trước, quay lại danh sách gợi ý. */
+  async function undo() {
+    if (!applied?.id) return;
+    setUndoing(true);
+    try {
+      await api.undoReallocation(applied.id);
+      await refresh();
+      setApplied(null);
+      toast(`Đã hoàn tác, ${applied.s.fromLabel} và ${applied.s.toLabel} về lại số tiền cũ`, 'info');
+      void load();
+    } catch (e) {
+      toast((e as Error).message, 'warn');
+    } finally {
+      setUndoing(false);
     }
   }
 
@@ -80,7 +98,7 @@ function ReallocationFor({ category: key }: { category: CategoryKey }) {
   const body = () => {
     if (!dash) return <LoadState error={dashError} onRetry={() => void refresh()} what="ngân sách" />;
     if (!cat) return <NotFound />;
-    if (applied) return <Applied result={applied} dash={dash.categories} mood={mood?.mood ?? 'calm'} />;
+    if (applied) return <Applied result={applied} dash={dash.categories} mood={mood?.mood ?? 'calm'} onUndo={applied.id ? () => void undo() : null} undoing={undoing} />;
     if (!data) return <LoadState error={error} onRetry={() => void load()} what="gợi ý" />;
     if (data.excess === 0) return <NotOver cat={cat} mood={mood?.mood ?? 'calm'} />;
     return <Over data={data} label={cat.label} busy={busy} onApply={(s) => void apply(s)} onDismiss={() => void dismiss()} />;
@@ -179,7 +197,19 @@ function Over({
 
 // ───────── Vừa áp dụng ─────────
 
-function Applied({ result, dash, mood }: { result: { s: Suggestion; at: string }; dash: CategoryBudgetView[]; mood: Mood }) {
+function Applied({
+  result,
+  dash,
+  mood,
+  onUndo,
+  undoing,
+}: {
+  result: { s: Suggestion; at: string };
+  dash: CategoryBudgetView[];
+  mood: Mood;
+  onUndo: (() => void) | null;
+  undoing: boolean;
+}) {
   const { s } = result;
   const to = dash.find((c) => c.key === s.toCategory);
   const from = dash.find((c) => c.key === s.fromCategory);
@@ -188,7 +218,7 @@ function Applied({ result, dash, mood }: { result: { s: Suggestion; at: string }
     <div className="flex flex-1 flex-col px-4 pb-8 pt-6">
       <div className="flex flex-col items-center text-center">
         <Vi mood={mood} size={96} />
-        <p className="mt-3 text-[20px] font-bold tracking-[-0.02em]">Đã gỡ phần vượt</p>
+        <p className="mt-3 text-[20px] font-bold tracking-[-0.02em]">Đã bù phần vượt</p>
         <p className="num mt-1 text-[14px] text-body">
           Chuyển {formatVND(s.transferAmount)} từ {s.fromLabel} sang {s.toLabel} lúc {result.at}
         </p>
@@ -201,7 +231,7 @@ function Applied({ result, dash, mood }: { result: { s: Suggestion; at: string }
               <li key={c.key} className="num flex items-baseline justify-between gap-2 py-3 text-[14px]">
                 <span className="font-semibold text-heading">{c.label}</span>
                 <span className="text-body">
-                  Hạn mức mới <span className="font-bold text-heading">{formatVND(c.limit)}</span> · còn {formatVND(Math.max(0, c.remaining ?? 0))}
+                  Mức mới <span className="font-bold text-heading">{formatVND(c.limit)}</span> · còn {formatVND(Math.max(0, c.remaining ?? 0))}
                 </span>
               </li>
             ),
@@ -228,6 +258,15 @@ function Applied({ result, dash, mood }: { result: { s: Suggestion; at: string }
         >
           Về Tổng quan
         </button>
+        {onUndo && (
+          <button
+            onClick={onUndo}
+            disabled={undoing}
+            className="press inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-well text-[15px] font-semibold text-primary hover:bg-blush disabled:opacity-50"
+          >
+            <Icon name="refresh" size={16} /> {undoing ? 'Đang hoàn tác...' : 'Hoàn tác lần chuyển này'}
+          </button>
+        )}
       </div>
     </div>
   );

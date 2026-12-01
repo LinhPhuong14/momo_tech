@@ -157,6 +157,12 @@ export class MemoryRepo implements Repo {
     return { ...r };
   }
 
+  async deleteReallocation(userId: string, id: string) {
+    const before = this.reallocs.length;
+    this.reallocs = this.reallocs.filter((r) => !(r.userId === userId && r.id === id));
+    return this.reallocs.length < before;
+  }
+
   async listReallocations(userId: string, limit: number) {
     return this.reallocs
       .filter((r) => r.userId === userId)

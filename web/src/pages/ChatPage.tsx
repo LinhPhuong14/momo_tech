@@ -107,6 +107,26 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [msgs, busy]);
+  // Chữ hiện dần và thẻ xác nhận hiện sau lần cuộn ở trên, nên nội dung còn dài thêm: nếu người dùng đang ở đáy thì bám đáy
+  // tiếp, để nút Xác nhận không nằm khuất sau dải gợi ý (QC 01/12, P0 ở 390x844). Người dùng cuộn lên đọc thì không kéo xuống.
+  const mainRef = useRef<HTMLElement>(null);
+  const atBottom = useRef(true);
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+    };
+    const mo = new MutationObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    el.addEventListener('scroll', onScroll, { passive: true });
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      mo.disconnect();
+    };
+  }, [avatar]);
 
   /** FLOW 5.8: phiên mới = session_id mới, xoá hội thoại (giữ lời chào), đếm lại từ 0. */
   function restart() {
@@ -330,7 +350,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         </>
       ) : (
       <>
-      <main className="flex-1 space-y-3 overflow-y-auto px-3 py-4" aria-live="polite">
+      <main ref={mainRef} className="flex-1 space-y-3 overflow-y-auto px-3 py-4" aria-live="polite">
         {msgs.map((m, i) => (
           <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex items-end gap-1.5'}>
             {m.role === 'bot' && <Vi mood={mood} size={28} labelled={false} className="mb-0.5" />}

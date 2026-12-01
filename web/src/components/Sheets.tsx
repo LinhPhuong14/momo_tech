@@ -35,7 +35,9 @@ export function SheetFrame({ title, onClose, children }: { title: string; onClos
   );
 }
 
-const PRESETS = [50_000, 100_000, 390_000];
+/** /demo giữ 390.000đ cho kịch bản chấm (bữa lẩu làm vượt Ăn uống); app dùng các mức thường gặp (QC 01/12). */
+const DEMO_PRESETS = [50_000, 100_000, 390_000];
+const APP_PRESETS = [30_000, 50_000, 100_000, 200_000];
 const digits = (s: string) => Number(s.replace(/\D/g, '').slice(0, 10)) || 0;
 
 const field =
@@ -185,7 +187,7 @@ export function AddSheet({
           <span className="text-[22px] font-bold text-body">đ</span>
         </div>
         <div className="mt-3 flex gap-2">
-          {PRESETS.map((p) => (
+          {(details ? APP_PRESETS : DEMO_PRESETS).map((p) => (
             <button
               type="button"
               key={p}

@@ -104,6 +104,8 @@ export interface Repo {
   setAlertStatus(userId: string, month: string, category: CategoryKey, status: AlertEventRow['status']): Promise<void>;
   addReallocation(row: Omit<ReallocationRow, 'id'>): Promise<ReallocationRow>;
   listReallocations(userId: string, limit: number): Promise<ReallocationRow[]>;
+  /** Xoá một bản ghi chuyển hạn mức (hoàn tác); false nếu không còn (đã hoàn tác ở tab khác). */
+  deleteReallocation(userId: string, id: string): Promise<boolean>;
   /** Xóa dữ liệu của user và nạp lại seed theo tài khoản mẫu. */
   /** Mục tiêu ngày người dùng tự đặt, áp dụng từ ngày `from` (US-05 rule 1: có thể override). */
   getDailyGoal(userId: string): Promise<DailyGoal | null>;

@@ -32,6 +32,20 @@ function short(v: number): string {
   if (a >= 1000) return `${sign}${Math.round(a / 1000)}k`;
   return `${sign}${a}`;
 }
+/** Số tiền cho người đọc (QC 01/12): "2,6 triệu", "450.000đ"; không viết "2,6tr". */
+function words(v: number): string {
+  const a = Math.abs(v);
+  if (a >= 1_000_000) return `${(Math.round(a / 100_000) / 10).toString().replace('.', ',')} triệu`;
+  return formatVND(Math.round(a / 1000) * 1000);
+}
+/** Khả năng đủ ngân sách bằng lời thay cho phần trăm. */
+function chanceWords(p: number): string {
+  if (p < 0.05) return 'gần như không';
+  if (p < 0.35) return 'thấp';
+  if (p < 0.65) return 'khoảng một nửa';
+  if (p < 0.95) return 'khá cao';
+  return 'gần như chắc chắn';
+}
 const signed = (v: number) => (v > 0 ? `+${formatVND(v)}` : v < 0 ? `−${formatVND(-v)}` : '0đ');
 
 interface PlannedRow extends SimPlanned {
@@ -436,18 +450,16 @@ export function Simulate() {
           <button onClick={() => setChartOpen((v) => !v)} aria-expanded={chartOpen} className="flex w-full items-center gap-3 text-left">
             <span className="min-w-0 flex-1">
               <span className="block text-[12px] font-semibold text-body">
-                {save === null ? 'Dự kiến chi tới cuối kỳ lương' : save >= 0 ? 'Có thể còn dư so với ngân sách' : 'Dự kiến vượt ngân sách'}
+                {save === null ? 'Dự kiến chi tới cuối kỳ lương' : 'Nếu cứ chi như mấy ngày qua'}
               </span>
-              <span className="num flex items-baseline gap-2">
-                <span className={`text-[22px] font-extrabold leading-tight tracking-[-0.02em] ${save === null ? 'text-heading' : save >= 0 ? 'text-successink' : 'text-cautionink'}`}>
-                  {save === null || res.savingsPotentialPct === null ? short(res.projected) : pct(res.savingsPotentialPct)}
-                </span>
-                <span className="text-[12.5px] text-body">
-                  cuối kỳ khoảng {short(res.projected)}
-                  {res.flexibleBudget !== null && `, ngân sách ${short(res.flexibleBudget)}`}
-                </span>
+              <span className={`num block whitespace-nowrap text-[21px] font-extrabold leading-tight tracking-[-0.02em] ${save === null ? 'text-heading' : save >= 0 ? 'text-successink' : 'text-cautionink'}`}>
+                {save === null ? words(res.projected) : save >= 0 ? `Dư khoảng ${words(save)}` : `Vượt khoảng ${words(-save)}`}
               </span>
-              {res.keepWithinProb !== null && <span className="num block text-[12px] text-body">Khả năng đủ ngân sách: {pct(res.keepWithinProb)}</span>}
+              <span className="num block text-[12.5px] text-body">
+                Cuối kỳ chi khoảng {words(res.projected)}
+                {res.flexibleBudget !== null && `, ngân sách ${words(res.flexibleBudget)}`}
+              </span>
+              {res.keepWithinProb !== null && <span className="block text-[12px] text-body">Khả năng đủ ngân sách: {chanceWords(res.keepWithinProb)}</span>}
             </span>
             <Spark series={series} budget={budgetLine} />
             <Icon name="chevron-down" size={16} className={`shrink-0 text-body transition-transform ${chartOpen ? 'rotate-180' : ''}`} />

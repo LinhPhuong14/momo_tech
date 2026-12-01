@@ -171,6 +171,14 @@ export class PgRepo implements Repo {
     return { ...row, id: r!.id };
   }
 
+  async deleteReallocation(userId: string, id: string): Promise<boolean> {
+    const rows = await this.db
+      .delete(s.reallocationHistory)
+      .where(and(eq(s.reallocationHistory.userId, userId), eq(s.reallocationHistory.id, id)))
+      .returning({ id: s.reallocationHistory.id });
+    return rows.length > 0;
+  }
+
   async listReallocations(userId: string, limit: number): Promise<ReallocationRow[]> {
     const rows = await this.db
       .select()
