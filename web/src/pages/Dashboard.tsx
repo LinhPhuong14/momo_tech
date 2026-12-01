@@ -212,9 +212,12 @@ export function MonthSwitch({ month, current, onChange, payday = 1 }: { month: s
 /** payday 1: "Tháng 11/2026"; ngày lương khác: "Kỳ 10/11 – 09/12" (kỳ mang khoá tháng chứa ngày đầu kỳ). */
 export function periodLabel(month: string, payday = 1): string {
   if (payday <= 1) return `Tháng ${monthSlash(month)}`;
-  const dd = String(payday).padStart(2, '0');
-  const start = new Date(`${month}-${dd}T00:00:00Z`);
-  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, payday - 1));
+  // Ngày lương 29 đến 31: tháng ngắn hơn thì kỳ bắt đầu ngày cuối tháng (31 = "Cuối tháng"), giống API
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const startOf = (yy: number, mm: number) => new Date(Date.UTC(yy, mm, Math.min(payday, new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate())));
+  const start = startOf(y, m - 1);
+  const next = startOf(y, m);
+  const end = new Date(next.getTime() - 86_400_000);
   const f = (d: Date) => `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
   return `Kỳ ${f(start)} – ${f(end)}`;
 }

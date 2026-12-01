@@ -310,7 +310,8 @@ export function buildRouter(d: Deps): Router {
     const b = z
       .object({
         name: z.string({ error: 'Vui lòng nhập tên' }).trim().min(1, 'Vui lòng nhập tên').max(80, 'Tên tối đa 80 ký tự').optional(),
-        payday: z.number('Ngày lương từ 1 tới 28').int('Ngày lương từ 1 tới 28').min(1, 'Ngày lương từ 1 tới 28').max(28, 'Ngày lương từ 1 tới 28').optional(),
+        // 1 đến 31; 29 đến 31 rơi vào ngày cuối tháng với tháng ngắn hơn, 31 = "Cuối tháng" (QC vòng 5)
+        payday: z.number('Ngày lương từ 1 tới 31').int('Ngày lương từ 1 tới 31').min(1, 'Ngày lương từ 1 tới 31').max(31, 'Ngày lương từ 1 tới 31').optional(),
       })
       .refine((x) => x.name !== undefined || x.payday !== undefined, 'Không có gì để cập nhật')
       .parse(req.body);

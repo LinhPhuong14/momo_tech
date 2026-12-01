@@ -153,7 +153,7 @@ export function Settings() {
  */
 function PaydayItem({ payday, onChange }: { payday: number; onChange: (p: number) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  const value = payday === 1 ? 'Theo tháng' : `Ngày ${payday}`;
+  const value = payday === 1 ? 'Theo tháng' : payday >= 31 ? 'Cuối tháng' : `Ngày ${payday}`;
   return (
     <li className="relative flex min-h-[60px] items-center gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-well/70 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent">
       <span className={`tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-well ${TONE.gold}`}>
@@ -178,9 +178,15 @@ function PaydayItem({ payday, onChange }: { payday: number; onChange: (p: number
         }}
         className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0 disabled:cursor-wait"
       >
-        {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
           <option key={d} value={d}>
-            {d === 1 ? 'Ngày 1 (theo tháng dương lịch)' : `Ngày ${d} hằng tháng`}
+            {d === 1
+              ? 'Ngày 1 (theo tháng dương lịch)'
+              : d === 31
+                ? 'Cuối tháng (ngày cuối của mỗi tháng)'
+                : d >= 29
+                  ? `Ngày ${d} hằng tháng (tháng ngắn hơn: ngày cuối tháng)`
+                  : `Ngày ${d} hằng tháng`}
           </option>
         ))}
       </select>

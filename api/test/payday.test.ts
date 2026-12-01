@@ -35,9 +35,11 @@ describe('cycleOf: kỳ ngân sách theo ngày lương', () => {
     expect(c.days('2027-02')).toBe(28);
   });
 
-  it('clampPayday giới hạn 1..28', () => {
+  // Linh duyệt 01/12 (QC vòng 5, R5-990): cho chọn 29 đến 31, 31 = "Cuối tháng"
+  it('clampPayday giới hạn 1..31', () => {
     expect(clampPayday(0)).toBe(1);
-    expect(clampPayday(31)).toBe(28);
+    expect(clampPayday(31)).toBe(31);
+    expect(clampPayday(45)).toBe(31);
     expect(clampPayday(null)).toBe(1);
     expect(clampPayday(15.7)).toBe(15);
   });
@@ -100,5 +102,38 @@ describe('API theo ngày lương', () => {
     const before = addDays(c.start(c.of(todayVN())), -1);
     const r = await request(app).post('/api/transactions').set(H).send({ amount: 10_000, category: 'food', date: before }).expect(400);
     expect(r.body.error.message).toContain('kỳ');
+  });
+});
+
+describe('[R5-990] ngày lương cuối tháng', () => {
+  it('31 = cuối tháng: kỳ bắt đầu ngày cuối của từng tháng, liền nhau không hở', () => {
+    const c = cycleOf(31);
+    expect(c.start('2026-11')).toBe('2026-11-30');
+    expect(c.end('2026-11')).toBe('2026-12-30');
+    expect(c.start('2027-02')).toBe('2027-02-28');
+    expect(c.end('2027-01')).toBe('2027-02-27');
+    expect(c.of('2026-11-29')).toBe('2026-10');
+    expect(c.of('2026-11-30')).toBe('2026-11');
+    expect(c.of('2026-12-31')).toBe('2026-12');
+    expect(c.of('2027-02-28')).toBe('2027-02');
+    expect(c.days('2026-11')).toBe(31);
+    // mọi ngày trong năm thuộc đúng một kỳ
+    for (let d = '2026-01-01'; d <= '2027-12-31'; d = addDays(d, 1)) {
+      const k = c.of(d);
+      expect(d >= c.start(k) && d <= c.end(k), d).toBe(true);
+    }
+  });
+  it('30: tháng 2 bắt đầu ngày 28 (năm nhuận 29)', () => {
+    const c = cycleOf(30);
+    expect(c.start('2027-02')).toBe('2027-02-28');
+    expect(c.start('2028-02')).toBe('2028-02-29');
+    expect(c.start('2026-12')).toBe('2026-12-30');
+  });
+  it('API nhận 29, 30, 31; 32 bị 400', async () => {
+    const { app } = createApp({ cfg: loadConfig() });
+    const H = { 'x-demo-user': 'demo2' };
+    for (const p of [29, 30, 31]) expect((await request(app).patch('/api/me').set(H).send({ payday: p })).status).toBe(200);
+    await request(app).patch('/api/me').set(H).send({ payday: 32 }).expect(400);
+    await request(app).get('/api/dashboard').set(H).expect(200);
   });
 });

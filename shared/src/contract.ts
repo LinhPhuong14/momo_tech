@@ -71,13 +71,13 @@ export interface MeResponse {
   name: string;
   email: string;
   demo: boolean;
-  /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này (1 = tháng dương lịch). */
+  /** Ngày lương 1..31: kỳ ngân sách bắt đầu từ ngày này (1 = tháng dương lịch). Tháng ngắn hơn thì bắt đầu ngày cuối tháng; 31 = "Cuối tháng" (ADR-024). */
   payday: number;
 }
 /** PATCH /api/me { name?, payday? } → MeResponse. POST /api/me/password { current_password, new_password } → 204. DELETE /api/me { password } → 204. */
 export interface UpdateMeRequest {
   name?: string;
-  /** 1..28. Đổi ngày lương thì kỳ ngân sách hiện tại đổi theo; kỳ chưa có ngân sách sẽ điền sẵn từ kỳ trước. */
+  /** 1..31 (31 = cuối tháng). Đổi ngày lương thì kỳ ngân sách hiện tại đổi theo; kỳ chưa có ngân sách sẽ điền sẵn từ kỳ trước. */
   payday?: number;
 }
 export interface ChangePasswordRequest {

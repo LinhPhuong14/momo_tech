@@ -96,7 +96,9 @@ export function formatTimeVN(iso: string): string {
  * Ví dụ payday 10: kỳ '2026-11' = 10/11 → 09/12; ngày 05/12 thuộc kỳ '2026-11'.
  */
 export const MIN_PAYDAY = 1;
-export const MAX_PAYDAY = 28;
+/** 29, 30, 31 được phép (QC vòng 5, Linh duyệt 01/12): tháng ngắn hơn thì kỳ bắt đầu ngày cuối tháng; 31 = "Cuối tháng". */
+export const MAX_PAYDAY = 31;
+export const END_OF_MONTH_PAYDAY = 31;
 
 export function clampPayday(p: number | null | undefined): number {
   if (!p || !Number.isFinite(p)) return 1;
@@ -125,10 +127,11 @@ const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z
 
 export function cycleOf(payday?: number | null): Cycle {
   const p = clampPayday(payday);
-  const dd = String(p).padStart(2, '0');
-  const start = (key: string) => `${key}-${dd}`;
+  // Ngày đầu kỳ trong tháng `key`: ngày lương, hoặc ngày cuối tháng nếu tháng đó ngắn hơn (lương ngày 30/31)
+  const startDay = (key: string) => Math.min(p, daysInMonth(key));
+  const start = (key: string) => `${key}-${String(startDay(key)).padStart(2, '0')}`;
   const end = (key: string) => addDays(start(addMonths(key, 1)), -1);
-  const of = (date: string) => (Number(date.slice(8, 10)) >= p ? monthOf(date) : previousMonth(monthOf(date)));
+  const of = (date: string) => (Number(date.slice(8, 10)) >= startDay(monthOf(date)) ? monthOf(date) : previousMonth(monthOf(date)));
   return {
     payday: p,
     of,
