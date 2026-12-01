@@ -8,7 +8,10 @@ import { handleChat } from '../src/chat/orchestrator';
 import { SessionStore } from '../src/chat/session';
 import { MemoryRepo } from '../src/data/memoryRepo';
 import { checkNumbers } from '../src/llm/numberGuard';
-import { daysInMonth, firstDayOfMonth, monthOf, previousMonth, todayVN } from '../src/lib/time';
+import { addDays, daysInMonth, firstDayOfMonth, monthOf, previousMonth, todayVN } from '../src/lib/time';
+import { buildCategoryViews } from '../src/services/budget';
+import { forecastCategories } from '../src/services/insights';
+import { HISTORY_DAYS as SIM_HISTORY_DAYS } from '../src/services/spendSim';
 import { formatVND } from '@app/shared';
 import { z } from 'zod';
 import { scripted } from './support/scriptedLlm';
@@ -421,15 +424,15 @@ describe('tool mới: safe_to_spend, compare_with_last_month, forecast_month_end
     if (!prevIncludesLastDay) expect(c.nhieu_hon).toBe('200.000đ');
   });
 
-  it('forecast_month_end: ngoại suy theo nhịp chi 7 ngày gần nhất (dùng chung với Tổng quan), Hóa đơn giữ nguyên', async () => {
+  it('forecast_month_end: cùng số với dự báo Tổng quan (mô phỏng nhịp chi), Hóa đơn giữ nguyên', async () => {
     const out = await runTool('forecast_month_end', {}, e);
     const c = JSON.parse(out.content) as { du_bao: { danh_muc: string; du_kien_cuoi_ky: string }[]; chi_co_dinh: { danh_muc: string; da_chi: string }[] };
-    // Giao dịch Ăn uống ở ngày đầu kỳ chỉ nằm trong cửa sổ 7 ngày khi hôm nay ≤ ngày 7 của kỳ.
-    const window = Math.min(7, day);
-    const observed = day <= 7 ? Math.round(300_000 / window / 1000) * 1000 : 0;
-    // QC 01/12: dưới 5 ngày dữ liệu, nhịp tối đa 1,5 lần nhịp kế hoạch (hạn mức 3.000.000đ / số ngày của kỳ)
-    const rate = window < 5 ? Math.min(observed, Math.round(((3_000_000 / e.ctx.periodDays) * 1.5) / 1000) * 1000) : observed;
-    const food = 300_000 + rate * (e.ctx.daysLeft - 1);
+    const { today, cycle, periodStart } = e.ctx;
+    const budgets = await r.listBudgets(U, e.ctx.month);
+    const txns = await r.listTransactions(U, addDays(today, -SIM_HISTORY_DAYS), today);
+    const views = buildCategoryViews(budgets, txns.filter((t) => t.date >= periodStart));
+    const food = forecastCategories({ userId: U, today, cycle, budgets, txns, views }).find((f) => f.key === 'food')!.projected;
+    expect(food).toBeGreaterThanOrEqual(300_000);
     expect(out.amounts).toContain(food);
     expect(c.du_bao.find((x) => x.danh_muc === 'Ăn uống')!.du_kien_cuoi_ky).toBe(formatVND(food));
     expect(c.du_bao.some((x) => x.danh_muc === 'Hóa đơn & Tiện ích')).toBe(false);

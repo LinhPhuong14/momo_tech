@@ -37,6 +37,7 @@ import { planRemember } from '../services/memory';
 import type { LlmGateway } from '../llm/gateway';
 import { frequencyVsTicket, weekdayBreakdown } from '../services/analysis';
 import { forecastCategories } from '../services/insights';
+import { HISTORY_DAYS as SIM_HISTORY_DAYS } from '../services/spendSim';
 import { dailySpend } from '../services/challenge';
 import { groupStreak, petMood, petStage, spendByDay } from '../services/group';
 import { planSavings, spentMap } from '../services/planning';
@@ -571,23 +572,25 @@ const forecastMonthEnd: AgentTool<{ category?: string }> = {
   name: 'forecast_month_end',
   kind: 'finance',
   description:
-    'Dự báo cuối kỳ (cuối tháng, hoặc tới ngày lương kế tiếp nếu người dùng đặt kỳ lương) nếu giữ nhịp chi 7 ngày gần nhất: mỗi danh mục dự kiến chi bao nhiêu, có vượt không, vượt bao nhiêu và ngày dự kiến chạm hạn mức. Hóa đơn (chi cố định) không ngoại suy. Dùng cho câu "cứ tiêu thế này cuối tháng có vượt không".',
+    'Dự báo cuối kỳ (cuối tháng, hoặc tới ngày lương kế tiếp nếu người dùng đặt kỳ lương) theo nhịp chi của chính người dùng (cùng mô phỏng với màn Mô phỏng và Tổng quan): mỗi danh mục dự kiến chi bao nhiêu, có vượt không, vượt bao nhiêu và ngày dự kiến chạm hạn mức. Hóa đơn (chi cố định) không dự báo. Dùng cho câu "cứ tiêu thế này cuối tháng có vượt không".',
   schema: z.object({ category: optionalCategoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
-    const [budgets, txns] = await Promise.all([repo.listBudgets(userId, ctx.month), repo.listTransactions(userId, ctx.periodStart, ctx.today)]);
-    const rows = forecastCategories(buildCategoryViews(budgets, txns), txns, ctx.today, ctx.cycle).filter((f) => !key || f.key === key);
+    const [budgets, txns] = await Promise.all([repo.listBudgets(userId, ctx.month), repo.listTransactions(userId, addDays(ctx.today, -SIM_HISTORY_DAYS), ctx.today)]);
+    const views = buildCategoryViews(budgets, txns.filter((t) => t.date >= ctx.periodStart));
+    const rows = forecastCategories({ userId, today: ctx.today, cycle: ctx.cycle, budgets, txns, views }).filter((f) => !key || f.key === key);
     const fixed = ctx.categories.filter((c) => isFixedCost(c.key) && (!key || c.key === key));
     return {
       amounts: [...rows.flatMap((r) => [r.projected, r.spent, r.limit, r.dailyRate, Math.abs(r.projected - r.limit)]), ...fixed.map((c) => c.spent)],
       content: json({
         da_qua: `${ctx.periodDays - ctx.daysLeft + 1}/${ctx.periodDays} ngày`,
         het_ky: ctx.periodEnd,
-        cach_tinh: 'Theo tốc độ chi trung bình 7 ngày gần nhất; Hóa đơn giữ nguyên số đã chi; danh mục chưa đặt ngân sách không dự báo.',
+        cach_tinh:
+          'Mô phỏng 400 lần các ngày còn lại theo nhịp chi 120 ngày qua của người dùng (theo thứ trong tuần và mấy ngày sau lương), lấy mức giữa; lịch sử còn ít thì theo nhịp chi phổ biến. Hóa đơn giữ nguyên số đã chi; danh mục chưa đặt ngân sách không dự báo.',
         du_bao: rows.map((r) => ({
           danh_muc: r.label,
           da_chi: money(r.spent),
-          moi_ngay_gan_day: money(r.dailyRate),
+          du_kien_moi_ngay_con_lai: money(r.dailyRate),
           du_kien_cuoi_ky: money(r.projected),
           ngan_sach: money(r.limit),
           ...(r.projected > r.limit

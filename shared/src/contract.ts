@@ -441,20 +441,26 @@ export interface PaceAlert {
   message: string;
 }
 
-/** Dự báo một danh mục tới cuối kỳ theo tốc độ chi trung bình 7 ngày gần nhất. Không tính Hóa đơn & Tiện ích. */
+/**
+ * Dự báo một danh mục tới cuối kỳ bằng mô phỏng nhịp chi (cùng mô hình với màn Mô phỏng, `SimModel` / `runSim`).
+ * Không tính Hóa đơn & Tiện ích.
+ */
 export interface CategoryForecast {
   key: CategoryKey;
   label: string;
   icon: string;
   limit: number;
   spent: number;
-  /** VND/ngày, trung bình 7 ngày gần nhất (tính cả hôm nay). */
+  /** VND/ngày dự kiến cho các ngày còn lại sau hôm nay: (projected − spent) / số ngày còn lại; 0 ở ngày cuối kỳ. */
   dailyRate: number;
-  /** Dự kiến chi tới cuối kỳ. */
+  /** Dự kiến chi tới cuối kỳ (trung vị các lần mô phỏng). */
   projected: number;
   /** projected − limit, 0 nếu không vượt. */
   overBy: number;
-  /** Ngày dự kiến chạm 90% / 100%; null nếu không chạm trong kỳ. Đã chạm thì là hôm nay. */
+  /**
+   * Ngày dự kiến chạm 90% / 100%: ngày đường trung vị cộng dồn cắt mốc (ít nhất một nửa số lần mô phỏng đã chạm);
+   * null nếu không chạm trong kỳ. Đã chạm thì là hôm nay.
+   */
   date90: string | null;
   date100: string | null;
 }

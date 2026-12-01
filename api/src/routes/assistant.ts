@@ -91,11 +91,15 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
   // ───── Tổng quan: nhịp chi, dự báo, nhận định mỗi ngày ─────
   r.get('/insights', auth, async (_req, res) => {
     const userId = userIdOf(res);
-    const { cycle, today, month, views, txns } = await current(userId);
+    const { cycle, today, month, views, budgets } = await current(userId);
     const state = periodState(views, today, cycle);
     const pace = paceAlert(state);
-    const forecast = forecastCategories(views, txns, today, cycle);
     const sInput = await streakInput(userId, cycle, today);
+    // Dự báo chạy cùng mô phỏng với màn Mô phỏng, cần lịch sử SIM_HISTORY_DAYS ngày. Streak đã tải lookbackDays() ngày nên
+    // dùng lại, khỏi thêm một truy vấn mỗi lần mở Tổng quan.
+    const histFrom = addDays(today, -SIM_HISTORY_DAYS);
+    const histTxns = lookbackDays() >= SIM_HISTORY_DAYS ? sInput.txns.filter((t) => t.date >= histFrom) : await d.repo.listTransactions(userId, histFrom, today);
+    const forecast = forecastCategories({ userId, today, cycle, budgets, txns: histTxns, views });
     const history = streakHistory(sInput, 29);
     const byDate = new Map(history.map((h) => [h.date, h]));
     const draft = pickInsight({

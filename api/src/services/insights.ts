@@ -8,16 +8,18 @@ import {
   type InsightActionKind,
   type InsightKind,
   type PaceAlert,
+  runSim,
 } from '@app/shared';
-import type { TransactionRow } from '../data/types';
+import type { BudgetRow, TransactionRow } from '../data/types';
 import { addDays, shortDate, weekdayOf, weekStartOf, WEEKDAY_VI, type Cycle } from '../lib/time';
+import { buildSimModel } from './spendSim';
 
 /**
  * Trợ lý chủ động trên Tổng quan: nhịp chi đầu kỳ, dự báo cuối kỳ, một nhận định mỗi ngày.
- * Toàn bộ là luật thống kê đơn giản, tính lúc mở màn (không cron, không mô hình). LLM chỉ viết lại câu (llm/insight.ts).
+ * Tính lúc mở màn, không cron. Dự báo dùng mô phỏng nhịp chi của spendSim.ts; phần còn lại là luật thống kê đơn giản.
+ * LLM chỉ viết lại câu (llm/insight.ts).
  */
 
-export const FORECAST_WINDOW_DAYS = 7;
 /** Nhịp chi: chỉ cảnh báo trong nửa đầu kỳ, khi đã chi ≥ 25% ngân sách linh hoạt và gấp ≥ 1,5 lần tỉ lệ ngày đã qua. */
 export const PACE_MAX_ELAPSED = 0.5;
 export const PACE_MIN_SPENT = 0.25;
@@ -76,55 +78,42 @@ export function paceAlert(p: PeriodState): PaceAlert | null {
   };
 }
 
-/** Chi theo ngày của một danh mục (không tính thu nhập). */
-function dailyOf(txns: TransactionRow[], key: CategoryKey): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const t of txns) if (!t.isIncome && t.category === key) m.set(t.date, (m.get(t.date) ?? 0) + t.amount);
-  return m;
+export interface ForecastInput {
+  userId: string;
+  today: string;
+  cycle: Cycle;
+  /** Hạn mức của kỳ hiện tại. */
+  budgets: BudgetRow[];
+  /** Giao dịch từ (today − HISTORY_DAYS của spendSim) tới hôm nay: mô phỏng học nhịp chi từ đây. */
+  txns: TransactionRow[];
+  /** Danh mục của kỳ hiện tại như Tổng quan đang hiện (số đã chi, hạn mức). */
+  views: CategoryBudgetView[];
 }
 
 /**
- * Dự báo từng danh mục tới cuối kỳ: tốc độ = tổng chi 7 ngày gần nhất (tính cả hôm nay, không lùi quá đầu kỳ) / số ngày.
- * Hóa đơn & Tiện ích là chi cố định nên không ngoại suy. `txns` là giao dịch của kỳ hiện tại tới hôm nay.
+ * Dự báo từng danh mục tới cuối kỳ bằng chính mô phỏng của màn Mô phỏng (services/spendSim.ts), để Tổng quan, tool
+ * forecast_month_end, chat và biểu đồ ra cùng một số: dự kiến = trung vị chi cuối kỳ; ngày chạm 90% / 100% = chỗ đường trung
+ * vị cộng dồn cắt mốc. Hóa đơn & Tiện ích là chi cố định nên không dự báo; danh mục chưa đặt hạn mức cũng không.
  */
-/** Số ngày dữ liệu tối thiểu để tin nhịp chi quan sát được. */
-const EARLY_DAYS = 5;
-
-export function forecastCategories(views: CategoryBudgetView[], txns: TransactionRow[], today: string, cycle: Cycle): CategoryForecast[] {
-  const key = cycle.of(today);
-  const start = cycle.start(key);
-  const end = cycle.end(key);
-  const windowStart = addDays(today, -(FORECAST_WINDOW_DAYS - 1)) < start ? start : addDays(today, -(FORECAST_WINDOW_DAYS - 1));
-  const windowDays = cycle.dayIndex(today) - cycle.dayIndex(windowStart) + 1;
-  const remainingDays = cycle.daysLeft(today) - 1; // sau hôm nay
+export function forecastCategories(i: ForecastInput): CategoryForecast[] {
+  const sim = runSim(buildSimModel({ userId: i.userId, today: i.today, cycle: i.cycle, budgets: i.budgets, txns: i.txns, target: 'current' }));
+  const remainingDays = i.cycle.daysLeft(i.today) - 1; // sau hôm nay
   const out: CategoryForecast[] = [];
-  for (const v of views) {
+  for (const v of i.views) {
     if (v.limit === null || v.limit <= 0 || isFixedCost(v.key)) continue;
-    const daily = dailyOf(txns, v.key);
-    let recent = 0;
-    for (let d = windowStart; d <= today; d = addDays(d, 1)) recent += daily.get(d) ?? 0;
-    const observed = round1k(recent / windowDays);
-    // Dưới 5 ngày dữ liệu, một khoản lớn hôm nay nhân cho cả kỳ ra số phi lý (QC 01/12: 54,56 triệu cho hạn mức 2 triệu ở
-    // ngày đầu kỳ). Khi đó nhịp lấy tối đa 1,5 lần nhịp kế hoạch (hạn mức / số ngày của kỳ); phần đã chi vẫn tính đủ.
-    const rate = windowDays < EARLY_DAYS ? Math.min(observed, round1k((v.limit / cycle.days(key)) * 1.5)) : observed;
-    const projected = v.spent + rate * remainingDays;
-    const reach = (target: number): string | null => {
-      if (v.spent >= target) return today;
-      if (rate <= 0) return null;
-      const d = addDays(today, Math.ceil((target - v.spent) / rate));
-      return d <= end ? d : null;
-    };
+    const projected = Math.max(v.spent, sim.categories.find((c) => c.key === v.key)?.projected ?? v.spent);
+    const reach = sim.catReach[v.key];
     out.push({
       key: v.key,
       label: v.label,
       icon: v.icon,
       limit: v.limit,
       spent: v.spent,
-      dailyRate: rate,
+      dailyRate: remainingDays > 0 ? round1k((projected - v.spent) / remainingDays) : 0,
       projected,
       overBy: Math.max(0, projected - v.limit),
-      date90: reach(Math.ceil(v.limit * 0.9)),
-      date100: reach(v.limit + 1),
+      date90: reach ? reach.date90 : v.spent >= Math.ceil(v.limit * 0.9) ? i.today : null,
+      date100: reach ? reach.date100 : v.spent > v.limit ? i.today : null,
     });
   }
   return out.sort((a, b) => b.overBy - a.overBy || (b.projected / b.limit) - (a.projected / a.limit));

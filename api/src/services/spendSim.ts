@@ -21,11 +21,19 @@ import { addDays, weekdayOf, type Cycle } from '../lib/time';
  * 3. Nhân hệ số xu hướng gần đây (chi 14 ngày gần nhất so với cả cửa sổ, kẹp 0,7..1,4, co về 1 một nửa).
  * 4. Lặp SIM_RUNS lần (shared/sim.ts) với seed cố định theo người dùng + ngày, lấy trung vị và khoảng 10–90%.
  * Lịch sử ít (dưới MIN_HISTORY_DAYS ngày có chi) thì dùng nhịp phổ biến: cuối tuần cao hơn, 3 ngày sau lương cao hơn,
- * quanh mức chi bình quân của kỳ này.
+ * quanh mức chi bình quân của kỳ này. Khi đó, trong EARLY_DAYS ngày đầu kỳ, mức bình quân lấy tối đa EARLY_RATE_CAP lần
+ * nhịp kế hoạch và chia theo tỉ trọng hạn mức.
+ *
+ * Đây là mô hình dự báo duy nhất: màn Mô phỏng, dự báo trên Tổng quan (services/insights.ts), tool forecast_month_end và
+ * câu trả lời dự phòng của chat đều chạy nó, nên cùng một câu hỏi ra cùng một số.
  */
 
 export const HISTORY_DAYS = 120;
 export const MIN_HISTORY_DAYS = 21;
+/** Số ngày dữ liệu tối thiểu của kỳ để tin mức chi bình quân quan sát được khi lịch sử còn ít. */
+export const EARLY_DAYS = 5;
+/** Đầu kỳ, lịch sử ít: mức chi bình quân lấy tối đa chừng này lần nhịp kế hoạch (ngân sách linh hoạt / số ngày của kỳ). */
+export const EARLY_RATE_CAP = 1.5;
 const PAYDAY_PHASE_DAYS = 3;
 const MIN_POOL = 3;
 const TREND_WINDOW = 14;
@@ -190,9 +198,15 @@ export function buildSimModel(i: SpendSimInput): SimModel {
   const curByCat = new Map<CategoryKey, number>();
   for (const d of curPast) for (const [k, v] of d.byCat) curByCat.set(k, (curByCat.get(k) ?? 0) + v);
   const curSpent = curPast.reduce((s, d) => s + d.total, 0);
-  const fallbackRate = curSpent > 0 ? curSpent / cycle.dayIndex(today) : flexibleBudget !== null ? flexibleBudget / cycle.days(key) : 0;
+  const planRate = flexibleBudget !== null ? flexibleBudget / cycle.days(key) : 0;
+  // Đầu kỳ, một khoản lớn chia cho 1–2 ngày rồi nhân cho cả kỳ ra số phi lý (QC 01/12: 54,56 triệu cho hạn mức 2 triệu ở
+  // ngày đầu kỳ). Khi đó mức bình quân lấy tối đa EARLY_RATE_CAP lần nhịp kế hoạch, chia theo tỉ trọng hạn mức; phần đã
+  // chi vẫn tính đủ. Có lịch sử thì không cần: ngày tới lấy mẫu từ lịch sử, khoản hôm nay chỉ nằm trong phần đã chi.
+  const early = !useHistory && flexibleBudget !== null && cycle.dayIndex(today) < EARLY_DAYS;
+  const observedRate = curSpent > 0 ? curSpent / cycle.dayIndex(today) : planRate;
+  const fallbackRate = early ? Math.min(observedRate, planRate * EARLY_RATE_CAP) : observedRate;
   const shares: [string, number][] = (() => {
-    const src = curSpent > 0 ? [...curByCat.entries()] : flexBudgets.map((b) => [b.key, b.limit!] as [CategoryKey, number]);
+    const src = curSpent > 0 && !early ? [...curByCat.entries()] : flexBudgets.map((b) => [b.key, b.limit!] as [CategoryKey, number]);
     const tot = src.reduce((s, [, v]) => s + v, 0);
     return tot > 0 ? src.map(([k, v]) => [k, v / tot] as [string, number]) : [];
   })();
@@ -246,6 +260,7 @@ export function simulatePeriod(i: SpendSimInput): SpendSimResponse {
     savingsPotentialPct: _sp,
     keepWithinProb: _k,
     catDays: _cd,
+    catReach: _cr,
     benchmark: _b,
     catBenchmark: _cb,
     ...res

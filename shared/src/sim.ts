@@ -78,6 +78,12 @@ export interface SimScenarioExtra {
   keepWithinProb: number | null;
   /** Cộng dồn theo danh mục từng ngày (thực tế tới hôm nay, trung vị và khoảng 10–90% các ngày tới). */
   catDays: Record<string, { date: string; actual: boolean; cumExpected: number; cumLow: number; cumHigh: number }[]>;
+  /**
+   * Ngày chạm 90% / 100% hạn mức của từng danh mục linh hoạt có hạn mức: ngày sớm nhất mà ít nhất một nửa số lần chạy đã
+   * chạm, tức chỗ đường trung vị cộng dồn cắt mốc. Đã chạm từ trước thì là hôm nay; null nếu tới cuối kỳ chưa tới một nửa
+   * số lần chạy chạm.
+   */
+  catReach: Record<string, { date90: string | null; date100: string | null }>;
   /** Đường mốc: cộng dồn mức chi thường lệ (trung vị lịch sử theo thứ) từ đầu kỳ, toàn bộ và theo danh mục. */
   benchmark: { date: string; cum: number }[];
   catBenchmark: Record<string, { date: string; cum: number }[]>;
@@ -174,10 +180,15 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: 
   const seriesKeys = flexKeys.filter((k) => opts.categorySeries?.includes(k));
   const catCum: Record<string, number[][]> = Object.fromEntries(seriesKeys.map((k) => [k, m.future.map(() => [] as number[])]));
   const crossIdx: number[] = [];
+  // Mốc 90% và 100% (vượt) hạn mức của từng danh mục linh hoạt; mỗi lần chạy ghi ngày đầu tiên chạm mốc (−1 = đã chạm).
+  const reachKeys = flexCats.map((c) => c.key);
+  const reachTargets = reachKeys.map((k) => [Math.ceil(limitOf(k)! * 0.9), limitOf(k)! + 1]);
+  const reachIdx: number[][][] = reachKeys.map(() => [[], []]);
   for (let r = 0; r < runs; r++) {
     let cum = spentSoFar;
     const cat = new Map(spentByCat);
     let crossed: number | null = flexibleBudget !== null && cum > flexibleBudget ? -1 : null;
+    const hit: (number | null)[][] = reachTargets.map((ts, j) => ts.map((t) => ((spentByCat.get(reachKeys[j]!) ?? 0) >= t ? -1 : null)));
     for (let idx = 0; idx < n; idx++) {
       const f = m.future[idx]!;
       const fac = factorFor(f.weekday);
@@ -214,7 +225,13 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: 
       cumTotals[idx]!.push(cum);
       for (const k of seriesKeys) catCum[k]![idx]!.push(cat.get(k) ?? 0);
       if (crossed === null && flexibleBudget !== null && cum > flexibleBudget) crossed = idx;
+      for (let j = 0; j < reachKeys.length; j++) {
+        const v = cat.get(reachKeys[j]!) ?? 0;
+        const h = hit[j]!;
+        for (let l = 0; l < 2; l++) if (h[l] === null && v >= reachTargets[j]![l]!) h[l] = idx;
+      }
     }
+    hit.forEach((h, j) => h.forEach((v, l) => v !== null && reachIdx[j]![l]!.push(v)));
     endTotals.push(cum);
     for (const [k, v] of cat) {
       const arr = endByCat.get(k);
@@ -274,6 +291,15 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: 
     const idx = sortNum(crossIdx)[Math.floor(crossIdx.length / 2)]!;
     overDate = idx < 0 ? m.period.today : m.future[idx]!.date;
   }
+  const half = Math.ceil(runs / 2);
+  const reachDate = (xs: number[]): string | null => {
+    if (xs.length < half) return null;
+    const idx = sortNum(xs)[half - 1]!;
+    return idx < 0 ? m.period.today : m.future[idx]!.date;
+  };
+  const catReach: SimScenarioExtra['catReach'] = Object.fromEntries(
+    reachKeys.map((k, j) => [k, { date90: reachDate(reachIdx[j]![0]!), date100: reachDate(reachIdx[j]![1]!) }]),
+  );
 
   const keys = new Set<string>([...flexCats.map((c) => c.key), ...endByCat.keys()]);
   const categories: SpendSimCategory[] = [...keys]
@@ -388,6 +414,7 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: 
     savingsPotentialPct: flexibleBudget === null || flexibleBudget === 0 ? null : Math.round(((savingsAmount ?? 0) / flexibleBudget) * 100) / 100,
     keepWithinProb: overProb === null ? null : Math.round((1 - overProb) * 100) / 100,
     catDays,
+    catReach,
     benchmark,
     catBenchmark,
   };

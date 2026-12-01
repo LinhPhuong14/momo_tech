@@ -6,7 +6,10 @@ import { createApp } from '../src/app';
 import { buildFinanceContext } from '../src/chat/context';
 import { loadConfig } from '../src/config';
 import { MemoryRepo } from '../src/data/memoryRepo';
-import type { TransactionRow } from '../src/data/types';
+import type { BudgetRow, TransactionRow } from '../src/data/types';
+import { buildSeed, patternedHistory } from '../src/data/seed';
+import { buildCategoryViews } from '../src/services/budget';
+import { simulatePeriod } from '../src/services/spendSim';
 import { LlmGateway } from '../src/llm/gateway';
 import { rewriteInsight, clearInsightCache } from '../src/llm/insight';
 import type { LlmRequest } from '../src/llm/types';
@@ -70,31 +73,58 @@ describe('nhịp chi đầu kỳ và mỗi ngày còn chi được', () => {
   });
 });
 
-describe('dự báo cuối kỳ (tốc độ 7 ngày)', () => {
+const budget = (key: string, limit: number): BudgetRow => ({ key: key as 'food', label: key, icon: 'tag', limit, priority: 2 });
+
+/** Ăn uống đúng 100.000đ mỗi ngày từ 01/09 tới hôm nay (20/11): mọi lần mô phỏng như nhau nên số dự báo tính tay được. */
+function steadyFood() {
+  const today = '2026-11-20';
+  const txns: TransactionRow[] = [];
+  for (let d = '2026-09-01'; d <= today; d = addDays(d, 1)) txns.push(tx(d, 'food', 100_000));
+  const budgets = [budget('food', 2_500_000)];
+  const views = buildCategoryViews(budgets, txns.filter((t) => t.date >= '2026-11-01'));
+  return { today, txns, budgets, views };
+}
+
+describe('dự báo cuối kỳ (cùng mô phỏng với màn Mô phỏng)', () => {
   it('ngày chạm 90%/100% và số vượt', () => {
-    const today = '2026-11-20';
-    const txns = Array.from({ length: 7 }, (_, i) => tx(addDays(today, -i), 'food', 100_000));
-    const f = forecastCategories([view('food', 2_000_000, 1_500_000)], txns, today, CALENDAR)[0]!;
+    const { today, txns, budgets, views } = steadyFood();
+    expect(views[0]!.spent).toBe(2_000_000);
+    const f = forecastCategories({ userId: 'u', today, cycle: CALENDAR, budgets, txns, views })[0]!;
     expect(f.dailyRate).toBe(100_000);
-    expect(f.projected).toBe(1_500_000 + 100_000 * 10);
+    expect(f.projected).toBe(2_000_000 + 100_000 * 10);
     expect(f.overBy).toBe(500_000);
-    expect(f.date90).toBe('2026-11-23'); // 1.800.000
-    expect(f.date100).toBe('2026-11-26'); // > 2.000.000
+    expect(f.date90).toBe('2026-11-23'); // 2.300.000 ≥ 2.250.000
+    expect(f.date100).toBe('2026-11-26'); // 2.600.000 > 2.500.000
   });
 
-  it('không ngoại suy Hóa đơn, không chạm thì null', () => {
-    const f = forecastCategories([view('food', 5_000_000, 100_000), view('bills', 1_000_000, 900_000)], [tx('2026-11-20', 'food', 7_000)], '2026-11-20', CALENDAR);
+  it('không dự báo Hóa đơn, không chạm thì null', () => {
+    const budgets = [budget('food', 5_000_000), budget('bills', 1_000_000)];
+    const txns = [tx('2026-11-20', 'food', 7_000), tx('2026-11-05', 'bills', 900_000)];
+    const f = forecastCategories({ userId: 'u', today: '2026-11-20', cycle: CALENDAR, budgets, txns, views: buildCategoryViews(budgets, txns) });
     expect(f).toHaveLength(1);
+    expect(f[0]!.date90).toBeNull();
     expect(f[0]!.date100).toBeNull();
+  });
+
+  it('Tổng quan và màn Mô phỏng ra cùng số dự kiến từng danh mục', () => {
+    const today = '2026-11-18';
+    const budgets = buildSeed('demo1', 'u', today).budgets['2026-11']!;
+    const txns = patternedHistory('2026-07-01', today).map((t, i) => ({ ...t, id: `h${i}`, userId: 'u' }));
+    const views = buildCategoryViews(budgets, txns.filter((t) => t.date >= '2026-11-01'));
+    const f = forecastCategories({ userId: 'u', today, cycle: CALENDAR, budgets, txns, views });
+    const sim = simulatePeriod({ userId: 'u', today, cycle: CALENDAR, budgets, txns });
+    expect(f.length).toBeGreaterThan(2);
+    for (const row of f) {
+      expect(row.projected).toBe(sim.categories.find((c) => c.key === row.key)!.projected);
+      if (row.overBy > 0) expect(row.date100).not.toBeNull();
+    }
   });
 });
 
 describe('nhận định mỗi ngày', () => {
   it('ưu tiên dự báo vượt, kèm nút Tính thử và số được phép nói', () => {
-    const today = '2026-11-20';
-    const views = [view('food', 2_000_000, 1_500_000)];
-    const txns = Array.from({ length: 7 }, (_, i) => tx(addDays(today, -i), 'food', 100_000));
-    const forecast = forecastCategories(views, txns, today, CALENDAR);
+    const { today, txns, budgets, views } = steadyFood();
+    const forecast = forecastCategories({ userId: 'u', today, cycle: CALENDAR, budgets, txns, views });
     const i = pickInsight({ state: periodState(views, today, CALENDAR), pace: null, forecast, views, recentTxns: txns, today })!;
     expect(i.kind).toBe('forecast_over');
     expect(i.fallback).toBe('Nếu cứ chi như mấy ngày qua, food sẽ hết tiền vào ngày 26/11.');

@@ -125,14 +125,19 @@ describe('[R5-1030] CSV nhận số tiền viết kiểu Việt', () => {
 });
 
 describe('[QC 01/12] dự báo đầu kỳ không phi lý', () => {
-  it('ngày 1 của kỳ, đã chi 1.760.000đ trên hạn mức 2.000.000đ: dự báo dưới 3 lần hạn mức', async () => {
+  it('ngày 1 của kỳ, đã chi 1.760.000đ trên hạn mức 2.000.000đ: dự báo dưới 3 lần hạn mức, cả Tổng quan lẫn màn Mô phỏng', async () => {
     const { forecastCategories } = await import('../src/services/insights');
+    const { simulatePeriod } = await import('../src/services/spendSim');
     const { cycleOf } = await import('../src/lib/time');
     const v = view('food', 2_000_000, 1_760_000);
+    const budgets = [{ key: 'food' as never, label: 'food', icon: 'tag', limit: 2_000_000, priority: 2 as const }];
     const txns = [{ id: 't', userId: 'u', amount: 1_760_000, category: 'food' as never, merchant: null, description: null, date: '2026-12-01', isIncome: false, createdAt: '' }];
-    const [f] = forecastCategories([v], txns as never, '2026-12-01', cycleOf(1));
+    const input = { userId: 'u', today: '2026-12-01', cycle: cycleOf(1), budgets, txns };
+    const [f] = forecastCategories({ ...input, views: [v] });
     expect(f!.projected).toBeLessThan(6_000_000);
     expect(f!.projected).toBeGreaterThanOrEqual(1_760_000);
+    // Trước đây màn Mô phỏng (lịch sử ít, dùng nhịp phổ biến) lấy 1.760.000đ / 1 ngày làm mức mỗi ngày → hơn 50 triệu.
+    expect(simulatePeriod(input).projected).toBeLessThan(6_000_000);
   });
 });
 
