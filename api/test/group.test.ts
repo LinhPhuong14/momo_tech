@@ -191,7 +191,12 @@ describe('API chuỗi chung', () => {
     const r = await request(app).post('/api/groups/nudge').set(a.H).send({ to: b.id }).expect(200);
     expect(r.body.group.nudged_today).toEqual([b.id]);
     await request(app).post('/api/groups/nudge').set(a.H).send({ to: b.id }).expect(429);
-    await request(app).post('/api/groups/nudge').set(a.H).send({ to: a.id }).expect(404);
+    // QC vòng 3: tự nhắc chính mình có câu riêng, không phải "không ở trong nhóm"
+    const self = await request(app).post('/api/groups/nudge').set(a.H).send({ to: a.id }).expect(400);
+    expect(self.body.error.code).toBe('self_nudge');
+    // Chỉ trưởng nhóm tạo mã mời mới (mã mới làm mã cũ hết hiệu lực)
+    expect((await request(app).post('/api/groups/invite').set(b.H).expect(403)).body.error.code).toBe('not_owner');
+    await request(app).post('/api/groups/invite').set(a.H).expect(200);
     expect((await me(b)).body.group.nudges).toEqual([{ from_name: 'An', date: today, text: expect.stringContaining('An nhắc bạn') }]);
     const seen = await request(app).post('/api/groups/nudges/seen').set(b.H).expect(200);
     expect(seen.body.group.nudges).toEqual([]);

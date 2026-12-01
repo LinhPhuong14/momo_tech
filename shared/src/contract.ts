@@ -230,6 +230,25 @@ export interface TransactionView {
   description: string | null;
 }
 
+/**
+ * Dòng thời gian của tài khoản demo (chỉ demo, tài khoản thật luôn enabled = false).
+ * POST /api/timeline/sync: bù giao dịch cho các ngày đã trôi qua kể từ lần trước, theo nhịp chi của chính người dùng.
+ */
+export interface TimelineSyncResponse {
+  enabled: boolean;
+  /** Số giao dịch vừa sinh (0 khi đã đồng bộ hoặc request khác vừa làm). */
+  added: number;
+  /** Khoảng ngày vừa bù, null nếu không bù. */
+  from: string | null;
+  through: string | null;
+}
+/** POST /api/timeline/tick: một khoản chi "vừa xảy ra" lúc này (danh mục theo khung giờ), đã ghi vào sổ. */
+export interface TimelineTickResponse {
+  transaction: TransactionView | null;
+  /** Câu ngắn cho người dùng, ví dụ "Vừa có khoản Ăn uống 45.000đ". */
+  message: string | null;
+}
+
 /** GET /api/transactions?month=YYYY-MM: mới nhất trước. editable = false với tháng đã qua (FLOW 2.3). */
 export interface TransactionsResponse {
   month: string;

@@ -6,6 +6,8 @@ import type { Repo } from '../data/types';
 import { HttpError, userIdOf } from '../middleware/auth';
 import { BANKS, bankOf, confirmPending, holderMatches, MAX_LINKS, startPending, toLinked } from '../services/bankLink';
 
+const MAX_OTP_FAILS = 5;
+
 /** Liên kết ngân hàng mô phỏng (services/bankLink.ts). Mọi số dư đều là số mô phỏng. */
 export function banksRouter(repo: Repo, auth: RequestHandler, secret: string): Router {
   const r = Router();
@@ -49,10 +51,27 @@ export function banksRouter(repo: Repo, auth: RequestHandler, secret: string): R
     res.json(body);
   });
 
+  // Sai OTP 5 lần thì huỷ phiên liên kết đó (QC 30/11, BANK2-OTP-BRUTE). Đếm theo chữ ký của pendingId; phiên hết hạn sau
+  // vài phút nên giữ trong bộ nhớ 30 phút là đủ.
+  const otpFails = new Map<string, { n: number; at: number }>();
   r.post('/banks/link/confirm', auth, limiter, async (req, res) => {
     const userId = userIdOf(res);
     const b = z.object({ pendingId: z.string().max(600), otp: z.string().trim().max(10) }).parse(req.body);
+    const now = Date.now();
+    for (const [k, v] of otpFails) if (now - v.at > 30 * 60_000) otpFails.delete(k);
+    const fk = `${userId}|${b.pendingId.split('.')[1] ?? b.pendingId}`;
+    if ((otpFails.get(fk)?.n ?? 0) >= MAX_OTP_FAILS) {
+      throw new HttpError(429, 'otp_locked', `Bạn đã nhập sai OTP ${MAX_OTP_FAILS} lần nên phiên liên kết này đã bị huỷ. Bắt đầu liên kết lại để nhận mã mới.`);
+    }
     const out = confirmPending(secret, userId, b.pendingId, b.otp);
+    if (!out.ok && out.code === 'wrong_otp') {
+      const n = (otpFails.get(fk)?.n ?? 0) + 1;
+      otpFails.set(fk, { n, at: now });
+      if (n >= MAX_OTP_FAILS) {
+        throw new HttpError(429, 'otp_locked', `Bạn đã nhập sai OTP ${MAX_OTP_FAILS} lần nên phiên liên kết này đã bị huỷ. Bắt đầu liên kết lại để nhận mã mới.`);
+      }
+      throw new HttpError(400, 'wrong_otp', `Mã OTP chưa đúng. Còn ${MAX_OTP_FAILS - n} lần thử.`);
+    }
     if (!out.ok) {
       const msg = { invalid_pending: 'Phiên liên kết không hợp lệ, làm lại từ đầu nhé.', expired: 'Mã OTP đã hết hạn, làm lại từ đầu nhé.', wrong_otp: 'Mã OTP chưa đúng.' }[out.code];
       throw new HttpError(400, out.code, msg);

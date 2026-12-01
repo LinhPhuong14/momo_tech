@@ -34,6 +34,12 @@ export interface SimModel {
   /** Trung vị chi linh hoạt một ngày theo thứ (0 = Chủ nhật), toàn bộ và theo danh mục: đường mốc "mức chi thường lệ". */
   medianByWeekday?: number[];
   medianByWeekdayCat?: Record<string, number[]>;
+  /**
+   * Hạn mức của kỳ lấy từ đâu trên dòng thời gian: set = người dùng đã đặt cho kỳ này; projected = kỳ tới chưa đặt,
+   * Ví ước theo chi thực tế các kỳ gần nhất (kèm câu giải thích budgetNote).
+   */
+  budgetSource?: 'set' | 'projected';
+  budgetNote?: string | null;
 }
 
 export interface SimPlanned {

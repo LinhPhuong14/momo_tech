@@ -299,6 +299,8 @@ export function groupRouter(repo: Repo, auth: RequestHandler, joinGuard: JoinGua
   r.post('/groups/invite', auth, async (_req, res) => {
     const userId = userIdOf(res);
     const { group } = await membership(userId);
+    // Mã mời mới làm mã cũ hết hiệu lực: chỉ trưởng nhóm được tạo (QC vòng 3)
+    if (group.ownerId !== userId) throw new HttpError(403, 'not_owner', 'Chỉ trưởng nhóm tạo được mã mời mới. Nhờ trưởng nhóm gửi lại mã nhé.');
     await g.updateGroup(group.id, { inviteCode: await uniqueCode(), inviteExpires: addDays(todayVN(), INVITE_DAYS) });
     res.json(await view(userId));
   });
@@ -307,7 +309,8 @@ export function groupRouter(repo: Repo, auth: RequestHandler, joinGuard: JoinGua
     const userId = userIdOf(res);
     const { to } = z.object({ to: z.string().min(1).max(100) }).parse(req.body);
     const { group } = await membership(userId);
-    if (to === userId || !(await g.listMembers(group.id)).some((m) => m.userId === to)) throw new HttpError(404, 'not_member', 'Người này không ở trong nhóm.');
+    if (to === userId) throw new HttpError(400, 'self_nudge', 'Bạn không tự nhắc chính mình được, hãy nhắc một thành viên khác.');
+    if (!(await g.listMembers(group.id)).some((m) => m.userId === to)) throw new HttpError(404, 'not_member', 'Người này không ở trong nhóm.');
     if (!(await g.addNudge({ groupId: group.id, fromUser: userId, toUser: to, date: todayVN(), seen: false }))) {
       throw new HttpError(429, 'nudged', 'Hôm nay bạn đã nhắc người này rồi.');
     }

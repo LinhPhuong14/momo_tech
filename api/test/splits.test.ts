@@ -138,3 +138,26 @@ describe('API chia tiền nhóm', () => {
     await request(app).post('/api/splits/parse-image').set(H).send({ image: 'data:image/png;base64,AAAA' }).expect(501);
   });
 });
+
+describe('[SPLIT-PARSE] nhiều người trên một dòng (QC 30/11)', () => {
+  const pick = (t: string) => parseOrderText(t).members.map((m) => [m.name, m.amount]);
+  it('nhiều tên + tiền trên một dòng, tổng 1tr2 khớp', () => {
+    const r = parseOrderText('chia tiền lẩu 1tr2 An 300k Bình 450k Chi 450k');
+    expect(r.members.map((m) => [m.name, m.amount])).toEqual([['An', 300_000], ['Bình', 450_000], ['Chi', 450_000]]);
+    expect(r.statedTotal).toBe(1_200_000);
+    expect(r.warnings).toEqual([]);
+  });
+  it('"cả nhóm 4 người": chia đều, tên tạm Người 1..4', () => {
+    expect(pick('lẩu 1tr2 cả nhóm 4 người')).toEqual([['Người 1', 300_000], ['Người 2', 300_000], ['Người 3', 300_000], ['Người 4', 300_000]]);
+  });
+  it('"Tiền trà sữa 120k: An, Bình, Chi": không lấy "Tiền" làm tên, chia đều 40k', () => {
+    const r = parseOrderText('Tiền trà sữa 120k: An, Bình, Chi');
+    expect(r.members.map((m) => [m.name, m.amount])).toEqual([['An', 40_000], ['Bình', 40_000], ['Chi', 40_000]]);
+    expect(r.members[0]!.items).toBe('trà sữa');
+  });
+  it('biên: phần lẻ dồn người đầu; số người quá lớn không chia; dạng cũ vẫn chạy', () => {
+    expect(pick('pizza 100k: An, Bình, Chi')).toEqual([['An', 34_000], ['Bình', 33_000], ['Chi', 33_000]]);
+    expect(pick('cơm 90k chia 99 người')).toEqual([]);
+    expect(pick('Mai - trà sữa 45k\nNam: 2 ly lục trà 70k')).toEqual([['Mai', 45_000], ['Nam', 70_000]]);
+  });
+});

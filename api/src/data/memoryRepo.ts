@@ -183,6 +183,14 @@ export class MemoryRepo implements Repo {
     else this.paydays.set(userId, payday);
   }
 
+  private timelines = new Map<string, string>();
+  async advanceTimeline(userId: string, through: string) {
+    const prev = this.timelines.get(userId) ?? null;
+    if (prev !== null && prev >= through) return { advanced: false, prev };
+    this.timelines.set(userId, through);
+    return { advanced: true, prev };
+  }
+
   async listBadges(userId: string) {
     return (this.badges.get(userId) ?? []).map((b) => ({ ...b }));
   }

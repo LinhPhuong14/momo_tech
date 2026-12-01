@@ -61,9 +61,18 @@ describe('Ví nhận xét kịch bản', () => {
   };
   it('câu mẫu ghép đúng số', () => {
     const d = explainDraft(req);
-    expect(d).toContain('cuối kỳ bạn còn 900.000đ, nhiều hơn 600.000đ');
+    expect(d).toContain('cuối kỳ bạn còn 900.000đ, dư thêm 600.000đ so với giữ nhịp cũ');
     expect(d).toContain('giảm từ 35% xuống 8%');
     expect(d).toContain('72%');
+  });
+  it('đang vượt mà kịch bản làm vượt thêm: nói "hụt thêm", không nói "ít hơn"', () => {
+    const d = explainDraft({
+      base: { projected: 7_300_000, endBalance: -2_200_000, overProb: 1 },
+      scenario: { projected: 9_300_000, endBalance: -4_200_000, overProb: 1 },
+      changes: ['Mua sắm 2.000.000đ ngày 20/12'],
+    });
+    expect(d).toContain('cuối kỳ bạn vượt 4.200.000đ, hụt thêm 2.000.000đ so với giữ nhịp cũ');
+    expect(d).not.toContain('ít hơn');
   });
   it('model giữ đúng số → dùng; thêm số lạ hoặc phần trăm lạ → về câu mẫu', async () => {
     const ok = 'Bớt Ăn uống 20% giúp bạn còn 900.000đ cuối kỳ, khả năng vượt chỉ 8%. Thử nấu ăn ở nhà vài bữa trưa nhé.';

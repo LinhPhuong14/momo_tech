@@ -10,6 +10,7 @@ import {
   CSV_FORMAT_ERROR,
   CSV_MAX_BYTES,
   formatVND,
+  isFixedCost,
   parseTransactionsCsv,
   isDefaultCategory,
   type BudgetChangeActionResponse,
@@ -32,6 +33,7 @@ import { challengeRouter } from './challenge';
 import { wrappedRouter } from './wrapped';
 import { groupRouter } from './group';
 import { banksRouter } from './banks';
+import { timelineRouter } from './timeline';
 import { transfersRouter } from './transfers';
 import { splitsRouter } from './splits';
 import { ttsRouter } from './tts';
@@ -99,7 +101,7 @@ const TxBody = z.object({
   category: CategoryKeyZ,
   merchant: z.string().trim().max(100, 'Tên nơi tối đa 100 ký tự').optional(),
   date: z.iso.date('Ngày không hợp lệ').optional(),
-  description: z.string().trim().max(300, 'Ghi chú tối đa 300 ký tự').optional(),
+  description: z.string().trim().max(200, 'Ghi chú tối đa 200 ký tự').optional(),
   suggested_category: CategoryKeyZ.optional(),
 });
 
@@ -659,6 +661,11 @@ export function buildRouter(d: Deps): Router {
     const b = z
       .object({ from_category: CategoryKeyZ, to_category: CategoryKeyZ, transfer_amount: Money })
       .parse(req.body);
+    // Cùng quy tắc nguồn như màn gợi ý (QC 30/11, RE-APPLY): không tự chuyển cho chính mình, không lấy từ chi cố định
+    if (b.from_category === b.to_category) throw new HttpError(400, 'same_category', 'Danh mục nguồn và danh mục nhận phải khác nhau.');
+    if (isFixedCost(b.from_category)) {
+      throw new HttpError(400, 'invalid_source', 'Không lấy tiền từ Hóa đơn & Tiện ích: đây là chi cố định, hạn mức cần giữ nguyên. Chọn danh mục khác còn dư.');
+    }
     const month = (await cycleFor(userId)).current();
     const { views } = await monthViews(userId, month);
     const from = views.find((v) => v.key === b.from_category);
@@ -668,6 +675,7 @@ export function buildRouter(d: Deps): Router {
     }
     const excess = Math.max(0, to.spent - to.limit);
     if (excess === 0) throw new HttpError(409, 'not_over', `${to.label} hiện không vượt ngân sách`);
+    if ((from.remaining ?? 0) <= 0) throw new HttpError(400, 'invalid_source', `${from.label} không còn dư để chuyển. Chọn danh mục khác còn dư.`);
     if ((from.remaining ?? 0) < b.transfer_amount) {
       throw new HttpError(409, 'insufficient', `${from.label} không còn đủ ${formatVND(b.transfer_amount)}`);
     }
@@ -803,6 +811,7 @@ export function buildRouter(d: Deps): Router {
   r.use(catalogRouter(auth));
   r.use(banksRouter(d.repo, auth, d.cfg.JWT_SECRET));
   r.use(transfersRouter(d.repo, auth, d.llm));
+  r.use(timelineRouter(d.repo, auth));
   r.use(splitsRouter({ repo: d.repo, llm: d.llm, cfg: d.cfg }, auth));
   r.use(ttsRouter(d.tts ?? null, auth, d.log));
 

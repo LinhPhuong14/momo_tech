@@ -111,6 +111,11 @@ export interface Repo {
   /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này (1 = tháng dương lịch). */
   getPayday(userId: string): Promise<number>;
   setPayday(userId: string, payday: number): Promise<void>;
+  /**
+   * Dời mốc "đã tự sinh dữ liệu tới ngày" lên `through` một cách nguyên tử. advanced = false khi mốc đã ≥ through
+   * (request khác vừa làm), để không sinh trùng. prev là mốc cũ (null nếu chưa từng sinh).
+   */
+  advanceTimeline(userId: string, through: string): Promise<{ advanced: boolean; prev: string | null }>;
   /** Huy hiệu streak đã đạt (lưu vĩnh viễn, US-05). */
   listBadges(userId: string): Promise<BadgeRow[]>;
   /** true nếu vừa thêm; false nếu đã có. */

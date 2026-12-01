@@ -14,6 +14,8 @@ export const users = pgTable('users', {
   dailyGoalFrom: date('daily_goal_from', { mode: 'string' }),
   /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này; 1 = tháng dương lịch. */
   payday: smallint('payday').notNull().default(1),
+  /** Tài khoản demo: ngày cuối cùng đã tự sinh giao dịch theo nhịp chi (dòng thời gian chạy tiếp sau khi tạo). */
+  timelineSynced: date('timeline_synced', { mode: 'string' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   // Bản sao demo dùng chung email mẫu (demo1@test.com) nên chỉ ràng buộc tài khoản thật.

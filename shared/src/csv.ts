@@ -211,8 +211,18 @@ export function parseTransactionsCsv(text: string, categories: CsvCategory[], ra
       continue;
     }
     const merchant = get('merchant').slice(0, 100) || null;
-    const description = get('description').slice(0, 300) || null;
+    const description = get('description').slice(0, 200) || null;
     rows.push({ line, date, amount, category, merchant, description });
   }
   return { rows, errors };
+}
+
+/**
+ * Ô CSV an toàn khi mở bằng Excel / Google Sheets (QC 30/11, TXN-14): ô bắt đầu bằng = + - @ hoặc tab/CR bị coi là công
+ * thức, nên thêm tiền tố ' ; rồi bọc ngoặc kép nếu có dấu phẩy, ngoặc kép hay xuống dòng. Dùng cho mọi chức năng xuất CSV.
+ */
+export function csvSafeCell(value: string | number | null | undefined): string {
+  let s = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }

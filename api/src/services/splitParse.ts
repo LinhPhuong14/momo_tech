@@ -61,6 +61,54 @@ function nameOf(raw: string): { name: string; rest: string } | null {
 
 const titleCase = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+/** Chia đều `total` cho các tên, phần lẻ dồn cho người đầu để tổng khớp. */
+function evenly(names: string[], total: number, items?: string): SplitMemberInput[] {
+  const each = Math.trunc(total / names.length / 1000) * 1000;
+  return names.map((name, i) => ({ name, amount: each + (i === 0 ? total - each * names.length : 0), items }));
+}
+
+const CAP_WORD = '(?<![\\p{L}\\d])\\p{Lu}\\p{L}*';
+const MONEY_SRC = '\\d{1,3}(?:[.,]\\d{3})+\\s*(?:đ|vnd|VND)?|\\d+(?:[.,]\\d+)?\\s*(?:k|K|nghìn|ngàn|tr|triệu|củ)\\d{0,3}(?![\\p{L}\\d])';
+
+/**
+ * Các dạng gom cả nhóm trên một dòng (QC 30/11, SPLIT-PARSE):
+ *   "chia tiền lẩu 1tr2 An 300k Bình 450k Chi 450k" → mỗi người số của mình, số đứng trước tên đầu tiên là tổng
+ *   "lẩu 1tr2 cả nhóm 4 người"                        → chia đều 4 phần, tên tạm "Người 1..4"
+ *   "Tiền trà sữa 120k: An, Bình, Chi"                → chia đều cho các tên sau dấu ":"
+ */
+function groupLine(line: string, n: string): { members: SplitMemberInput[]; total: number | null } | null {
+  const pairs = [...line.matchAll(new RegExp(`(${CAP_WORD}(?:\\s+${CAP_WORD})?)\\s*:?\\s*(${MONEY_SRC})`, 'gu'))];
+  if (pairs.length >= 2) {
+    const members = pairs.map((m) => {
+      const [a] = amountsIn(normalizeVN(m[2]!));
+      return { name: titleCase(m[1]!), amount: a?.value ?? 0 };
+    });
+    if (members.every((m) => m.amount > 0)) {
+      const lead = amountsIn(normalizeVN(line.slice(0, pairs[0]!.index!)));
+      return { members, total: lead.length ? lead[lead.length - 1]!.value : null };
+    }
+  }
+  const amounts = amountsIn(n);
+  const people = n.match(/(?:ca nhom|chia deu|chia)?\s*(\d{1,2})\s*nguoi\b/);
+  if (people && amounts.length >= 1) {
+    const count = Number(people[1]);
+    if (count >= 2 && count <= 40) {
+      const total = amounts[amounts.length - 1]!.value;
+      return { members: evenly(Array.from({ length: count }, (_, i) => `Người ${i + 1}`), total), total };
+    }
+  }
+  const colon = line.match(/^(.*?):\s*([^:\d]+)$/u);
+  if (colon && amounts.length >= 1) {
+    const names = colon[2]!.split(/\s*(?:,|\bvà\b|&)\s*/u).map((x) => x.trim()).filter(Boolean);
+    if (names.length >= 2 && names.every((x) => new RegExp(`^${CAP_WORD}(?:\\s+${CAP_WORD})?$`, 'u').test(x))) {
+      const total = amountsIn(normalizeVN(colon[1]!)).pop()?.value;
+      const items = colon[1]!.replace(new RegExp(MONEY_SRC, 'gu'), '').replace(/^\s*tiền\s+/iu, '').trim() || undefined;
+      if (total) return { members: evenly(names, total, items), total };
+    }
+  }
+  return null;
+}
+
 export function parseOrderText(text: string): SplitParseResponse {
   const members = new Map<string, SplitMemberInput>();
   const warnings: string[] = [];
@@ -89,6 +137,17 @@ export function parseOrderText(text: string): SplitParseResponse {
     }
     if (HEADER_RE.test(n) && amounts.length === 0) continue;
     if (amounts.length === 0) continue;
+    const group = groupLine(line, n);
+    if (group) {
+      for (const m of group.members) {
+        const key = normalizeVN(m.name).replace(HONORIFIC, '');
+        const cur = members.get(key);
+        if (cur) cur.amount += m.amount;
+        else members.set(key, m);
+      }
+      if (group.total !== null && statedTotal === null) statedTotal = group.total;
+      continue;
+    }
     const who = nameOf(line);
     if (!who) {
       warnings.push(`Chưa rõ tên ở dòng "${line.slice(0, 40)}", bạn thêm tay nhé.`);

@@ -29,7 +29,7 @@ import { categorize } from '../services/categorize';
 import { forecastCategories, paceAlert, periodState, pickInsight } from '../services/insights';
 import { proposeBudget, spentMap, type PeriodData } from '../services/planning';
 import { simulateSpend } from '../services/simulate';
-import { buildSimModel, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
+import { buildSimModel, projectBudgets, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
 import { describeScenario, isEmptyScenario, parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
 import { explainScenario, parseScenarioLlm } from '../llm/scenario';
 import { matchVouchers } from '../services/vouchers';
@@ -184,8 +184,14 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
     const cur = cycle.of(today);
     const key = b.target === 'next' ? cycle.of(addDays(cycle.end(cur), 1)) : cur;
     const [own, txns] = await Promise.all([d.repo.listBudgets(userId, key), d.repo.listTransactions(userId, addDays(today, -SIM_HISTORY_DAYS), today)]);
-    const budgets = own.length > 0 || key === cur ? own : await d.repo.listBudgets(userId, cur);
-    const body: SimModel = buildSimModel({ userId, today, cycle, budgets, txns, target: b.target });
+    // Hạn mức theo dòng thời gian: kỳ đã đặt thì dùng đúng kỳ đó; kỳ tới chưa đặt thì ước theo chi thực tế các kỳ trước.
+    const projected = own.length > 0 || key === cur ? null : projectBudgets(await d.repo.listBudgets(userId, cur), txns, cycle, today, addDays(today, -SIM_HISTORY_DAYS));
+    const budgets = projected ? projected.budgets : own;
+    const body: SimModel = {
+      ...buildSimModel({ userId, today, cycle, budgets, txns, target: b.target }),
+      budgetSource: projected ? 'projected' : 'set',
+      budgetNote: projected?.note ?? null,
+    };
     res.json(body);
   });
 
@@ -230,7 +236,7 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
   r.get('/categorize', auth, async (req, res) => {
     const userId = userIdOf(res);
     const q = z
-      .object({ merchant: z.string().trim().max(100).optional(), description: z.string().trim().max(300).optional() })
+      .object({ merchant: z.string().trim().max(100).optional(), description: z.string().trim().max(200).optional() })
       .parse(req.query);
     const key = (await cycleFor(userId)).current();
     const today = todayVN();

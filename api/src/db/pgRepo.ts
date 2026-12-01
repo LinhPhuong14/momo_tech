@@ -202,6 +202,19 @@ export class PgRepo implements Repo {
     await this.db.update(s.users).set({ payday }).where(eq(s.users.id, userId));
   }
 
+  async advanceTimeline(userId: string, through: string): Promise<{ advanced: boolean; prev: string | null }> {
+    // Khoá dòng user, đọc mốc cũ và dời mốc trong một câu lệnh: hai request cùng lúc chỉ một bên được sinh.
+    const r = await this.db.execute<{ prev: string | null }>(sql`
+      update users u set timeline_synced = ${through}
+      from (select timeline_synced::text as prev from users where id = ${userId} for update) p
+      where u.id = ${userId} and (p.prev is null or p.prev < ${through})
+      returning p.prev`);
+    const rows = (r as unknown as { rows?: { prev: string | null }[] }).rows ?? (r as unknown as { prev: string | null }[]);
+    if (rows.length > 0) return { advanced: true, prev: rows[0]!.prev };
+    const [u] = await this.db.select({ t: s.users.timelineSynced }).from(s.users).where(eq(s.users.id, userId));
+    return { advanced: false, prev: u?.t ?? null };
+  }
+
   async listBadges(userId: string): Promise<BadgeRow[]> {
     const rows = await this.db.select().from(s.badges).where(eq(s.badges.userId, userId)).orderBy(s.badges.earnedAt);
     return rows.map((r) => ({ code: r.code, earnedAt: r.earnedAt }));

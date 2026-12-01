@@ -252,3 +252,59 @@ export function simulatePeriod(i: SpendSimInput): SpendSimResponse {
   } = runSim(model, { planned });
   return res;
 }
+
+/** 2.140.000 → "2,14tr"; 640.000 → "640k". */
+function shortVND(v: number): string {
+  if (v >= 1_000_000) return `${(Math.round(v / 10_000) / 100).toLocaleString('vi-VN')}tr`;
+  return `${Math.round(v / 1000)}k`;
+}
+
+/** Số kỳ đã qua dùng để ước hạn mức kỳ tới. */
+export const PROJECT_PERIODS = 3;
+/** Hạn mức ước được giữ trong khoảng ±20% hạn mức đang đặt, để không lệch xa ý người dùng. */
+const PROJECT_BAND = 0.2;
+
+/**
+ * Kỳ tới chưa đặt ngân sách: ước hạn mức từng danh mục linh hoạt theo chi thực tế của tối đa PROJECT_PERIODS kỳ đã qua
+ * (trung vị, làm tròn 10.000đ, kẹp ±20% quanh hạn mức kỳ này). Chi cố định giữ nguyên. Không có kỳ nào đủ dữ liệu thì
+ * giữ nguyên hạn mức kỳ này.
+ */
+export function projectBudgets(
+  current: BudgetRow[],
+  txns: TransactionRow[],
+  cycle: Cycle,
+  today: string,
+  /** Ngày đầu của cửa sổ lịch sử đã tải: chỉ dùng kỳ nằm trọn trong cửa sổ. */
+  historyFrom: string,
+): { budgets: BudgetRow[]; note: string | null } {
+  const curKey = cycle.of(today);
+  const keys: string[] = [];
+  let k = curKey;
+  for (let i = 0; i < PROJECT_PERIODS; i++) {
+    k = cycle.of(addDays(cycle.start(k), -1));
+    keys.push(k);
+  }
+  // Kỳ nằm trọn trong cửa sổ và có ít nhất một khoản chi (tài khoản mới chưa có kỳ nào thì giữ nguyên).
+  const usable = keys.filter((key) => cycle.start(key) >= historyFrom && txns.some((t) => !t.isIncome && t.date >= cycle.start(key) && t.date <= cycle.end(key)));
+  if (usable.length === 0) return { budgets: current, note: null };
+  const changed: string[] = [];
+  const budgets = current.map((b) => {
+    if (isFixedCost(b.key) || b.limit === null || b.limit <= 0) return b;
+    const spends = usable
+      .map((key) => txns.filter((t) => !t.isIncome && t.category === b.key && t.date >= cycle.start(key) && t.date <= cycle.end(key)).reduce((s, t) => s + t.amount, 0))
+      .sort((a, z) => a - z);
+    const mid = Math.floor(spends.length / 2);
+    const med = spends.length % 2 ? spends[mid]! : (spends[mid - 1]! + spends[mid]!) / 2;
+    const lo = b.limit * (1 - PROJECT_BAND);
+    const hi = b.limit * (1 + PROJECT_BAND);
+    const limit = Math.round(Math.min(hi, Math.max(lo, med)) / 10_000) * 10_000;
+    if (limit !== b.limit) changed.push(`${b.label} ${limit > b.limit ? 'lên' : 'xuống'} ${shortVND(limit)}`);
+    return { ...b, limit };
+  });
+  const n = usable.length;
+  const note =
+    changed.length > 0
+      ? `Kỳ tới chưa đặt ngân sách, Ví ước theo chi thực tế ${n} kỳ gần nhất: ${changed.join(', ')}. Đặt hạn mức ở màn Ngân sách để dùng số của bạn.`
+      : `Kỳ tới chưa đặt ngân sách, Ví dùng tạm hạn mức kỳ này (khớp với chi thực tế ${n} kỳ gần nhất).`;
+  return { budgets, note };
+}

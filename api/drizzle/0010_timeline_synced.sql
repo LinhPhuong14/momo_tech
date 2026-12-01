@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "timeline_synced" date;

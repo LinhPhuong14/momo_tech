@@ -63,7 +63,8 @@ export function explainDraft(r: ScenarioExplainRequest): string {
   if (b !== null) {
     const now = b >= 0 ? `cuối kỳ bạn còn ${formatVND(b)}` : `cuối kỳ bạn vượt ${formatVND(-b)}`;
     const diff = b0 !== null ? b - b0 : 0;
-    parts.push(`${what}, ${now}${diff > 0 ? `, nhiều hơn ${formatVND(diff)} so với giữ nhịp cũ` : diff < 0 ? `, ít hơn ${formatVND(-diff)} so với giữ nhịp cũ` : ''}.`);
+    // Nói theo số dư cuối kỳ: tốt hơn là "dư thêm", tệ hơn là "hụt thêm" (tránh "vượt X, ít hơn Y" dễ hiểu ngược).
+    parts.push(`${what}, ${now}${diff > 0 ? `, dư thêm ${formatVND(diff)} so với giữ nhịp cũ` : diff < 0 ? `, hụt thêm ${formatVND(-diff)} so với giữ nhịp cũ` : ''}.`);
   } else parts.push(`${what}, bạn dự kiến chi ${formatVND(r.scenario.projected)} tới cuối kỳ.`);
   const o0 = r.base.overProb;
   const o1 = r.scenario.overProb;
