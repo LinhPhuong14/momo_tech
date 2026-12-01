@@ -1,3 +1,4 @@
+import { txVersion } from '../services/txGuards';
 import { Router, type RequestHandler } from 'express';
 import { CATEGORY_LABELS, isDefaultCategory, type TimelineSyncResponse, type TimelineTickResponse } from '@app/shared';
 import type { Repo } from '../data/types';
@@ -66,7 +67,7 @@ export function timelineRouter(repo: Repo, auth: RequestHandler): Router {
     const b = budgets.find((x) => x.key === row.category);
     const label = b?.label ?? (isDefaultCategory(row.category) ? CATEGORY_LABELS[row.category] : row.category);
     const body: TimelineTickResponse = {
-      transaction: { id: row.id, amount: row.amount, category: row.category, label, icon: b?.icon ?? 'tag', merchant: row.merchant, date: row.date, description: row.description },
+      transaction: { id: row.id, amount: row.amount, category: row.category, label, icon: b?.icon ?? 'tag', merchant: row.merchant, date: row.date, description: row.description, version: txVersion(row) },
       message: `Vừa có khoản ${label} ${row.amount.toLocaleString('vi-VN')}đ${row.merchant ? ` ở ${row.merchant}` : ''}.`,
     };
     res.status(201).json(body);

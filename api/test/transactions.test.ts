@@ -59,17 +59,20 @@ describe('Lịch sử giao dịch: xem, sửa, xoá', () => {
     expect(r.body.alert).toMatchObject({ category: 'food', level: 'over', excess: 160_000 }); // 1.760.000 + 400.000 − 2.000.000
   });
 
-  it('PATCH 400 khi ngày ngoài tháng này hoặc số tiền không hợp lệ', async () => {
+  it('PATCH 400 khi ngày trước 3 ngày cuối tháng trước, ngày tương lai hoặc số tiền không hợp lệ', async () => {
     const t = await add({ amount: 10_000, category: 'food' });
     const url = `/api/transactions/${t.body.transaction.id}`;
     await request(app).patch(url).set(H).send({ date: addDays(today, 1) }).expect(400);
-    await request(app).patch(url).set(H).send({ date: addDays(first, -1) }).expect(400);
+    await request(app).patch(url).set(H).send({ date: addDays(first, -4) }).expect(400);
+    // Ghi bù: 3 ngày cuối tháng trước vẫn chọn được (QC 01/12 S20)
+    await request(app).patch(url).set(H).send({ date: addDays(first, -3) }).expect(200);
     await request(app).patch(url).set(H).send({ amount: 0 }).expect(400);
   });
 
-  it('khoản của tháng đã qua không sửa, không xoá được', async () => {
+  it('khoản của tháng đã qua (trước 3 ngày cuối) không sửa, không xoá được', async () => {
     const prev = addMonths(month, -1);
-    const old = (await request(app).get(`/api/transactions?month=${prev}`).set(H).expect(200)).body.items[0];
+    const items = (await request(app).get(`/api/transactions?month=${prev}`).set(H).expect(200)).body.items as { id: string; date: string }[];
+    const old = items.find((t) => t.date < addDays(first, -3))!;
     const r = await request(app).patch(`/api/transactions/${old.id}`).set(H).send({ amount: 1_000 }).expect(400);
     expect(r.body.error.code).toBe('invalid_date');
     await request(app).delete(`/api/transactions/${old.id}`).set(H).expect(400);

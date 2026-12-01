@@ -53,7 +53,7 @@ import { LoginBackoff } from '../lib/loginBackoff';
 
 /** Hash bcrypt của một chuỗi ngẫu nhiên: so khi email chưa có, để thời gian trả lời giống hệt sai mật khẩu. */
 const DUMMY_HASH = '$2b$10$YqApYYi4iVQAPELC1h2V1um02w43h8.XIv1K1hhI0ILIFxbLGp/vu';
-import { HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
+import { forgetUser, HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
 import { matchVouchers } from '../services/vouchers';
@@ -64,6 +64,7 @@ import { seedDemoGroup } from '../services/demoGroup';
 import { catalogRouter } from './catalog';
 import { idempotent } from '../middleware/idempotency';
 import { buildWeekPlan } from '../services/weekPlan';
+import { LARGE_MIN, LARGE_WINDOW_DAYS, txVersion, unusualAmount } from '../services/txGuards';
 import { loadStreakInput } from '../services/dayAllocation';
 import { periodInfo } from '../services/period';
 import { buildAssistantRouter } from './assistant';
@@ -123,19 +124,32 @@ const TxBody = z.object({
   date: z.iso.date('Ngày không hợp lệ').optional(),
   description: z.string().trim().max(200, 'Ghi chú tối đa 200 ký tự').optional(),
   suggested_category: CategoryKeyZ.optional(),
+  /** Người dùng đã xác nhận khoản lớn bất thường (409 unusual_amount). */
+  confirm_large: z.boolean().optional(),
 });
 
-/** Kỳ đã qua chỉ để xem (FLOW 2.3), ngày tương lai chưa chi → chỉ ghi / sửa được từ đầu kỳ này tới hôm nay. */
+/**
+ * Ghi bù được vài ngày cuối kỳ trước (QC 01/12 S20: sáng 01/12 không ghi được khoản quên của 30/11). Khoản đó vẫn thuộc
+ * kỳ trước theo ngày của nó; xa hơn thì kỳ đã qua chỉ để xem (FLOW 2.3).
+ */
+export const BACKFILL_DAYS = 3;
+
+/** Ngày sớm nhất còn ghi / sửa được: BACKFILL_DAYS ngày trước đầu kỳ này. */
+export function earliestEditable(cycle: Cycle, today = todayVN()): string {
+  return addDays(cycle.start(cycle.of(today)), -BACKFILL_DAYS);
+}
+
+/** Ngày tương lai chưa chi, ngày trước `earliestEditable` → không ghi / sửa được. `{from}` trong câu = ngày sớm nhất. */
 function assertEditableDate(date: string, message: string, cycle: Cycle) {
   const today = todayVN();
-  // Ngày lương = 1 giữ nguyên câu chữ cũ ("tháng"); kỳ lương khác thì nói "kỳ".
-  const text = cycle.payday === 1 ? message.replace(/kỳ/g, 'tháng') : message;
-  if (date > today || date < cycle.start(cycle.of(today))) throw new HttpError(400, 'invalid_date', text);
+  const from = earliestEditable(cycle, today);
+  const text = message.replace('{from}', `${from.slice(8, 10)}/${from.slice(5, 7)}`);
+  if (date > today || date < from) throw new HttpError(400, 'invalid_date', text);
 }
 
 export function buildRouter(d: Deps): Router {
   const r = Router();
-  const auth = requireAuth(d.cfg.JWT_SECRET, d.cfg.DEMO_MODE);
+  const auth = requireAuth(d.cfg.JWT_SECRET, d.cfg.DEMO_MODE, async (id) => (await d.repo.getUser(id)) !== null);
 
   /** Kỳ ngân sách của user theo ngày lương (payday 1 = tháng dương lịch). */
   const cycleFor = async (userId: string): Promise<Cycle> => cycleOf(await d.repo.getPayday(userId));
@@ -351,6 +365,7 @@ export function buildRouter(d: Deps): Router {
     const u = await currentUser(res);
     await checkPassword(u, (req.body as { password?: unknown } | undefined)?.password);
     await d.repo.deleteUser(u.id);
+    forgetUser(u.id);
     res.status(204).end();
   });
 
@@ -441,8 +456,26 @@ export function buildRouter(d: Deps): Router {
       const more = errors.length > 1 ? ` (và ${errors.length - 1} lỗi khác)` : '';
       throw new HttpError(400, 'invalid_csv', `${CSV_FORMAT_ERROR} ${errors[0]!.message}${more}`);
     }
-    await d.repo.addTransactions(rows.map((t) => ({ userId, amount: t.amount, category: t.category, merchant: t.merchant, date: t.date, description: t.description, isIncome: false })));
-    const body: ImportTransactionsResponse = { added: rows.length, months: [...new Set(rows.map((t) => cycle.of(t.date)))].sort() };
+    // Nhập lại cùng file từng nhân đôi dữ liệu âm thầm (QC 01/12 S9): dòng trùng khoản đã ghi (ngày, số tiền, danh mục,
+    // ghi chú; đếm theo số lần) thì hỏi lại bằng 409 trừ khi ?duplicates=skip|keep
+    const mode = req.query.duplicates === 'skip' || req.query.duplicates === 'keep' ? req.query.duplicates : null;
+    const dates = rows.map((t) => t.date).sort();
+    const keyOf = (t: { date: string; amount: number; category: string; description: string | null }) => `${t.date}|${t.amount}|${t.category}|${(t.description ?? '').trim().toLowerCase()}`;
+    const have = new Map<string, number>();
+    if (rows.length > 0) for (const t of await d.repo.listTransactions(userId, dates[0]!, dates[dates.length - 1]!)) if (!t.isIncome) have.set(keyOf(t), (have.get(keyOf(t)) ?? 0) + 1);
+    const fresh = rows.filter((t) => {
+      const k = keyOf(t);
+      const n = have.get(k) ?? 0;
+      if (n > 0) have.set(k, n - 1);
+      return n === 0;
+    });
+    const dup = rows.length - fresh.length;
+    if (dup > 0 && !mode) {
+      throw new HttpError(409, 'import_duplicates', `File có ${dup} dòng trùng với khoản đã ghi. Bạn muốn bỏ qua các dòng này hay vẫn nhập?`, { duplicates: String(dup), total: String(rows.length) });
+    }
+    const toAdd = mode === 'keep' ? rows : fresh;
+    await d.repo.addTransactions(toAdd.map((t) => ({ userId, amount: t.amount, category: t.category, merchant: t.merchant, date: t.date, description: t.description, isIncome: false })));
+    const body: ImportTransactionsResponse = { added: toAdd.length, skipped: rows.length - toAdd.length, months: [...new Set(toAdd.map((t) => cycle.of(t.date)))].sort() };
     res.status(201).json(body);
   });
 
@@ -569,7 +602,12 @@ export function buildRouter(d: Deps): Router {
     const body = TxBody.parse(req.body);
     const date = body.date ?? todayVN();
     const cycle = await cycleFor(userId);
-    assertEditableDate(date, 'Chỉ thêm được khoản chi từ đầu kỳ này tới hôm nay', cycle);
+    assertEditableDate(date, 'Chỉ thêm được khoản chi từ ngày {from} (vài ngày cuối kỳ trước) tới hôm nay', cycle);
+    if (!body.confirm_large && body.amount >= LARGE_MIN) {
+      const today = todayVN();
+      const odd = unusualAmount(body.amount, body.category, await d.repo.listTransactions(userId, addDays(today, -LARGE_WINDOW_DAYS), today));
+      if (odd) throw new HttpError(409, 'unusual_amount', odd.message, odd.typical === null ? undefined : { typical: formatVND(odd.typical) });
+    }
     const tx = await d.repo.addTransaction({
       userId,
       amount: body.amount,
@@ -596,7 +634,7 @@ export function buildRouter(d: Deps): Router {
     const id = z.uuid().safeParse(rawId);
     const tx = id.success ? await d.repo.getTransaction(userId, id.data) : null;
     if (!tx || tx.isIncome) throw new HttpError(404, 'not_found', 'Không tìm thấy khoản chi này');
-    assertEditableDate(tx.date, 'Khoản chi của kỳ đã qua chỉ để xem, không sửa hay xoá được', await cycleFor(userId));
+    assertEditableDate(tx.date, 'Khoản chi trước ngày {from} thuộc kỳ đã qua, chỉ để xem, không sửa hay xoá được', await cycleFor(userId));
     return tx;
   }
 
@@ -628,6 +666,7 @@ export function buildRouter(d: Deps): Router {
           merchant: t.merchant,
           date: t.date,
           description: t.description,
+          version: txVersion(t),
         };
       });
     const out: TransactionsResponse = { month, editable: month === current, total: items.reduce((s, t) => s + t.amount, 0), items };
@@ -637,8 +676,12 @@ export function buildRouter(d: Deps): Router {
   r.patch('/transactions/:id', auth, async (req, res) => {
     const userId = userIdOf(res);
     const tx = await editableTx(userId, req.params.id);
-    const body = TxBody.partial().parse(req.body);
-    if (body.date !== undefined) assertEditableDate(body.date, 'Chỉ chọn được ngày từ đầu kỳ này tới hôm nay', await cycleFor(userId));
+    const body = TxBody.partial().extend({ version: z.string().max(64).optional() }).parse(req.body);
+    // Sửa trên bản cũ (nơi khác vừa sửa khoản này): báo thay vì ghi đè im lặng (QC 01/12 S13)
+    if (body.version !== undefined && body.version !== txVersion(tx)) {
+      throw new HttpError(409, 'edit_conflict', 'Khoản này vừa được sửa ở nơi khác. Mình đã tải lại số mới, bạn xem rồi sửa lại nhé.');
+    }
+    if (body.date !== undefined) assertEditableDate(body.date, 'Chỉ chọn được ngày từ {from} tới hôm nay', await cycleFor(userId));
     const patch: TransactionPatch = {};
     if (body.amount !== undefined) patch.amount = body.amount;
     if (body.category !== undefined) patch.category = body.category as never;

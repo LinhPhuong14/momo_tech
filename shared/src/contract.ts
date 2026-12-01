@@ -186,6 +186,8 @@ export interface SeedDemoResponse {
  */
 export interface ImportTransactionsResponse {
   added: number;
+  /** Dòng trùng khoản đã ghi bị bỏ qua (?duplicates=skip). */
+  skipped: number;
   /** Các tháng có giao dịch vừa nhập, tăng dần ('YYYY-MM'). */
   months: string[];
 }
@@ -199,6 +201,8 @@ export interface CreateTransactionRequest {
   description?: string;
   /** Danh mục app đã gợi ý (GET /api/categorize); chỉ để đo tỉ lệ người dùng giữ nguyên gợi ý, không lưu. */
   suggested_category?: CategoryKey;
+  /** Đã xác nhận khoản lớn bất thường (409 unusual_amount). */
+  confirm_large?: boolean;
 }
 
 /** Cảnh báo trả kèm khi tạo giao dịch (US-03 rule 1–2). */
@@ -228,6 +232,8 @@ export interface TransactionView {
   merchant: string | null;
   date: string;
   description: string | null;
+  /** Dấu phiên bản; gửi lại khi PATCH để phát hiện sửa trên bản cũ (409 edit_conflict). */
+  version: string;
 }
 
 /**
@@ -261,7 +267,10 @@ export interface TransactionsResponse {
  * PATCH /api/transactions/:id: gửi trường cần đổi; merchant/description = '' để xoá. Trả về như POST (kèm cảnh báo nếu
  * danh mục mới chạm 90% hoặc vượt). Chỉ sửa / xoá (DELETE, 204) được khoản của tháng này, ngày mới cũng phải trong tháng này.
  */
-export type UpdateTransactionRequest = Partial<CreateTransactionRequest>;
+export type UpdateTransactionRequest = Partial<Omit<CreateTransactionRequest, 'confirm_large'>> & {
+  /** `version` của khoản lúc mở để sửa; khác bản hiện tại → 409 edit_conflict. */
+  version?: string;
+};
 
 // ───────── Tái phân bổ (US-03) ─────────
 export interface ReallocationSuggestion {

@@ -18,11 +18,24 @@ export function signToken(userId: string, secret: string): string {
 }
 
 /**
+ * Người dùng còn tồn tại không: JWT không thu hồi được, nên token của tài khoản đã xoá vẫn hợp lệ về chữ ký
+ * (QC 01/12 S15: /dashboard trả 200 rỗng, POST /transactions trả 500). Kiểm một lần rồi nhớ CONFIRM_TTL_MS cho mỗi
+ * instance để không thêm một lượt đi về DB cho mọi request; xoá tài khoản thì gỡ khỏi bộ nhớ ngay (`forgetUser`).
+ */
+const CONFIRM_TTL_MS = 60_000;
+const confirmed = new Map<string, number>();
+
+export function forgetUser(userId: string): void {
+  confirmed.delete(userId);
+}
+
+/**
  * Bearer JWT → res.locals.userId.
  * DEMO_MODE: cho thêm header `x-demo-user: demo1|demo2` để test bằng curl.
+ * `userExists` có thì token của người dùng không còn tồn tại trả 401 như token sai.
  */
-export function requireAuth(secret: string, demoMode: boolean) {
-  return (req: Request, res: Response, next: NextFunction) => {
+export function requireAuth(secret: string, demoMode: boolean, userExists?: (id: string) => Promise<boolean>) {
+  return async (req: Request, res: Response, next: NextFunction) => {
     const demo = req.header('x-demo-user');
     if (demoMode && (demo === 'demo1' || demo === 'demo2')) {
       res.locals.userId = `u_${demo}`;
@@ -31,13 +44,22 @@ export function requireAuth(secret: string, demoMode: boolean) {
     const h = req.header('authorization') ?? '';
     const token = h.startsWith('Bearer ') ? h.slice(7) : null;
     if (!token) return next(new HttpError(401, 'unauthorized', 'Thiếu token'));
+    let sub: string;
     try {
-      const payload = jwt.verify(token, secret) as { sub: string };
-      res.locals.userId = payload.sub;
-      next();
+      sub = (jwt.verify(token, secret) as { sub: string }).sub;
     } catch {
-      next(new HttpError(401, 'unauthorized', 'Token không hợp lệ'));
+      return next(new HttpError(401, 'unauthorized', 'Token không hợp lệ'));
     }
+    if (userExists && (confirmed.get(sub) ?? 0) < Date.now()) {
+      try {
+        if (!(await userExists(sub))) return next(new HttpError(401, 'unauthorized', 'Tài khoản không còn tồn tại, vui lòng đăng nhập lại'));
+      } catch (e) {
+        return next(e);
+      }
+      confirmed.set(sub, Date.now() + CONFIRM_TTL_MS);
+    }
+    res.locals.userId = sub;
+    next();
   };
 }
 

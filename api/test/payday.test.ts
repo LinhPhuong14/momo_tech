@@ -94,12 +94,12 @@ describe('API theo ngày lương', () => {
     expect(dash.body.period.start).toBe(`${monthOf(todayVN())}-01`);
   });
 
-  it('ghi khoản chi: ngày trước đầu kỳ bị từ chối với câu chữ "kỳ"', async () => {
+  it('ghi khoản chi: ngày trước 3 ngày cuối kỳ trước bị từ chối với câu chữ "kỳ"', async () => {
     const repo = new MemoryRepo();
     const { app } = createApp({ cfg: loadConfig(), repo });
     await repo.setPayday('u_demo1', 28);
     const c = cycleOf(28);
-    const before = addDays(c.start(c.of(todayVN())), -1);
+    const before = addDays(c.start(c.of(todayVN())), -4);
     const r = await request(app).post('/api/transactions').set(H).send({ amount: 10_000, category: 'food', date: before }).expect(400);
     expect(r.body.error.message).toContain('kỳ');
   });

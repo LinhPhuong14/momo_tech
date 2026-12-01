@@ -91,7 +91,7 @@ describe('POST /api/transactions/import', () => {
 
   it('201: lưu mọi dòng, Tổng quan cộng đúng, nhận cả danh mục tự tạo', async () => {
     const r = await post(csv([`${today},45000,Ăn uống,Grab Food,Cơm trưa`, `${firstDayOfMonth(month)},120000,Thú cưng,Pet Mart,Hạt cho mèo`])).expect(201);
-    expect(r.body).toEqual({ added: 2, months: [month] });
+    expect(r.body).toEqual({ added: 2, skipped: 0, months: [month] });
     const d = await request(app).get('/api/dashboard').set(H).expect(200);
     const spent = Object.fromEntries(d.body.categories.map((c: { key: string; spent: number }) => [c.key, c.spent]));
     expect(spent).toMatchObject({ food: 45_000, 'custom_thu-cung': 120_000 });
@@ -137,12 +137,20 @@ describe('POST /api/transactions: tên nơi, ngày, ghi chú (FLOW 2.2)', () => 
     expect(saved).toMatchObject({ merchant: 'Grab Food', description: null, date: first });
   });
 
-  it('400 với ngày tương lai, ngày tháng trước, ngày sai', async () => {
-    const prevLast = addDays(firstDayOfMonth(currentMonthVN()), -1);
-    for (const date of [addDays(today, 1), prevLast]) {
+  it('400 với ngày tương lai, ngày trước 3 ngày cuối tháng trước, ngày sai', async () => {
+    const first = firstDayOfMonth(currentMonthVN());
+    const from = addDays(first, -3);
+    for (const date of [addDays(today, 1), addDays(first, -4)]) {
       const r = await request(app).post('/api/transactions').set(H).send({ amount: 1_000, category: 'food', date }).expect(400);
-      expect(r.body.error.message).toBe('Chỉ thêm được khoản chi từ đầu tháng này tới hôm nay');
+      expect(r.body.error.message).toBe(`Chỉ thêm được khoản chi từ ngày ${from.slice(8, 10)}/${from.slice(5, 7)} (vài ngày cuối kỳ trước) tới hôm nay`);
     }
     await request(app).post('/api/transactions').set(H).send({ amount: 1_000, category: 'food', date: '2026-02-30' }).expect(400);
+  });
+
+  it('QC 01/12 S20: ghi bù được khoản của 3 ngày cuối tháng trước, khoản đó thuộc tháng trước', async () => {
+    const prevLast = addDays(firstDayOfMonth(currentMonthVN()), -1);
+    const r = await request(app).post('/api/transactions').set(H).send({ amount: 12_345, category: 'food', date: prevLast }).expect(201);
+    expect(r.body.transaction.date).toBe(prevLast);
+    await request(app).patch(`/api/transactions/${r.body.transaction.id}`).set(H).send({ amount: 12_000 }).expect(200);
   });
 });

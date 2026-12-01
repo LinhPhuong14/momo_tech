@@ -20,6 +20,9 @@ export const CATEGORY_RULES: Record<DefaultCategoryKey, string[]> = {
     'ca phe', 'cafe', 'coffee', 'tra sua', 'tra da', 'banh mi', 'pho', 'bun', 'com', 'com tam', 'hu tieu', 'lau', 'nuong', 'an sang',
     'an trua', 'an toi', 'an vat', 'an uong', 'nha hang', 'quan an', 'tra chanh', 'sinh to', 'nuoc mia', 'kem', 'banh', 'che', 'xoi',
     'an', 'uong', 'di cho', 'bach hoa xanh', 'winmart', 'co.op', 'coopmart', 'big c', 'lotte mart', 'aeon', 'rau', 'thit', 'trai cay',
+    // Đi chợ (QC 01/12 S5: "gạo 120k, cá 70k" bị xếp vào Khác)
+    'gao', 'ca', 'ca loc', 'ca thu', 'tom', 'cua', 'muc', 'trung', 'thit heo', 'thit bo', 'thit ga', 'suon', 'rau cu', 'cu qua', 'hoa qua',
+    'dau hu', 'dau phu', 'dau an', 'nuoc mam', 'mam', 'gia vi', 'mi tom', 'mi goi', 'sua tuoi', 'sua chua', 'thuc pham', 'sieu thi', 'nguyen lieu',
   ],
   transport: [
     'grab', 'grabbike', 'grabcar', 'be bike', 'be car', 'xanh sm', 'gojek', 'taxi', 'mai linh', 'vinasun', 'xang', 'do xang', 'petrolimex',
@@ -37,7 +40,7 @@ export const CATEGORY_RULES: Record<DefaultCategoryKey, string[]> = {
     'cgv', 'lotte cinema', 'galaxy', 'bhd', 'beta cinema', 'netflix', 'spotify', 'youtube premium', 'steam', 'playstation',
     'karaoke', 'bida', 'xem phim', 'phim', 'concert', 've xem', 'game', 'du lich', 'khach san', 'homestay', 'agoda', 'booking',
     'gym', 'yoga', 'be boi', 'di boi', 'bar', 'pub', 'bowling', 'cau long', 'tennis', 'san bong', 'da bong', 'bi a',
-    'khu vui choi', 'cong vien', 'bao tang', 'trien lam',
+    'khu vui choi', 'cong vien', 'bao tang', 'trien lam', 'ca nhac', 'nghe nhac', 'live show',
   ],
   bills: [
     'evn', 'tien dien', 'dien', 'tien nuoc', 'nuoc sinh hoat', 'sawaco', 'internet', 'wifi', 'fpt telecom', 'vnpt', 'viettel',

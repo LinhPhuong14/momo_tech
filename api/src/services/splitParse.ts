@@ -62,6 +62,23 @@ function nameOf(raw: string): { name: string; rest: string } | null {
   return null;
 }
 
+const FEE_WORD = /\b(ship|phi ship|phi giao|phi van chuyen|giao hang|delivery|phi dich vu|service|phi)\b/g;
+const DISCOUNT_WORD = /\b(giam gia|giam|voucher|ma giam|khuyen mai|km|discount|tru)\b/g;
+
+/** Chia các số trên một dòng phí/giảm theo từ khoá đứng gần nhất phía trước (không có thì theo từ khoá đầu dòng). */
+function feeAndDiscount(n: string, amounts: { value: number; start: number }[]): { fee: number; discount: number } {
+  const marks = [
+    ...[...n.matchAll(FEE_WORD)].map((m) => ({ at: m.index!, kind: 'fee' as const })),
+    ...[...n.matchAll(DISCOUNT_WORD)].map((m) => ({ at: m.index!, kind: 'discount' as const })),
+  ].sort((a, b) => a.at - b.at);
+  const out = { fee: 0, discount: 0 };
+  for (const a of amounts) {
+    const kind = [...marks].reverse().find((m) => m.at < a.start)?.kind ?? marks[0]?.kind ?? 'fee';
+    out[kind] += a.value;
+  }
+  return out;
+}
+
 const titleCase = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** Chia đều `total` cho các tên, phần lẻ dồn cho người đầu để tổng khớp. */
@@ -139,12 +156,11 @@ export function parseOrderText(text: string): SplitParseResponse {
       if (amounts.length) statedTotal = amounts[amounts.length - 1]!.value;
       continue;
     }
-    if (FEE_RE.test(n)) {
-      fee += amounts.reduce((s, a) => s + a.value, 0);
-      continue;
-    }
-    if (DISCOUNT_RE.test(n)) {
-      discount += amounts.reduce((s, a) => s + a.value, 0);
+    if (FEE_RE.test(n) || DISCOUNT_RE.test(n)) {
+      // Một dòng có thể gộp cả phí lẫn giảm ("ship 15k giảm 20k", QC 01/12 S19): mỗi số thuộc từ khoá đứng ngay trước nó
+      const s = feeAndDiscount(n, amounts);
+      fee += s.fee;
+      discount += s.discount;
       continue;
     }
     if (HEADER_RE.test(n) && amounts.length === 0) continue;
