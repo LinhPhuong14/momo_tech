@@ -3,7 +3,7 @@ import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
 import { MemoryGroupRepo } from './memoryGroupRepo';
 import { buildSeed } from './seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type IdempotencyClaim, type IdempotencyRow, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
 
 /** Repo trong RAM: dev, test, và fallback khi chưa có Postgres. Mất dữ liệu khi restart. */
 export class MemoryRepo implements Repo {
@@ -19,6 +19,7 @@ export class MemoryRepo implements Repo {
   private bankLinks: BankLinkRow[] = [];
   private splits: SplitRow[] = [];
   private splitMembers: SplitMemberRow[] = [];
+  private idem = new Map<string, IdempotencyRow>(); // `${userId}|${key}`
   readonly groups = new MemoryGroupRepo();
 
   constructor(seedDemo = true) {
@@ -269,5 +270,29 @@ export class MemoryRepo implements Repo {
     if (this.splits.length === before) return false;
     this.splitMembers = this.splitMembers.filter((m) => m.splitId !== id);
     return true;
+  }
+
+  async claimIdempotency(row: Pick<IdempotencyRow, 'userId' | 'key' | 'route' | 'requestHash'>): Promise<IdempotencyClaim> {
+    const cutoff = new Date(Date.now() - 24 * 3600_000).toISOString();
+    for (const [k, v] of this.idem) if (v.createdAt < cutoff) this.idem.delete(k);
+    const id = `${row.userId}|${row.key}`;
+    const have = this.idem.get(id);
+    if (have) return { state: 'existing', row: { ...have } };
+    this.idem.set(id, { ...row, status: null, response: null, createdAt: new Date().toISOString() });
+    return { state: 'claimed' };
+  }
+
+  async getIdempotency(userId: string, key: string) {
+    const r = this.idem.get(`${userId}|${key}`);
+    return r ? { ...r } : null;
+  }
+
+  async completeIdempotency(userId: string, key: string, status: number, response: unknown) {
+    const r = this.idem.get(`${userId}|${key}`);
+    if (r) this.idem.set(`${userId}|${key}`, { ...r, status, response });
+  }
+
+  async releaseIdempotency(userId: string, key: string) {
+    this.idem.delete(`${userId}|${key}`);
   }
 }

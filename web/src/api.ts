@@ -147,6 +147,27 @@ async function tts(text: string): Promise<Blob | null> {
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
 
+/**
+ * Ghi tiền có Idempotency-Key (QC 30/11, TXN-DOUBLETAP): cùng nội dung gửi lúc lần trước chưa xong (bấm đúp, hai tab,
+ * thử lại sau lỗi mạng) dùng lại đúng khoá nên máy chủ chỉ ghi một lần. Thành công hoặc bị từ chối thì bỏ khoá: lần ghi
+ * cùng số tiền sau đó là một khoản mới thật.
+ */
+const pendingKeys = new Map<string, string>();
+async function money<T>(path: string, body: unknown): Promise<T> {
+  const sig = `${path}|${JSON.stringify(body)}`;
+  const key = pendingKeys.get(sig) ?? (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  pendingKeys.set(sig, key);
+  try {
+    const r = await call<T>(path, { ...post(body), headers: { 'Idempotency-Key': key } });
+    pendingKeys.delete(sig);
+    return r;
+  } catch (e) {
+    // Lỗi mạng / máy chủ: giữ khoá để lần thử lại không ghi trùng; lỗi 4xx: bỏ khoá
+    if (!(e instanceof NetworkError)) pendingKeys.delete(sig);
+    throw e;
+  }
+}
+
 export type ChatStreamEvent = { type: 'status'; text: string } | { type: 'delta'; text: string } | { type: 'reset' };
 
 async function chatStream(
@@ -256,7 +277,7 @@ export const api = {
   seedDemo: () => call<SeedDemoResponse>('/transactions/seed-demo', { method: 'POST' }),
   /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú (FLOW 2.2). */
   addTransaction: (amount: number, category: CategoryKey, extra: TransactionExtra = {}) =>
-    call<CreateTransactionResponse>('/transactions', post({ amount, category, ...extra } satisfies CreateTransactionRequest)),
+    money<CreateTransactionResponse>('/transactions', { amount, category, ...extra } satisfies CreateTransactionRequest),
   me: () => call<MeResponse>('/me'),
   updateMe: (name: string) => call<MeResponse>('/me', { method: 'PATCH', body: JSON.stringify({ name }) }),
   /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này. */
@@ -275,12 +296,12 @@ export const api = {
   bankLinkConfirm: (b: BankLinkConfirmRequest) => call<LinkedBank>('/banks/link/confirm', post(b)),
   bankUnlink: (id: string) => call<void>(`/banks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   transferSuggest: (b: TransferSuggestRequest) => call<TransferSuggestResponse>('/transfers/suggest', post(b)),
-  transfer: (b: TransferCreateRequest) => call<TransferCreateResponse>('/transfers', post(b)),
+  transfer: (b: TransferCreateRequest) => money<TransferCreateResponse>('/transfers', b),
   transfersRecent: () => call<TransfersRecentResponse>('/transfers/recent'),
   splits: () => call<SplitsResponse>('/splits'),
   splitParse: (text: string) => call<SplitParseResponse>('/splits/parse', post({ text })),
   splitParseImage: (image: string) => call<SplitParseResponse>('/splits/parse-image', post({ image }), 30_000),
-  splitCreate: (b: SplitCreateRequest) => call<SplitView>('/splits', post(b)),
+  splitCreate: (b: SplitCreateRequest) => money<SplitView>('/splits', b),
   splitMark: (id: string, memberId: string, paid: boolean) => call<SplitView>(`/splits/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`, post({ paid })),
   splitDelete: (id: string) => call<void>(`/splits/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   splitIncoming: (b: SplitIncomingRequest) => call<SplitIncomingResponse>('/splits/incoming', post(b)),
@@ -308,7 +329,7 @@ export const api = {
   suggest: (exceeded_category: CategoryKey) =>
     call<ReallocationSuggestResponse>('/reallocation/suggest', post({ exceeded_category })),
   apply: (from_category: CategoryKey, to_category: CategoryKey, transfer_amount: number) =>
-    call<{ ok: true }>('/reallocation/apply', post({ from_category, to_category, transfer_amount })),
+    money<{ ok: true }>('/reallocation/apply', { from_category, to_category, transfer_amount }),
   dismiss: (category: CategoryKey) => call<{ ok: true }>('/reallocation/dismiss', post({ category })),
   reset: () => call<{ ok: true }>('/demo/reset', { method: 'POST' }),
   chat: (message: string, session_id: string, pending_proposal_id?: string) =>

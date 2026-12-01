@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, date, index, pgTable, serial, smallint, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, index, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 
 /** Spec 2.5 + bổ sung: alert_events (chống lặp cảnh báo), badges (streak), key danh mục cố định. Tiền = bigint VND. */
 
@@ -148,3 +148,18 @@ export const splitMembers = pgTable(
 );
 
 export * from './groupSchema';
+
+/** Khoá chống ghi trùng cho API ghi tiền (Idempotency-Key), giữ 24 giờ; dọn lúc ghi, không có cron. */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    key: varchar('key', { length: 100 }).notNull(),
+    route: varchar('route', { length: 60 }).notNull(),
+    requestHash: varchar('request_hash', { length: 64 }).notNull(),
+    status: smallint('status'),
+    response: jsonb('response'),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('idempotency_user_key').on(t.userId, t.key), index('idempotency_created').on(t.createdAt)],
+);

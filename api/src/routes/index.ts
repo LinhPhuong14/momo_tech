@@ -53,6 +53,7 @@ import { evaluateAlert, suggestReallocation } from '../services/reallocation';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
 import { seedDemoGroup } from '../services/demoGroup';
 import { catalogRouter } from './catalog';
+import { idempotent } from '../middleware/idempotency';
 import { buildWeekPlan } from '../services/weekPlan';
 import { periodInfo } from '../services/period';
 import { buildAssistantRouter } from './assistant';
@@ -479,7 +480,7 @@ export function buildRouter(d: Deps): Router {
   });
 
   // ───── Giao dịch + cảnh báo (US-03 trigger) ─────
-  r.post('/transactions', auth, async (req, res) => {
+  r.post('/transactions', auth, idempotent(d.repo, 'transactions'), async (req, res) => {
     const userId = userIdOf(res);
     const body = TxBody.parse(req.body);
     const date = body.date ?? todayVN();
@@ -594,7 +595,7 @@ export function buildRouter(d: Deps): Router {
     res.json(out);
   });
 
-  r.post('/reallocation/apply', auth, async (req, res) => {
+  r.post('/reallocation/apply', auth, idempotent(d.repo, 'reallocation_apply'), async (req, res) => {
     const userId = userIdOf(res);
     const b = z
       .object({ from_category: CategoryKeyZ, to_category: CategoryKeyZ, transfer_amount: Money })

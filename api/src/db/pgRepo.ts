@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
+import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type IdempotencyClaim, type IdempotencyRow, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
 import { PgGroupRepo } from './pgGroupRepo';
 import * as s from './schema';
@@ -320,6 +320,38 @@ export class PgRepo implements Repo {
     const rows = await this.db.delete(s.splits).where(and(eq(s.splits.userId, userId), eq(s.splits.id, id))).returning({ id: s.splits.id });
     return rows.length > 0;
   }
+  async claimIdempotency(row: Pick<IdempotencyRow, 'userId' | 'key' | 'route' | 'requestHash'>): Promise<IdempotencyClaim> {
+    // Dọn khoá quá 24 giờ lúc ghi (không có cron); chiếm khoá bằng INSERT ... ON CONFLICT DO NOTHING nên an toàn khi đồng thời
+    await this.db.delete(s.idempotencyKeys).where(lte(s.idempotencyKeys.createdAt, sql`now() - interval '24 hours'`));
+    const ins = await this.db
+      .insert(s.idempotencyKeys)
+      .values({ userId: row.userId, key: row.key, route: row.route, requestHash: row.requestHash })
+      .onConflictDoNothing()
+      .returning({ k: s.idempotencyKeys.key });
+    if (ins.length) return { state: 'claimed' };
+    const have = await this.getIdempotency(row.userId, row.key);
+    return have ? { state: 'existing', row: have } : { state: 'claimed' };
+  }
+
+  async getIdempotency(userId: string, key: string): Promise<IdempotencyRow | null> {
+    const [r] = await this.db
+      .select()
+      .from(s.idempotencyKeys)
+      .where(and(eq(s.idempotencyKeys.userId, userId), eq(s.idempotencyKeys.key, key)));
+    return r ? { userId: r.userId, key: r.key, route: r.route, requestHash: r.requestHash, status: r.status, response: r.response, createdAt: new Date(r.createdAt).toISOString() } : null;
+  }
+
+  async completeIdempotency(userId: string, key: string, status: number, response: unknown) {
+    await this.db
+      .update(s.idempotencyKeys)
+      .set({ status, response })
+      .where(and(eq(s.idempotencyKeys.userId, userId), eq(s.idempotencyKeys.key, key)));
+  }
+
+  async releaseIdempotency(userId: string, key: string) {
+    await this.db.delete(s.idempotencyKeys).where(and(eq(s.idempotencyKeys.userId, userId), eq(s.idempotencyKeys.key, key)));
+  }
+
 }
 
 function toChallenge(r: typeof s.weeklyChallenges.$inferSelect): ChallengeRow {
@@ -352,6 +384,7 @@ function toSplit(r: typeof s.splits.$inferSelect): SplitRow {
     transactionId: r.transactionId,
     createdAt: new Date(r.createdAt).toISOString(),
   };
+
 }
 
 function toSplitMember(r: typeof s.splitMembers.$inferSelect): SplitMemberRow {

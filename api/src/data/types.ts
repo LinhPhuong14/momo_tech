@@ -192,3 +192,27 @@ export interface SplitRepo {
   deleteSplit(userId: string, id: string): Promise<boolean>;
 }
 export interface Repo extends SplitRepo {}
+
+/**
+ * Khoá chống ghi trùng (header `Idempotency-Key`) cho các API ghi tiền: lưu theo (userId, key) 24 giờ.
+ * `claim` chiếm khoá nguyên tử: lần đầu được 'claimed'; lần sau nhận bản ghi đang có (đã xong thì kèm status + body).
+ */
+export interface IdempotencyRow {
+  userId: string;
+  key: string;
+  route: string;
+  requestHash: string;
+  /** null khi lần đầu còn đang chạy. */
+  status: number | null;
+  response: unknown;
+  createdAt: string; // ISO
+}
+export type IdempotencyClaim = { state: 'claimed' } | { state: 'existing'; row: IdempotencyRow };
+export interface IdempotencyRepo {
+  claimIdempotency(row: Pick<IdempotencyRow, 'userId' | 'key' | 'route' | 'requestHash'>): Promise<IdempotencyClaim>;
+  getIdempotency(userId: string, key: string): Promise<IdempotencyRow | null>;
+  completeIdempotency(userId: string, key: string, status: number, response: unknown): Promise<void>;
+  /** Lần đầu lỗi máy chủ: nhả khoá để thử lại được. */
+  releaseIdempotency(userId: string, key: string): Promise<void>;
+}
+export interface Repo extends IdempotencyRepo {}

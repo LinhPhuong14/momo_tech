@@ -236,3 +236,15 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 | Chat trả lời đúng số dư Ăn uống | Đạt |
 
 **Độ trễ tạo demo:** đo được khoảng 16–20 giây khi function API chạy ở vùng Mỹ (iad1) còn database Supabase ở Tokyo (ap-northeast-1): mỗi truy vấn tốn thêm khoảng 200 ms. Đã sửa hai phía: gộp các truy vấn tạo dữ liệu demo và nhóm mẫu vào ít lệnh hơn, và đặt function API ở `hnd1` (Tokyo) trong `api/vercel.json`, cùng vùng với database.
+
+## 2026-12-01 · Bảo mật sau báo cáo QC 30/11
+
+- **Phương án:** các API ghi tiền (`POST /transactions`, `/transfers`, `/reallocation/apply`, `/splits`) nhận header `Idempotency-Key`; khoá lưu theo (người dùng, khoá) 24 giờ trong bảng `idempotency_keys`, chiếm khoá bằng `INSERT ... ON CONFLICT DO NOTHING` nên bấm đúp hay thử lại sau lỗi mạng chỉ ghi một lần. Web luôn gửi khoá và giữ nguyên khoá khi thử lại.
+  **Lý do:** QC ghi nhận 5 request giống nhau gửi cùng lúc tạo 5 giao dịch.
+- **Phương án:** web trả kèm Content-Security-Policy (chỉ nguồn của chính trang và API), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (giữ micro cho giọng nói, camera cho chụp hoá đơn).
+  **Lý do:** API đã có header qua helmet nhưng trang web thì chưa.
+
+### Hướng production (chưa làm trước demo)
+- Chuyển token sang cookie HttpOnly kèm refresh token; hiện token nằm ở localStorage, CSP chặt giảm rủi ro XSS nhưng chưa thay được cookie HttpOnly.
+- Load test trên staging (1.500 đến 3.000 RPS, p95 đọc dưới 800ms, ghi dưới 1,5s, lỗi dưới 0,1%, chạy liên tục 2 giờ), giám sát lỗi và cảnh báo, sao lưu và khôi phục, quy trình rollback, chạy nhiều vùng.
+- Kiểm trên thiết bị thật (iOS Safari, Android WebView, trình duyệt trong app MoMo) và với trình đọc màn hình.

@@ -19,6 +19,7 @@ import type { Repo, SplitMemberRow, SplitRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
 import { todayVN } from '../lib/time';
 import { HttpError, userIdOf } from '../middleware/auth';
+import { idempotent } from '../middleware/idempotency';
 import { bankOf } from '../services/bankLink';
 import { MAX_RECEIPT_BYTES, RECEIPT_IMAGE } from '../services/capture';
 import { matchIncoming, type OpenDebt } from '../services/splitMatch';
@@ -201,7 +202,7 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
     res.json(body);
   });
 
-  r.post('/splits', auth, async (req, res) => {
+  r.post('/splits', auth, idempotent(d.repo, 'splits'), async (req, res) => {
     const userId = userIdOf(res);
     const b = z
       .object({

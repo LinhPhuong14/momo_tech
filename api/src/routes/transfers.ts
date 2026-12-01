@@ -18,6 +18,7 @@ import {
 import type { Repo, TransactionRow } from '../data/types';
 import { addDays, cycleOf, todayVN } from '../lib/time';
 import { HttpError, userIdOf } from '../middleware/auth';
+import { idempotent } from '../middleware/idempotency';
 import { buildCategoryViews } from '../services/budget';
 import { BANKS, bankOf } from '../services/bankLink';
 import { labelText, suggestLabel } from '../services/labelSuggest';
@@ -146,7 +147,7 @@ export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGatew
     res.json(body);
   });
 
-  r.post('/transfers', auth, limiter, async (req, res) => {
+  r.post('/transfers', auth, limiter, idempotent(repo, 'transfers'), async (req, res) => {
     const userId = userIdOf(res);
     const b = Body.extend({ label: LabelZ, suggested_label: LabelZ.optional() }).parse(req.body);
     const c = await context(userId, b);
