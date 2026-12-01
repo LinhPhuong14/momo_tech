@@ -13,6 +13,7 @@ const CAPTIONS: Record<string, string | ((label: string | null) => string)> = {
   get_budget_overview: 'Đang xem tổng quan ngân sách',
   get_category_status: (l) => `Đang xem ngân sách ${l ?? 'danh mục'}`,
   get_spending: 'Đang cộng các khoản chi',
+  get_spending_plan: 'Đang chia mức chi theo từng ngày',
   list_recent_transactions: 'Đang xem giao dịch gần đây',
   simulate_spending: (l) => `Đang tính thử khoản chi${l ? ` cho ${l}` : ''}`,
   simulate_budget_change: (l) => `Đang tính thử hạn mức mới${l ? ` cho ${l}` : ''}`,

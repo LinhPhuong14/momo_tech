@@ -1,0 +1,122 @@
+import { formatVND } from '@app/shared';
+import type { Repo } from '../data/types';
+import { categoryFromText } from '../llm/intent';
+import { normalizeVN } from '../lib/text';
+import { addDays, shortDate } from '../lib/time';
+import { parseTimeRange, pastPart, rangeDays, type TimeRange } from '../lib/timeRange';
+import { allocate, loadStreakInput, spendingIn } from '../services/dayAllocation';
+import type { FinanceContext } from './context';
+
+/**
+ * Câu hỏi chi tiêu có mốc thời gian khác "tháng này" ("hôm qua chi bao nhiêu", "tuần này tiêu hết bao nhiêu", "thứ 7
+ * này được chi bao nhiêu") khi không có agent hoặc agent lỗi: trả lời bằng code theo đúng khoảng ngày, thay vì câu mẫu
+ * số cả tháng (QC 01/12: AG-003, AG-009). Không phải câu hỏi chi tiêu theo thời gian thì null.
+ */
+export type TimeAsk = 'spent' | 'allowance';
+
+const ALLOWANCE = /\b((duoc|con) (chi|tieu|xai)|(chi|tieu|xai) duoc|nen (chi|tieu)|muc chi|han muc ngay|du chi|bao nhieu de (giu|khong vuot))\b/;
+const SPENT = /\b(chi|tieu|xai|het|ton|mat|an nhieu|mua nhieu|nhieu qua)\b/;
+/** Câu xin gợi ý hay giả định đã có đường riêng. */
+const OTHER = /\b(goi y|an gi|mua gi|nau gi|neu|gia su|du bao|so voi)\b/;
+
+export function detectTimeAsk(message: string, ctx: Pick<FinanceContext, 'today' | 'cycle' | 'periodStart' | 'periodEnd'>): { ask: TimeAsk; range: TimeRange } | null {
+  const n = normalizeVN(message);
+  if (OTHER.test(n)) return null;
+  const range = parseTimeRange(message, ctx.today, ctx.cycle);
+  if (!range || (range.from === ctx.periodStart && range.to === ctx.periodEnd)) return null;
+  if (ALLOWANCE.test(n)) return rangeDays(range) <= 31 ? { ask: 'allowance', range } : null;
+  if (SPENT.test(n)) return { ask: 'spent', range };
+  return null;
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export async function timeReply(repo: Repo, userId: string, ctx: FinanceContext, message: string, found: { ask: TimeAsk; range: TimeRange }): Promise<{ reply: string; amounts: number[] }> {
+  const { ask, range: r } = found;
+  const key = categoryFromText(normalizeVN(message));
+  const cat = key ? ctx.categories.find((c) => c.key === key) : undefined;
+
+  if (ask === 'spent') {
+    const past = pastPart(r, ctx.today);
+    if (!past) return { reply: `${cap(r.label)} chưa tới nên chưa có khoản chi nào. Bạn có thể hỏi "${r.scope === 'day' ? 'hôm đó' : 'khoảng đó'} được chi bao nhiêu" để xem mức chi.`, amounts: [] };
+    const s = await spendingIn(repo, userId, past, ctx.periodStart, cat?.key ?? null);
+    const upTo = r.to > ctx.today ? `, tính tới hôm nay` : '';
+    if (s.total === 0) return { reply: `${cap(r.label)}${upTo} bạn chưa ghi khoản chi nào${cat ? ` cho ${cat.label}` : ''}.`, amounts: [] };
+    const label = (k: string) => ctx.categories.find((c) => c.key === k)?.label ?? k;
+    const parts = [`${cap(r.label)}${upTo} bạn chi ${formatVND(s.total)}${cat ? ` cho ${cat.label}` : ''}`];
+    if (past.from < ctx.periodStart && past.to >= ctx.periodStart && s.beforePeriod > 0) {
+      parts.push(`trong đó ${formatVND(s.beforePeriod)} là các ngày trước ${shortDate(ctx.periodStart)} (thuộc ${ctx.cycle.payday === 1 ? 'tháng trước' : 'kỳ trước'})`);
+    } else if (!cat && s.fixed > 0 && s.fixed < s.total) {
+      // Tách như màn Thử thách: phần chi thường ngày (so với mức ngày) và hóa đơn cố định (QC 01/12, AG-003)
+      parts.push(`gồm ${formatVND(s.total - s.fixed)} chi thường ngày và ${formatVND(s.fixed)} hóa đơn cố định`);
+    }
+    const top = !cat && s.byCategory.length > 1 ? s.byCategory[0] : undefined;
+    return {
+      reply: `${parts.join(', ')}.${top ? ` Nhiều nhất là ${label(top[0])}: ${formatVND(top[1])}.` : ''}`,
+      amounts: [s.total, s.beforePeriod, s.fixed, s.total - s.fixed, ...(top ? [top[1]] : [])],
+    };
+  }
+
+  // Được chi bao nhiêu: một danh mục → phần còn lại chia đều theo ngày (như moi_ngay); không danh mục → mức Thử thách
+  if (cat) {
+    if (cat.limit === null || cat.perDayLeft === null) return { reply: `${cat.label} chưa đặt ngân sách nên Ví chưa chia được theo ngày.`, amounts: [] };
+    const first = r.from > ctx.today ? r.from : ctx.today;
+    const last = r.to < ctx.periodEnd ? r.to : ctx.periodEnd;
+    if (first > last) return { reply: `${cap(r.label)} ${r.to < ctx.today ? 'đã qua' : 'thuộc kỳ ngân sách mới, chưa có hạn mức'}.`, amounts: [] };
+    const days = rangeDays({ from: first, to: last });
+    const share = cat.perDayLeft * days;
+    return {
+      reply:
+        days === 1
+          ? `${cap(r.label)} bạn chi ${cat.label} khoảng ${formatVND(cat.perDayLeft)} là vừa (phần còn lại ${formatVND(Math.max(0, cat.remaining ?? 0))} chia đều cho ${ctx.daysLeft} ngày tới hết kỳ).`
+          : `${cap(r.label)}: ${cat.label} được chi khoảng ${formatVND(share)} cho ${days} ngày${first > r.from ? ' từ hôm nay' : ''}, tức ${formatVND(cat.perDayLeft)} mỗi ngày.`,
+      amounts: [cat.perDayLeft, share, Math.max(0, cat.remaining ?? 0)],
+    };
+  }
+
+  const a = allocate(await loadStreakInput(repo, userId, ctx.today, ctx.cycle, r), r);
+  const withGoal = a.days.filter((d) => d.goal !== null);
+  if (withGoal.length === 0) {
+    return { reply: `${cap(r.label)} chưa có mức chi vì ${r.from > ctx.periodEnd ? 'thuộc kỳ ngân sách mới, bạn chưa đặt ngân sách' : 'bạn chưa đặt ngân sách'}.`, amounts: [] };
+  }
+  const note = ' Không tính hóa đơn cố định.';
+  const tail = a.noGoalDays > 0 ? ` Từ ${shortDate(addDays(ctx.periodEnd, 1))} là kỳ mới, chưa có ngân sách nên chưa tính.` : '';
+  if (a.days.length === 1) {
+    const d = a.days[0]!;
+    if (d.date === ctx.today) {
+      const left = a.todayLeft ?? 0;
+      return {
+        reply: `Hôm nay mức chi của bạn là ${formatVND(d.goal!)}, đã chi ${formatVND(d.spent ?? 0)}, ${left >= 0 ? `còn chi được ${formatVND(left)}` : `đã vượt ${formatVND(-left)}`}.${note}`,
+        amounts: [d.goal!, d.spent ?? 0, Math.abs(left)],
+      };
+    }
+    if (d.date < ctx.today) {
+      const diff = (d.spent ?? 0) - d.goal!;
+      return {
+        reply: `${cap(r.label)} mức chi là ${formatVND(d.goal!)}, bạn đã chi ${formatVND(d.spent ?? 0)}: ${diff > 0 ? `vượt ${formatVND(diff)}` : 'giữ được trong mức'}.${note}`,
+        amounts: [d.goal!, d.spent ?? 0, Math.abs(diff)],
+      };
+    }
+    return { reply: `${cap(r.label)} bạn chi tối đa khoảng ${formatVND(d.goal!)} là vừa mức.${note}`, amounts: [d.goal!] };
+  }
+  const goals = withGoal.map((d) => d.goal!);
+  const same = goals.every((g) => g === goals[0]);
+  const perDay = same ? ` (mỗi ngày ${formatVND(goals[0]!)})` : '';
+  if (r.from > ctx.today) {
+    return { reply: `${cap(r.label)} tổng mức chi khoảng ${formatVND(a.totalGoal)}${perDay}.${note}${tail}`, amounts: [a.totalGoal, ...goals] };
+  }
+  if (r.to < ctx.today) {
+    const diff = a.spent - a.totalGoal;
+    return {
+      reply: `${cap(r.label)} tổng mức chi là ${formatVND(a.totalGoal)}, bạn đã chi ${formatVND(a.spent)}: ${diff > 0 ? `vượt ${formatVND(diff)}` : `còn dư ${formatVND(-diff)}`}.${note}`,
+      amounts: [a.totalGoal, a.spent, Math.abs(diff)],
+    };
+  }
+  const left = a.todayLeft ?? 0;
+  return {
+    reply:
+      `${cap(r.label)} tổng mức chi là ${formatVND(a.totalGoal)}${perDay}; tới hôm nay bạn đã chi ${formatVND(a.spent)}. ` +
+      `Từ hôm nay tới ${shortDate(r.to)} còn mức ${formatVND(a.upcomingGoal)}, riêng hôm nay ${left >= 0 ? `còn chi được ${formatVND(left)}` : `đã vượt ${formatVND(-left)}`}.${note}${tail}`,
+    amounts: [a.totalGoal, a.spent, a.upcomingGoal, Math.abs(left), ...goals],
+  };
+}

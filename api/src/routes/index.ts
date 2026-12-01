@@ -64,9 +64,10 @@ import { seedDemoGroup } from '../services/demoGroup';
 import { catalogRouter } from './catalog';
 import { idempotent } from '../middleware/idempotency';
 import { buildWeekPlan } from '../services/weekPlan';
+import { loadStreakInput } from '../services/dayAllocation';
 import { periodInfo } from '../services/period';
 import { buildAssistantRouter } from './assistant';
-import { autoGoal, computeStreak, lookbackDays, lookbackMonths, nextMilestone, planReason, streakHistory, type StreakInput } from '../services/streak';
+import { autoGoal, computeStreak, nextMilestone, planReason, streakHistory, type StreakInput } from '../services/streak';
 
 export interface Deps {
   cfg: Config;
@@ -447,15 +448,7 @@ export function buildRouter(d: Deps): Router {
 
   // ───── Streak (US-05, FLOW 6) ─────
   async function streakInput(userId: string): Promise<StreakInput> {
-    const today = todayVN();
-    const cycle = await cycleFor(userId);
-    const months = lookbackMonths(today, cycle);
-    const [txns, override, ...budgets] = await Promise.all([
-      d.repo.listTransactions(userId, addDays(today, -lookbackDays()), today),
-      d.repo.getDailyGoal(userId),
-      ...months.map((m) => d.repo.listBudgets(userId, m)),
-    ]);
-    return { today, txns, override, cycle, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) };
+    return loadStreakInput(d.repo, userId, todayVN(), await cycleFor(userId));
   }
 
   /**

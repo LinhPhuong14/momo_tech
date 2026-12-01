@@ -26,6 +26,8 @@ import type { ExternalSources } from '../external';
 import { ExternalError } from '../external/http';
 import { extractMoneyAmounts } from '../lib/money';
 import { addDays, formatTimeVN, previousMonth, weekStartOf } from '../lib/time';
+import { pastPart, parseTimeRange, periodRange, rangeDays, resolveTimeArg, timeArgShape, type PeriodKey, type TimeArg, type TimeRange } from '../lib/timeRange';
+import { allocate, loadStreakInput, spendingIn, type AllocationStatus } from '../services/dayAllocation';
 import { buildCategoryViews } from '../services/budget';
 import { BudgetChangeError, MAX_CHANGES, planBudgetChange, proposalReply, resolveBudgetCategory } from '../services/budgetChange';
 import { amountsIn } from '../services/capture';
@@ -37,7 +39,7 @@ import { dailySpend } from '../services/challenge';
 import { groupStreak, petMood, petStage, spendByDay } from '../services/group';
 import { planSavings, spentMap } from '../services/planning';
 import { suggestReallocation } from '../services/reallocation';
-import { computeStreak, lookbackDays, lookbackMonths, nextMilestone } from '../services/streak';
+import { computeStreak, nextMilestone } from '../services/streak';
 
 /**
  * Bộ tool của trợ lý. Nguyên tắc (ADR-003):
@@ -177,77 +179,168 @@ const getBudgetOverview: AgentTool<Record<string, never>> = {
   },
 };
 
-const getCategoryStatus: AgentTool<{ category: string }> = {
+const getCategoryStatus: AgentTool<TimeArg & { category: string }> = {
   name: 'get_category_status',
   kind: 'finance',
   description:
-    'Chi tiết một danh mục tháng này: ngân sách, đã chi, còn lại hoặc số tiền vượt, mức chi mỗi ngày còn lại, có phải mục dự phòng không.',
-  schema: z.object({ category: categoryArg }).strict(),
-  run({ category }, { ctx }) {
-    const s = categoryState(resolveCategory(ctx, category), ctx.daysLeft);
-    return { amounts: s.amounts, content: json(s.view) };
-  },
-};
-
-const PERIODS = { today: 'hôm nay', week: 'tuần này (từ thứ hai)', '7d': '7 ngày qua', month: 'tháng này' } as const;
-
-const getSpending: AgentTool<{ period: keyof typeof PERIODS; category?: string }> = {
-  name: 'get_spending',
-  kind: 'finance',
-  description:
-    'Tổng chi tiêu theo khoảng thời gian (today = hôm nay, week = tuần này từ thứ hai, 7d = 7 ngày qua, month = tháng này), chia theo danh mục. Có thể lọc 1 danh mục; bỏ trống category để lấy tất cả.',
-  schema: z
-    .object({
-      period: z.enum(['today', 'week', '7d', 'month']),
-      category: optionalCategoryArg,
-    })
-    .strict(),
-  async run({ period, category }, { repo, userId, ctx }) {
-    const from =
-      period === 'today' ? ctx.today : period === 'week' ? weekStartOf(ctx.today) : period === '7d' ? addDays(ctx.today, -6) : ctx.periodStart;
-    const filterKey = category ? resolveCategory(ctx, category).key : null;
-    const txns = (await repo.listTransactions(userId, from, ctx.today)).filter(
-      (t) => !t.isIncome && (!filterKey || t.category === filterKey),
-    );
-    const byCat = new Map<string, number>();
-    for (const t of txns) byCat.set(t.category, (byCat.get(t.category) ?? 0) + t.amount);
-    const total = [...byCat.values()].reduce((s, v) => s + v, 0);
-    const label = (k: string) => ctx.categories.find((c) => c.key === k)?.label ?? CATEGORY_LABELS[k as DefaultCategoryKey] ?? k;
-    const rows = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
+    'Chi tiết một danh mục tháng này: ngân sách, đã chi, còn lại hoặc số tiền vượt, mức chi mỗi ngày còn lại, có phải mục dự phòng không. Hỏi danh mục đó trong một ngày hay một tuần (vd "ăn uống tuần này còn bao nhiêu", "hôm qua ăn uống hết bao nhiêu") thì truyền thêm period/date/from/to: kết quả có thêm phần đã chi trong khoảng đó và mức được chi cho các ngày còn lại của khoảng.',
+  schema: z.object({ ...timeArgShape, category: categoryArg }).strict(),
+  async run({ category, ...time }, env) {
+    const { ctx } = env;
+    const c = resolveCategory(ctx, category);
+    const s = categoryState(c, ctx.daysLeft);
+    const r = rangeFor(time, env, null);
+    if (!r || (r.from === ctx.periodStart && r.to === ctx.periodEnd)) return { amounts: s.amounts, content: json(s.view) };
+    const past = pastPart(r, ctx.today);
+    const spent = past ? (await spendingIn(env.repo, env.userId, past, ctx.periodStart, c.key)).total : 0;
+    // Ngày từ hôm nay tới cuối khoảng mà vẫn thuộc kỳ hiện tại: chia phần còn lại đều theo ngày như moi_ngay
+    const first = r.from > ctx.today ? r.from : ctx.today;
+    const last = r.to < ctx.periodEnd ? r.to : ctx.periodEnd;
+    const ahead = first <= last ? rangeDays({ from: first, to: last }) : 0;
+    const share = c.perDayLeft === null ? null : c.perDayLeft * ahead;
     return {
-      amounts: [total, ...rows.map(([, v]) => v)],
+      amounts: [...s.amounts, spent, ...(share === null ? [] : [share])],
       content: json({
-        khoang: PERIODS[period],
-        tu_ngay: from,
-        den_ngay: ctx.today,
-        so_giao_dich: txns.length,
-        tong_chi: money(total),
-        theo_danh_muc: rows.map(([k, v]) => ({ danh_muc: label(k), da_chi: money(v) })),
+        ...s.view,
+        trong_khoang: {
+          ...timeFields(r),
+          ...(past ? { da_chi_trong_khoang: money(spent) } : {}),
+          ...(share !== null && ahead > 0 ? { duoc_chi_cho_cac_ngay_con_lai: money(share), so_ngay_con_lai_trong_khoang: ahead } : {}),
+          ...(r.to > ctx.periodEnd ? { ghi_chu: `Từ ${addDays(ctx.periodEnd, 1)} là kỳ ngân sách mới, chưa tính.` } : {}),
+        },
       }),
     };
   },
 };
 
-const listTransactions: AgentTool<{ category?: string; limit?: number }> = {
+/**
+ * Khoảng thời gian của một tool call: tham số model truyền (period/date/from/to) thắng; không có thì đọc mốc trong câu
+ * người dùng ("hôm qua", "thứ Bảy này", "tuần trước", "15/11"); vẫn không có thì dùng mốc mặc định của tool.
+ */
+function rangeFor(args: TimeArg, env: Pick<ToolEnv, 'ctx' | 'userMessage'>, fallback: PeriodKey | null): TimeRange | null {
+  const { today, cycle } = env.ctx;
+  return (
+    resolveTimeArg(args, today, cycle) ??
+    (env.userMessage ? parseTimeRange(env.userMessage, today, cycle) : null) ??
+    (fallback ? periodRange(fallback, today, cycle) : null)
+  );
+}
+
+const timeFields = (r: TimeRange, shown: Pick<TimeRange, 'from' | 'to'> = r) => ({
+  khoang: r.label,
+  tu_ngay: shown.from,
+  den_ngay: shown.to,
+  so_ngay: rangeDays(shown),
+});
+
+const getSpending: AgentTool<TimeArg & { category?: string }> = {
+  name: 'get_spending',
+  kind: 'finance',
+  description:
+    'Tổng ĐÃ CHI trong một khoảng thời gian bất kỳ, chia theo danh mục: hôm nay, hôm qua, một ngày cụ thể (date), tuần này/tuần trước, 7 hay 30 ngày gần nhất, tháng này/tháng trước, hoặc từ ngày tới ngày (from, to). Truyền đúng khoảng người dùng nói; hỏi một ngày thì KHÔNG trả số cả tháng. Khoảng chưa tới thì chưa có số chi (hỏi được chi bao nhiêu thì dùng get_spending_plan). Có thể lọc 1 danh mục.',
+  schema: z.object({ ...timeArgShape, category: optionalCategoryArg }).strict(),
+  async run({ category, ...time }, env) {
+    const { repo, userId, ctx } = env;
+    const r = rangeFor(time, env, 'this_month')!;
+    const past = pastPart(r, ctx.today);
+    if (!past) {
+      return { amounts: [], content: json({ ...timeFields(r), ghi_chu: 'Khoảng này chưa tới nên chưa có khoản chi nào. Muốn biết được chi bao nhiêu thì dùng get_spending_plan.' }) };
+    }
+    const filterKey = category ? resolveCategory(ctx, category).key : null;
+    const s = await spendingIn(repo, userId, past, ctx.periodStart, filterKey);
+    const label = (k: string) => ctx.categories.find((c) => c.key === k)?.label ?? CATEGORY_LABELS[k as DefaultCategoryKey] ?? k;
+    // Khoảng lấn sang kỳ trước (tuần bắt đầu từ thứ Hai của tháng trước): nói rõ phần đó (QC 01/12, AG-009)
+    const crosses = past.from < ctx.periodStart && past.to >= ctx.periodStart && s.beforePeriod > 0;
+    return {
+      amounts: [s.total, ...s.byCategory.map(([, v]) => v), s.beforePeriod, s.total - s.beforePeriod, s.fixed, s.total - s.fixed],
+      content: json({
+        ...timeFields(r, past),
+        so_giao_dich: s.count,
+        tong_chi: money(s.total),
+        ...(crosses ? { trong_do_thuoc_ky_truoc: money(s.beforePeriod), ky_hien_tai_bat_dau: ctx.periodStart } : {}),
+        ...(s.fixed > 0 && s.fixed < s.total ? { trong_do_hoa_don_co_dinh: money(s.fixed) } : {}),
+        theo_danh_muc: s.byCategory.map(([k, v]) => ({ danh_muc: label(k), da_chi: money(v) })),
+        ...(r.to > ctx.today ? { ghi_chu: `Tính tới hôm nay ${ctx.today}; các ngày sau chưa tới.` } : {}),
+      }),
+    };
+  },
+};
+
+const ALLOC_NOTE: Record<AllocationStatus, string> = {
+  kept: 'đã giữ trong mức',
+  no_spend: 'không chi',
+  over: 'đã vượt mức',
+  today: 'hôm nay',
+  future: 'sắp tới',
+  no_goal: 'chưa có ngân sách cho ngày này (kỳ sau chưa đặt)',
+};
+
+const getSpendingPlan: AgentTool<TimeArg> = {
+  name: 'get_spending_plan',
+  kind: 'finance',
+  description:
+    'Phân bổ mức chi linh hoạt (không tính Hóa đơn) cho TỪNG NGÀY trong một khoảng: hôm nay, ngày mai, một ngày cụ thể (vd thứ Bảy này), tuần này, tuần sau, hay từ ngày tới ngày. Mỗi ngày có mức chi, đã chi (ngày đã qua và hôm nay), giữ được hay vượt; kèm tổng mức của khoảng và phần còn được chi từ hôm nay. Cùng số với màn Thử thách tuần. Dùng cho "mai/thứ 7 này/tuần sau được chi bao nhiêu", "tuần này còn chi được bao nhiêu", "hôm qua có giữ được mức không".',
+  schema: z.object(timeArgShape).strict(),
+  async run(time, env) {
+    const { repo, userId, ctx } = env;
+    const r = rangeFor(time, env, 'this_week')!;
+    if (rangeDays(r) > 31) throw new ToolInputError('Khoảng phân bổ dài nhất 31 ngày; hỏi theo ngày hoặc theo tuần.');
+    const a = allocate(await loadStreakInput(repo, userId, ctx.today, ctx.cycle, r), r);
+    const amounts = [a.totalGoal, a.spent, a.upcomingGoal, ...(a.todayLeft === null ? [] : [Math.abs(a.todayLeft)])];
+    for (const d of a.days) {
+      if (d.goal !== null) amounts.push(d.goal);
+      if (d.spent !== null) amounts.push(d.spent, ...(d.goal !== null ? [Math.abs(d.goal - d.spent)] : []));
+    }
+    const pastGoal = a.days.filter((d) => d.date <= ctx.today).reduce((s, d) => s + (d.goal ?? 0), 0);
+    if (r.from <= ctx.today) amounts.push(pastGoal, Math.abs(pastGoal - a.spent));
+    return {
+      amounts,
+      content: json({
+        ...timeFields(r),
+        hom_nay: ctx.today,
+        tong_muc_ca_khoang: money(a.totalGoal),
+        ...(r.from <= ctx.today ? { da_chi_toi_hom_nay: money(a.spent) } : {}),
+        ...(r.to >= ctx.today ? { muc_tu_hom_nay_tro_di: money(a.upcomingGoal) } : {}),
+        ...(a.todayLeft === null ? {} : a.todayLeft < 0 ? { hom_nay_vuot: money(-a.todayLeft) } : { hom_nay_con_chi_duoc: money(a.todayLeft) }),
+        tung_ngay: a.days.map((d) => ({
+          ngay: d.label,
+          muc_chi: d.goal === null ? null : money(d.goal),
+          ...(d.spent !== null ? { da_chi: money(d.spent) } : {}),
+          trang_thai: ALLOC_NOTE[d.status],
+        })),
+        ...(a.noGoalDays > 0 ? { ngay_chua_co_ngan_sach: a.noGoalDays } : {}),
+        ghi_chu: 'Mức mỗi ngày giống màn Thử thách tuần; không tính Hóa đơn & Tiện ích. Khoản sắp tới thêm ở màn Mô phỏng chỉ hiện trên máy người dùng, chưa tính ở đây.',
+      }),
+    };
+  },
+};
+
+const listTransactions: AgentTool<TimeArg & { category?: string; limit?: number }> = {
   name: 'list_recent_transactions',
   kind: 'finance',
-  description: 'Các giao dịch chi gần nhất tháng này (ngày, danh mục, số tiền). Không có tên cửa hàng.',
+  description:
+    'Các giao dịch chi gần nhất (ngày, danh mục, số tiền), mặc định trong tháng này; truyền period/date/from/to để xem một ngày hay một khoảng khác (vd hôm qua, tuần trước). Không có tên cửa hàng.',
   schema: z
     .object({
+      ...timeArgShape,
       category: optionalCategoryArg,
       limit: z.number().int().min(1).max(10).optional(),
     })
     .strict(),
-  async run({ category, limit = 5 }, { repo, userId, ctx }) {
+  async run({ category, limit = 5, ...time }, env) {
+    const { repo, userId, ctx } = env;
+    const r = rangeFor(time, env, 'this_month')!;
+    const past = pastPart(r, ctx.today);
+    if (!past) return { amounts: [], content: json({ ...timeFields(r), giao_dich: [], ghi_chu: 'Khoảng này chưa tới.' }) };
     const key = category ? resolveCategory(ctx, category).key : null;
-    const txns = (await repo.listTransactions(userId, ctx.periodStart, ctx.today))
+    const txns = (await repo.listTransactions(userId, past.from, past.to))
       .filter((t) => !t.isIncome && (!key || t.category === key))
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, limit);
     const label = (k: string) => ctx.categories.find((c) => c.key === k)?.label ?? k;
     return {
       amounts: txns.map((t) => t.amount),
-      content: json({ giao_dich: txns.map((t) => ({ ngay: t.date, danh_muc: label(t.category), so_tien: money(t.amount) })) }),
+      content: json({ khoang: r.label, giao_dich: txns.map((t) => ({ ngay: t.date, danh_muc: label(t.category), so_tien: money(t.amount) })) }),
     };
   },
 };
@@ -835,14 +928,7 @@ const getStreakStatus: AgentTool<Record<string, never>> = {
     'Streak (chuỗi ngày chi trong mục tiêu ngày): đang được mấy ngày, mục tiêu chi hôm nay, hôm nay đã chi bao nhiêu (không tính Hóa đơn), còn chi được bao nhiêu để giữ streak, mốc huy hiệu kế tiếp. Dùng cho câu hỏi về streak, mục tiêu ngày, "chi thêm bao nhiêu thì mất streak". Chỉ đọc, không trao huy hiệu.',
   schema: z.object({}).strict(),
   async run(_args, { repo, userId, ctx }) {
-    const today = ctx.today;
-    const months = lookbackMonths(today, ctx.cycle);
-    const [txns, override, ...budgets] = await Promise.all([
-      repo.listTransactions(userId, addDays(today, -lookbackDays()), today),
-      repo.getDailyGoal(userId),
-      ...months.map((m) => repo.listBudgets(userId, m)),
-    ]);
-    const s = computeStreak({ today, txns, override, cycle: ctx.cycle, budgets: Object.fromEntries(months.map((m, i) => [m, budgets[i] ?? []])) });
+    const s = computeStreak(await loadStreakInput(repo, userId, ctx.today, ctx.cycle));
     const t = s.today;
     const next = nextMilestone(s.count, s.plan.milestones);
     const base = { streak_ngay: s.count, moc_ke_tiep: next, con_ngay_toi_moc: next === null ? null : next - s.count, ho_so: PROFILE_LABELS[s.plan.profile] };
@@ -1092,6 +1178,7 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   getBudgetOverview,
   getCategoryStatus,
   getSpending,
+  getSpendingPlan,
   listTransactions,
   simulateSpending,
   simulateBudgetChange,

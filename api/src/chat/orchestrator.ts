@@ -2,6 +2,7 @@ import { CHAT_MAX_TURNS, type BudgetAlert, type BudgetChangeStatus, type ChatRes
 import { AgentFailure, runAgent } from '../agent/agent';
 import { fastReply, routeMessage } from '../agent/router';
 import { detectSimAsk, simReply } from './simReply';
+import { detectTimeAsk, timeReply } from './timeReply';
 import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
 import type { Repo } from '../data/types';
@@ -210,6 +211,12 @@ export async function handleChat(
     const fast = isQuickReply(message) || asksCoins ? null : fastReply(message, session.history, ctx, { agent: useAgent });
     // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
     const simAsk = fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message);
+    // Câu hỏi chi tiêu theo mốc thời gian (hôm qua, tuần này, thứ 7 này…): đường code khi không có agent hoặc agent lỗi
+    const timeAsk = fast || simAsk || asksCoins || isQuickReply(message) || routeKind === 'budget_change' || routeKind === 'capture' || routeKind === 'tx_edit' ? null : detectTimeAsk(message, ctx);
+    const byTime = async (): Promise<ChatResult> => {
+      const t = await timeReply(deps.repo, userId, ctx, message, timeAsk!);
+      return { reply: t.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: `time_${timeAsk!.ask}`, usedLlm: false } };
+    };
     if (routeKind === 'capture' || routeKind === 'tx_edit') {
       // Ghi / sửa / xoá khoản chi: code đọc câu và soạn thẻ xem trước; chỉ ghi khi người dùng bấm hoặc trả lời đồng ý.
       for (const t of FAST_STEPS[routeKind] ?? []) status(t);
@@ -275,14 +282,16 @@ export async function handleChat(
         const p: ChatResult =
           routeKind === 'budget_change'
             ? { reply: BUDGET_COMMAND_HINT, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'budget_change', usedLlm: false } }
-            : await runPipeline(OFFLINE_LLM, ctx, message, session.history);
+            : timeAsk
+              ? await byTime()
+              : await runPipeline(OFFLINE_LLM, ctx, message, session.history);
         out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, ms: Date.now() - t0 } };
         fallbackDetail = logDetail(err.detail);
       }
     } else {
       status('Ví đang đọc câu hỏi…');
       status('Đang tra số liệu ngân sách…');
-      out = await runPipeline(deps.llm, ctx, message, session.history);
+      out = timeAsk ? await byTime() : await runPipeline(deps.llm, ctx, message, session.history);
     }
   }
 
