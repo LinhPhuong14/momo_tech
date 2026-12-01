@@ -67,7 +67,8 @@ import type {
 } from '@app/shared';
 import { getSession, saveSession } from './session';
 
-export type TransactionExtra = Pick<CreateTransactionRequest, 'merchant' | 'date' | 'description' | 'suggested_category'>;
+/** confirm_large: đã xác nhận khoản lớn bất thường (sau 409 unusual_amount). */
+export type TransactionExtra = Pick<CreateTransactionRequest, 'merchant' | 'date' | 'description' | 'suggested_category'> & { confirm_large?: boolean };
 
 /** Prod: VITE_API_URL=https://<api>.onrender.com ; dev: rỗng → proxy /api của Vite. */
 const BASE = import.meta.env.VITE_API_URL ?? '';
@@ -78,6 +79,8 @@ export class ApiRequestError extends Error {
     message: string,
     readonly status: number,
     readonly fields: Record<string, string> = {},
+    /** Mã lỗi máy chủ (error.code), vd 'unusual_amount', 'import_duplicates'. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -115,7 +118,7 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 12_000)
   const body = await res.json().catch(() => ({}));
   if (res.status === 401) onUnauthorized?.();
   if (res.status >= 500) throw new NetworkError(body?.error?.message ?? `Lỗi máy chủ ${res.status}`);
-  if (!res.ok) throw new ApiRequestError(body?.error?.message ?? `Lỗi ${res.status}`, res.status, body?.error?.fields);
+  if (!res.ok) throw new ApiRequestError(body?.error?.message ?? `Lỗi ${res.status}`, res.status, body?.error?.fields, body?.error?.code);
   return body as T;
 }
 
@@ -211,7 +214,7 @@ async function chatStream(
     if (!res.ok || !res.body) {
       const body = await res.json().catch(() => ({}));
       if (res.status >= 500) throw new NetworkError(body?.error?.message ?? `Lỗi máy chủ ${res.status}`);
-      throw new ApiRequestError(body?.error?.message ?? `Lỗi ${res.status}`, res.status, body?.error?.fields);
+      throw new ApiRequestError(body?.error?.message ?? `Lỗi ${res.status}`, res.status, body?.error?.fields, body?.error?.code);
     }
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = '';
@@ -292,7 +295,7 @@ export const api = {
   seedDemo: () => call<SeedDemoResponse>('/transactions/seed-demo', { method: 'POST' }),
   /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú (FLOW 2.2). */
   addTransaction: (amount: number, category: CategoryKey, extra: TransactionExtra = {}) =>
-    money<CreateTransactionResponse>('/transactions', { amount, category, ...extra } satisfies CreateTransactionRequest),
+    money<CreateTransactionResponse>('/transactions', { amount, category, ...extra } satisfies CreateTransactionRequest & { confirm_large?: boolean }),
   me: () => call<MeResponse>('/me'),
   updateMe: (name: string) => call<MeResponse>('/me', { method: 'PATCH', body: JSON.stringify({ name }) }),
   /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này. */
@@ -340,12 +343,18 @@ export const api = {
   /** Lịch sử giao dịch của một tháng (mới nhất trước). */
   transactions: (month?: string) => call<TransactionsResponse>(`/transactions${month ? `?month=${month}` : ''}`),
   /** Chỉ khoản của tháng này; merchant/description = '' để xoá. Trả kèm cảnh báo như khi thêm. */
-  updateTransaction: (id: string, body: UpdateTransactionRequest) =>
+  /** version: bản đang sửa (TransactionView.version); khoản đã bị sửa ở nơi khác thì máy chủ trả 409 edit_conflict. */
+  updateTransaction: (id: string, body: UpdateTransactionRequest & { version?: string }) =>
     call<CreateTransactionResponse>(`/transactions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteTransaction: (id: string) => call<void>(`/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** FLOW 1.4 bước 3A: gửi nguyên nội dung file, server đọc lại bằng cùng hàm với bản xem trước. */
-  importTransactions: (csv: string) =>
-    call<ImportTransactionsResponse>('/transactions/import', { method: 'POST', body: csv, headers: { 'content-type': 'text/csv' } }, 30_000),
+  /** duplicates: lựa chọn khi máy chủ báo 409 import_duplicates (bỏ qua dòng đã có / vẫn nhập tất cả). */
+  importTransactions: (csv: string, duplicates?: 'skip' | 'keep') =>
+    call<ImportTransactionsResponse>(
+      `/transactions/import${duplicates ? `?duplicates=${duplicates}` : ''}`,
+      { method: 'POST', body: csv, headers: { 'content-type': 'text/csv' } },
+      30_000,
+    ),
   suggest: (exceeded_category: CategoryKey) =>
     call<ReallocationSuggestResponse>('/reallocation/suggest', post({ exceeded_category })),
   apply: (from_category: CategoryKey, to_category: CategoryKey, transfer_amount: number) =>

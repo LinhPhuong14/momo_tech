@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { formatVND, type CategoryKey, type TransactionsResponse, type TransactionView } from '@app/shared';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import { useApp } from '../app/AppContext';
 import { captureSourceOf } from '../app/voiceLog';
 import { reallocationHref } from '../app/links';
@@ -177,7 +177,24 @@ export function Transactions() {
           periodStart={dash.period?.start}
           onClose={() => setEditing(null)}
           onSubmit={async (amount, category, extra) => {
-            const r = await api.updateTransaction(editing.id, { amount, category, ...extra });
+            let r;
+            try {
+              r = await api.updateTransaction(editing.id, { amount, category, ...extra, version: editing.version });
+            } catch (e) {
+              // Đã sửa ở tab hoặc máy khác (QC 20 kịch bản, S13): tải lại danh sách và nhận phiên bản mới; sheet giữ số
+              // người dùng vừa nhập, bấm Lưu lần nữa là cố ý ghi đè.
+              if (e instanceof ApiRequestError && e.code === 'edit_conflict') {
+                const fresh = await api.transactions(month).catch(() => null);
+                if (fresh) {
+                  setData(fresh);
+                  const now = fresh.items.find((t) => t.id === editing.id);
+                  setEditing(now ?? null);
+                  if (!now) toast('Khoản này vừa bị xoá ở nơi khác.', 'warn');
+                }
+                throw new Error(`${e.message} Danh sách đã tải lại. Bấm Lưu lần nữa để ghi đè bằng nội dung của bạn, hoặc đóng lại để xem bản mới.`);
+              }
+              throw e;
+            }
             await refresh();
             // Sửa làm vượt → mở màn tái phân bổ như khi thêm (US-03 rule 2)
             if (r.alert?.level === 'over') return navigate(reallocationHref(category));
@@ -194,7 +211,7 @@ export function Transactions() {
               label: 'Hoàn tác',
               onClick: async () => {
                 try {
-                  await api.addTransaction(t.amount, t.category, { merchant: t.merchant ?? undefined, date: t.date, description: t.description ?? undefined });
+                  await api.addTransaction(t.amount, t.category, { merchant: t.merchant ?? undefined, date: t.date, description: t.description ?? undefined, confirm_large: true });
                   await refresh();
                   toast('Đã khôi phục khoản chi', 'ok');
                 } catch (e) {

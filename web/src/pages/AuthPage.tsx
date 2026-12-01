@@ -127,6 +127,15 @@ export function AuthPage() {
           </p>
         </div>
 
+        {query.get('expired') === '1' && (
+          <p role="status" className="mt-5 flex items-start gap-2 rounded-well bg-goldsoft px-3 py-2.5 text-[14px] leading-snug text-heading">
+            <Icon name="clock" size={18} className="mt-0.5 shrink-0 text-goldink" duo={false} />
+            <span>
+              <span className="font-semibold">Phiên đăng nhập đã hết hạn.</span> Đăng nhập lại nhé, Ví sẽ mở đúng màn bạn đang xem.
+            </span>
+          </p>
+        )}
+
         <div role="tablist" aria-label="Chọn cách vào" className="mt-6 grid grid-cols-2 gap-1 rounded-[14px] border border-line bg-white p-1 shadow-panel">
           {(['login', 'register'] as const).map((m) => (
             <button

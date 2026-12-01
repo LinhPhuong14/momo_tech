@@ -130,7 +130,7 @@ export function AppShell({ path }: { path: string }) {
     setUnauthorizedHandler(() => {
       clearSession();
       const here = window.location.pathname + window.location.search;
-      navigate(`/auth?redirect=${encodeURIComponent(here)}`, { replace: true });
+      navigate(`/auth?redirect=${encodeURIComponent(here)}&expired=1`, { replace: true });
     });
     return () => setUnauthorizedHandler(null);
   }, []);

@@ -1,7 +1,7 @@
 import type { CaptureSource } from '../app/voiceLog';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatVND, isFixedCost, type CategoryBudgetView, type GroupReasonCode, type CategoryKey, type ParsedTransaction, type ReallocationSuggestResponse, type SimulateSpendResponse, type TransactionView } from '@app/shared';
-import { api, type TransactionExtra } from '../api';
+import { api, ApiRequestError, type TransactionExtra } from '../api';
 import { QuickCapture, SimResult } from './AssistSheet';
 import { GroupGuardNotice, useGroupGuard } from './GroupGuard';
 import { todayVN } from '../demo/time';
@@ -81,12 +81,18 @@ export function AddSheet({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  /** Máy chủ hỏi lại vì số tiền lớn bất thường (409 unusual_amount, QC 20 kịch bản, S17): câu hỏi, và cờ gửi lại kèm xác nhận. */
+  const [large, setLarge] = useState<string | null>(null);
+  const confirmLarge = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [mode, setMode] = useState<'form' | 'words'>('form');
   const [picked, setPicked] = useState(editing);
   const [suggested, setSuggested] = useState<{ key: CategoryKey; label: string } | null>(null);
   const [sim, setSim] = useState<SimulateSpendResponse | null>(null);
   const [simBusy, setSimBusy] = useState(false);
-  const minDate = periodStart ?? `${today.slice(0, 7)}-01`;
+  // Ghi bù được 3 ngày cuối kỳ trước (QC 20 kịch bản, S20; khớp BACKFILL_DAYS ở API).
+  const startOfPeriod = periodStart ?? `${today.slice(0, 7)}-01`;
+  const minDate = shiftDay(startOfPeriod, -BACKFILL_DAYS);
   const smart = assistant && !editing;
   const inputRef = useRef<HTMLInputElement>(null);
   // Chuỗi chung: cảnh báo khi khoản này làm mình vượt hạn mức nhóm lần đầu trong ngày.
@@ -144,11 +150,12 @@ export function AddSheet({
         <QuickCapture categories={categories} today={today} minDate={minDate} onSave={onSaveMany} />
       ) : (
       <form
+        ref={formRef}
         className="mt-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (amount <= 0) return setErr('Nhập số tiền lớn hơn 0đ');
-          if (withDetails && (!date || date > today || date < minDate)) return setErr(periodStart && !periodStart.endsWith('-01') ? 'Chọn ngày từ đầu kỳ này tới hôm nay' : 'Chọn ngày từ đầu tháng này tới hôm nay');
+          if (withDetails && (!date || date > today || date < minDate)) return setErr(`Chọn ngày từ ${minDate.slice(8, 10)}/${minDate.slice(5, 7)} tới hôm nay`);
           setBusy(true);
           setErr(null);
           const extra: TransactionExtra = editing
@@ -161,11 +168,15 @@ export function AddSheet({
                   ...(suggested ? { suggested_category: suggested.key } : {}),
                 }
               : {};
+          if (!editing && confirmLarge.current) extra.confirm_large = true;
+          confirmLarge.current = false;
+          setLarge(null);
           try {
             if (crossing && askEx && !guard!.requested && guard!.exceptionsLeft > 0) await api.requestException({ reason_code: exReason });
             await onSubmit(amount, category, extra);
           } catch (x) {
-            setErr((x as Error).message);
+            if (x instanceof ApiRequestError && x.code === 'unusual_amount') setLarge(x.message);
+            else setErr((x as Error).message);
             setBusy(false);
           }
         }}
@@ -180,7 +191,10 @@ export function AddSheet({
             inputMode="numeric"
             autoComplete="off"
             value={amount ? amount.toLocaleString('vi-VN') : ''}
-            onChange={(e) => setAmount(digits(e.target.value))}
+            onChange={(e) => {
+              setAmount(digits(e.target.value));
+              setLarge(null);
+            }}
             placeholder="0"
             className="num min-w-0 flex-1 bg-transparent text-[32px] font-extrabold tracking-[-0.02em] text-heading outline-none placeholder:text-line"
           />
@@ -247,6 +261,7 @@ export function AddSheet({
                 onChange={(e) => setDate(e.target.value)}
                 className={`num ${field}`}
               />
+              {date && date < startOfPeriod && <span className="mt-1 block text-[12px] font-normal text-goldink">Khoản này tính vào kỳ trước.</span>}
             </label>
             <label className="col-span-2 text-[13px] font-semibold text-body">
               Ghi chú <span className="font-normal">(tùy chọn)</span>
@@ -260,6 +275,36 @@ export function AddSheet({
           <p role="alert" className="mt-3 text-[14px] font-semibold text-danger">
             {err}
           </p>
+        )}
+        {large && (
+          <div role="alertdialog" aria-labelledby="large-q" className="mt-3 rounded-well border border-gold/40 bg-goldsoft p-3">
+            <p id="large-q" className="num text-[14px] font-semibold leading-snug text-heading">
+              {large}
+            </p>
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setLarge(null);
+                  inputRef.current?.focus();
+                  inputRef.current?.select();
+                }}
+                className="press min-h-[44px] rounded-well border border-line bg-white text-[14px] font-bold text-heading hover:border-primary/40"
+              >
+                Sửa số tiền
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  confirmLarge.current = true;
+                  formRef.current?.requestSubmit();
+                }}
+                className="press min-h-[44px] rounded-well bg-primary text-[14px] font-bold text-white hover:bg-accent"
+              >
+                Đúng, vẫn ghi
+              </button>
+            </div>
+          </div>
         )}
         <div className={smart ? 'mt-5 grid grid-cols-[auto_1fr] gap-2' : 'mt-5'}>
           {smart && (
@@ -415,4 +460,13 @@ export function ReallocSheet({
       )}
     </SheetFrame>
   );
+}
+
+/** Số ngày trước đầu kỳ vẫn ghi bù được (giống BACKFILL_DAYS ở API). */
+const BACKFILL_DAYS = 3;
+/** Cộng / trừ ngày cho chuỗi 'YYYY-MM-DD' (tính theo UTC, không lệch múi giờ). */
+function shiftDay(date: string, n: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }

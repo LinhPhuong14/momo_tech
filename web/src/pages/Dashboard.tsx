@@ -269,7 +269,8 @@ function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isP
       {isPast ? (
         <BackToNow onClick={onBack} />
       ) : (
-        <div className="scroll-fade-x no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
+        <div className="mt-4 flex flex-wrap gap-2">
+          {/* Xuống dòng thay vì cuộn ngang: chữ phóng to 200% vẫn thấy đủ các nút (QC 20 kịch bản, S4). */}
           <QuickAction icon="plus" label="Thêm chi tiêu" onClick={onAdd} strong />
           <QuickAction icon="chat" label="Hỏi trợ lý" tone="mint" onClick={() => navigate('/chat')} />
           <QuickAction icon="tag" label="Gợi ý chi tiêu" tone="gold" onClick={() => navigate('/suggestions')} />

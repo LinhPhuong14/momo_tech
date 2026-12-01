@@ -51,7 +51,7 @@ export function Settings() {
               onImported={async (r) => {
                 await refresh();
                 setCsv(null);
-                toast(`Đã nhập ${r.added} giao dịch`, 'ok', { label: 'Xem', onClick: () => navigate(r.months.length === 1 && r.months[0] !== dash?.month ? `/transactions?month=${r.months[0]}` : '/transactions') });
+                toast(`Đã nhập ${r.added.toLocaleString('vi-VN')} giao dịch${r.skipped ? `, bỏ qua ${r.skipped.toLocaleString('vi-VN')} dòng đã có` : ''}`, 'ok', { label: 'Xem', onClick: () => navigate(r.months.length === 1 && r.months[0] !== dash?.month ? `/transactions?month=${r.months[0]}` : '/transactions') });
               }}
             />
           </div>

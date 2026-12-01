@@ -9,7 +9,7 @@ import { Landing } from './pages/Landing';
 import { HowItWorks } from './pages/HowItWorks';
 import { NotFound } from './pages/NotFound';
 import { Redirect, useLocation } from './router';
-import { getSession } from './session';
+import { adoptDemoSession, getSession, sessionJustExpired } from './session';
 import './fonts.css';
 import './index.css';
 
@@ -37,7 +37,8 @@ function App() {
 
   if (path === '/auth') return <AuthPage />;
   if (route) {
-    if (!getSession()) return <Redirect to={`/auth?redirect=${encodeURIComponent(path + search)}`} />;
+    if (!getSession() && !adoptDemoSession())
+      return <Redirect to={`/auth?redirect=${encodeURIComponent(path + search)}${sessionJustExpired() ? '&expired=1' : ''}`} />;
     return <AppShell path={path} />;
   }
   if (path === '/demo' || path.startsWith('/demo/')) return <DemoApp />;

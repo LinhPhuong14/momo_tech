@@ -3,6 +3,9 @@
  * - Đăng nhập trong app (/auth): localStorage, sống theo hạn JWT (7 ngày), đúng FLOW 1.
  * - Bản sao demo của /demo: sessionStorage, mỗi tab một tài khoản riêng (Change Boundaries #7).
  * Tab nào có sessionStorage thì dùng nó trước.
+ * - Phiên demo còn được chép một bản ở localStorage (DEMO_COPY). Tab mới mở thẳng một màn trong app (vd /dashboard)
+ *   mà chưa có phiên thì nhận bản này (adoptDemoSession), khỏi phải đăng nhập lại (QC 20 kịch bản, S13). /demo vẫn
+ *   tạo bản sao riêng cho từng tab; /auth và trang giới thiệu không tự nhận bản này.
  */
 export interface SessionUser {
   id: string;
@@ -16,6 +19,10 @@ export interface Session {
 
 const TOKEN = 'token';
 const USER = 'user';
+const DEMO_COPY = 'demo_session';
+/** Lần đọc gần nhất vừa bỏ một token đã hết hạn: trang đăng nhập nói rõ "phiên đã hết hạn". */
+let dropped = false;
+export const sessionJustExpired = () => dropped;
 
 /** exp (giây) trong payload JWT; null nếu không đọc được. */
 function expOf(token: string): number | null {
@@ -35,6 +42,7 @@ function read(store: Storage): Session | null {
   if (exp === null || exp * 1000 <= Date.now()) {
     store.removeItem(TOKEN);
     store.removeItem(USER);
+    if (exp !== null) dropped = true;
     return null;
   }
   let user: SessionUser | null = null;
@@ -60,6 +68,27 @@ export function saveSession(token: string, user: SessionUser | null, persist: bo
   store.setItem(TOKEN, token);
   if (user) store.setItem(USER, JSON.stringify(user));
   else store.removeItem(USER);
+  if (persist) localStorage.removeItem(DEMO_COPY);
+  else localStorage.setItem(DEMO_COPY, JSON.stringify({ token, user }));
+}
+
+/** Tab chưa có phiên: nhận bản sao phiên demo gần nhất (còn hạn) vào phiên của tab này. */
+export function adoptDemoSession(): boolean {
+  type Copy = { token?: string; user?: SessionUser | null };
+  let copy: Copy | null;
+  try {
+    copy = JSON.parse(localStorage.getItem(DEMO_COPY) ?? 'null') as Copy | null;
+  } catch {
+    copy = null;
+  }
+  const exp = copy?.token ? expOf(copy.token) : null;
+  if (!copy?.token || exp === null || exp * 1000 <= Date.now()) {
+    localStorage.removeItem(DEMO_COPY);
+    return false;
+  }
+  sessionStorage.setItem(TOKEN, copy.token);
+  if (copy.user) sessionStorage.setItem(USER, JSON.stringify(copy.user));
+  return true;
 }
 
 /** Đổi thông tin user trong phiên đang dùng (đổi tên), giữ nguyên token và nơi lưu. */
@@ -73,4 +102,5 @@ export function clearSession() {
     s.removeItem(TOKEN);
     s.removeItem(USER);
   }
+  localStorage.removeItem(DEMO_COPY);
 }

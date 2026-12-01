@@ -326,7 +326,8 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
           <p className="num mt-1.5 text-[12px] text-body">
             Đã chi {formatVND(dash.totalSpent)} / {formatVND(dash.totalLimit)}
           </p>
-          <div className="scroll-fade-x no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
+          <div className="mt-4 flex flex-wrap gap-2">
+            {/* Xuống dòng thay vì cuộn ngang: chữ phóng to 200% vẫn thấy đủ các nút (QC 20 kịch bản, S4). */}
             <QuickAction icon="plus" label="Thêm chi tiêu" onClick={onAdd} strong />
             <QuickAction icon="chat" label="Hỏi trợ lý" tone="mint" onClick={onChat} />
             <QuickAction icon="refresh" label="Đặt lại dữ liệu mẫu" tone="gold" onClick={onReset} />

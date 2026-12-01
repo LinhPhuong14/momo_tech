@@ -80,11 +80,11 @@ const ACTION_TONE: Record<ActionTone, { pill: string; icon: string }> = {
 export function QuickAction({ icon, label, onClick, strong = false, tone }: { icon: string; label: string; onClick: () => void; strong?: boolean; tone?: ActionTone }) {
   const t = ACTION_TONE[tone ?? (strong ? 'primary' : 'blush')];
   return (
-    <button onClick={onClick} className={`press group inline-flex h-12 shrink-0 items-center gap-2 rounded-full pl-1.5 pr-4 text-[14px] font-semibold transition-[filter] hover:brightness-[1.03] ${t.pill}`}>
-      <span className={`grid h-9 w-9 place-items-center rounded-full shadow-[0_2px_6px_-2px_rgba(107,0,64,0.2)] ${t.icon}`}>
+    <button onClick={onClick} className={`press group inline-flex min-h-12 max-w-full items-center gap-2 rounded-full py-1.5 pl-1.5 pr-4 text-left text-[14px] font-semibold leading-tight transition-[filter] hover:brightness-[1.03] ${t.pill}`}>
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full shadow-[0_2px_6px_-2px_rgba(107,0,64,0.2)] ${t.icon}`}>
         <Icon name={icon} size={18} />
       </span>
-      <span className="whitespace-nowrap">{label}</span>
+      <span className="min-w-0">{label}</span>
     </button>
   );
 }

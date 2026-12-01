@@ -25,7 +25,7 @@ export function useToasts(duration?: number) {
     (text, tone = 'info', action) => {
       const id = ++nextId.current;
       setToasts((t) => [...t.slice(-1), { id, text, tone, action }]);
-      const ms = duration ?? (tone === 'warn' || action ? 5000 : 3000); // có nút (Hoàn tác, Xem gợi ý) thì giữ lâu hơn để kịp bấm
+      const ms = duration ?? (action?.label === 'Hoàn tác' ? 10_000 : tone === 'warn' || action ? 5000 : 3000); // Hoàn tác xoá: 10 giây (QC 20 kịch bản, S17) // có nút (Hoàn tác, Xem gợi ý) thì giữ lâu hơn để kịp bấm
       setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
     },
     [duration],
