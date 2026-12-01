@@ -51,9 +51,24 @@ export async function timeReply(repo: Repo, userId: string, ctx: FinanceContext,
       parts.push(`gồm ${formatVND(s.total - s.fixed)} chi thường ngày và ${formatVND(s.fixed)} hóa đơn cố định`);
     }
     const top = !cat && s.byCategory.length > 1 ? s.byCategory[0] : undefined;
+    // "Mấy bữa nay ăn nhiều quá" (AG-027): so với cùng số ngày ngay trước đó để có căn cứ "nhiều" hay không
+    let compare = '';
+    const extra: number[] = [];
+    if (r.scope === 'range' && past.to === ctx.today && rangeDays(past) >= 3 && rangeDays(past) <= 31) {
+      const n = rangeDays(past);
+      const prev = await spendingIn(repo, userId, { from: addDays(past.from, -n), to: addDays(past.from, -1) }, ctx.periodStart, cat?.key ?? null);
+      if (prev.total > 0) {
+        const diff = s.total - prev.total;
+        compare =
+          Math.abs(diff) < prev.total * 0.1
+            ? ` Gần bằng ${n} ngày trước đó (${formatVND(prev.total)}).`
+            : ` ${diff > 0 ? 'Nhiều' : 'Ít'} hơn ${n} ngày trước đó ${formatVND(Math.abs(diff))} (khi đó ${formatVND(prev.total)}).`;
+        extra.push(prev.total, Math.abs(diff));
+      } else compare = ` ${n} ngày trước đó bạn chưa ghi khoản nào${cat ? ` cho ${cat.label}` : ''}.`;
+    }
     return {
-      reply: `${parts.join(', ')}.${top ? ` Nhiều nhất là ${label(top[0])}: ${formatVND(top[1])}.` : ''}`,
-      amounts: [s.total, s.beforePeriod, s.fixed, s.total - s.fixed, ...(top ? [top[1]] : [])],
+      reply: `${parts.join(', ')}.${top ? ` Nhiều nhất là ${label(top[0])}: ${formatVND(top[1])}.` : ''}${compare}`,
+      amounts: [s.total, s.beforePeriod, s.fixed, s.total - s.fixed, ...(top ? [top[1]] : []), ...extra],
     };
   }
 

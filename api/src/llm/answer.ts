@@ -32,11 +32,12 @@ export function templateAnswer(ctx: FinanceContext, intent: Pick<IntentResult, '
   }
   const over = ctx.categories.filter((c) => c.remaining !== null && c.remaining < 0);
   const near = ctx.categories.filter((c) => c.pct !== null && c.pct >= 0.9 && (c.remaining ?? 0) >= 0);
+  // Nói tên mục và số còn/vượt, không chỉ liệt kê nhãn (QC 01/12, AG-002)
   const watch =
     over.length > 0
-      ? ` Đang vượt: ${over.map((c) => c.label).join(', ')}.`
+      ? ` Đang vượt: ${over.map((c) => `${c.label} (vượt ${formatVND(-(c.remaining ?? 0))})`).join(', ')}.`
       : near.length > 0
-        ? ` Sắp hết: ${near.map((c) => c.label).join(', ')}.`
+        ? ` ${near.map((c) => `${c.label} sắp hết, chỉ còn ${formatVND(c.remaining ?? 0)}`).join('; ')}.`
         : '';
   if (intent.topic === 'saving_tips') {
     const loose = [...ctx.categories]
@@ -47,7 +48,11 @@ export function templateAnswer(ctx: FinanceContext, intent: Pick<IntentResult, '
       loose ? ` Muốn để dành thêm, bạn bớt chi ở ${loose.label} (mục dự phòng) trước.` : ''
     }`;
   }
-  return `Tháng này bạn đã chi ${formatVND(ctx.totalSpent)} / ${formatVND(ctx.totalLimit)}, còn lại ${formatVND(ctx.totalRemaining)}.${watch}`;
+  const head =
+    ctx.totalRemaining >= 0
+      ? `Tháng này bạn còn ${formatVND(ctx.totalRemaining)} (đã chi ${formatVND(ctx.totalSpent)} trên ${formatVND(ctx.totalLimit)}).`
+      : `Tháng này bạn đã chi ${formatVND(ctx.totalSpent)}, vượt ngân sách ${formatVND(-ctx.totalRemaining)}.`;
+  return `${head}${watch}${over.length > 0 || near.length > 0 ? ' Bạn muốn mình xem mục nào tiếp?' : ''}`;
 }
 
 export interface AnswerOutcome {

@@ -228,3 +228,59 @@ export function tipsReply(ctx: FinanceContext): { reply: string; amounts: number
     amounts: [top.spent, cut],
   };
 }
+
+/** Cách xưng hô người dùng đã dùng ở lượt trước trong phiên ("Chú muốn biết…" rồi "hạn mức là gì vậy cháu"). */
+export function addressFromHistory(history: { role: string; content: string }[]): 'chú' | 'cô' | 'bác' | null {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i]!;
+    if (m.role !== 'user') continue;
+    const a = addressOf(m.content);
+    if (a) return a;
+  }
+  return null;
+}
+
+// ───────── "Tại sao lại vậy" ─────────
+
+const WHY = /^(ua |the |vay )?(tai sao|vi sao|sao)( lai)?( the| vay| the nhi| nhi| a| ha| ta)*$|^(la sao|sao ky vay|sao ky the)( vay| a| ha)*$/;
+
+export function isWhy(message: string): boolean {
+  return WHY.test(normalizeVN(message).replace(/[!?.,…]+$/g, '').trim());
+}
+
+/**
+ * Hỏi "tại sao" trống không (AG-049): dựa vào câu trả lời trước. Câu trước nhắc một danh mục thì giải thích bằng số của
+ * danh mục đó; không thì hỏi lại đang thắc mắc con số nào.
+ */
+export function whyReply(ctx: FinanceContext, lastAssistant: string | null): { reply: string; amounts: number[] } {
+  const said = lastAssistant ? normalizeVN(lastAssistant) : '';
+  const c = said ? ctx.categories.find((x) => x.limit !== null && said.includes(normalizeVN(x.label))) : undefined;
+  if (c && c.limit !== null) {
+    const rem = c.remaining ?? 0;
+    return rem < 0
+      ? {
+          reply: `${c.label} vượt vì kỳ này bạn đã chi ${formatVND(c.spent)}, trong khi hạn mức là ${formatVND(c.limit)}, nên lố ${formatVND(-rem)}. Bạn muốn xem các khoản ${c.label} tuần này không? Hỏi "${c.label.toLowerCase()} tuần này chi bao nhiêu" nhé.`,
+          amounts: [c.spent, c.limit, -rem],
+        }
+      : {
+          reply: `${c.label}: kỳ này bạn đã chi ${formatVND(c.spent)} trên hạn mức ${formatVND(c.limit)}, còn ${formatVND(rem)}. Mức mỗi ngày là phần còn lại chia đều cho ${ctx.daysLeft} ngày tới hết kỳ. Bạn thắc mắc chỗ nào thì nói mình nhé.`,
+          amounts: [c.spent, c.limit, rem],
+        };
+  }
+  return { reply: 'Bạn đang hỏi về con số nào ạ? Bạn nói rõ, ví dụ "vì sao ăn uống vượt", mình giải thích từng bước.', amounts: [] };
+}
+
+// ───────── "Muốn tiết kiệm 1 triệu tháng này" ─────────
+
+const SAVE = /\b(tiet kiem|de danh|danh ra|de ra|du ra|gom)\b/;
+
+/** Số tiền và số tháng của mục tiêu để dành; `current` = trong kỳ này (cắt từ phần còn lại), không thì từ kỳ sau. */
+export function savingsAsk(message: string): { amount: number; months: number; current: boolean } | null {
+  const n = normalizeVN(message).replace(/[!?.,…]+$/g, '').trim();
+  if (!SAVE.test(n) || /\b(neu|gia su|la gi)\b/.test(n)) return null;
+  const amount = parseMoney(message.replace(/\d+\s*(tháng|thang)/giu, ' '));
+  if (!amount || amount < 50_000) return null;
+  const m = /\b(\d{1,2}) thang\b/.exec(n);
+  const months = m ? Math.min(24, Math.max(1, Number(m[1]))) : 1;
+  return { amount, months, current: months === 1 && !/\b(thang sau|thang toi|ky sau)\b/.test(n) };
+}

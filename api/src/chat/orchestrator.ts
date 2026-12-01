@@ -1,7 +1,7 @@
 import { CHAT_MAX_TURNS, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
-import { fastReply, routeMessage } from '../agent/router';
-import { addressOf, withAddress } from './everyday';
+import { adviceFast, fastReply, routeMessage } from '../agent/router';
+import { addressFromHistory, addressOf, isAdvice, isWhy, whyReply, withAddress } from './everyday';
 import { detectSimAsk, simReply } from './simReply';
 import { detectTimeAsk, timeReply } from './timeReply';
 import type { AgentEvent } from '../agent/stream';
@@ -205,7 +205,7 @@ export async function handleChat(
     };
   } else {
     const ctx = await buildFinanceContext(deps.repo, userId);
-    const routeKind = isQuickReply(message) ? null : routeMessage(message, session.history);
+    const routeKind = isQuickReply(message) ? null : routeMessage(message, session.history, { agent: useAgent });
     // Router: câu không cần function calling (chào, lệnh ghi, đổi ngân sách đọc được, gợi ý rõ ràng, ngoài phạm vi) →
     // trả lời ngay, không gọi LLM.
     const asksCoins = !isQuickReply(message) && COINS_ASK.test(normalizeVN(message)) && routeKind !== 'care';
@@ -217,6 +217,26 @@ export async function handleChat(
     const byTime = async (): Promise<ChatResult> => {
       const t = await timeReply(deps.repo, userId, ctx, message, timeAsk!);
       return { reply: t.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: `time_${timeAsk!.ask}`, usedLlm: false } };
+    };
+    /**
+     * Không có agent hoặc agent lỗi: các câu cần ngữ cảnh mà pipeline cũ hay từ chối (QC 01/12: AG-005, AG-018, AG-049,
+     * "đồng ý" khi không có gì chờ xác nhận) được trả lời bằng code trước khi rơi về pipeline.
+     */
+    const offline = async (llm: LlmGateway): Promise<ChatResult> => {
+      if (timeAsk) return byTime();
+      const route = (r: string, reply: string, extra: Partial<ChatResult> = {}): ChatResult => ({ reply, intent: 'financial_query', recommendation_cards: null, ...extra, debug: { mode: 'fast', route: r, usedLlm: false } });
+      if (!pendingId && confirmationOf(message)) {
+        return route('nothing_pending', confirmationOf(message) === 'yes' ? 'Hiện không có thay đổi nào đang chờ bạn xác nhận. Bạn muốn mình làm gì tiếp, ví dụ xem tháng này còn bao nhiêu?' : 'Được, mình không đổi gì cả. Cần gì bạn cứ hỏi nhé.');
+      }
+      if (isAdvice(message)) {
+        const a = adviceFast(ctx, message);
+        return route('advice', a.reply, { budget_change: a.budgetChange ?? null });
+      }
+      if (isWhy(message)) {
+        const last = [...session.history].reverse().find((m) => m.role === 'assistant');
+        return route('why', whyReply(ctx, last?.content ?? null).reply);
+      }
+      return runPipeline(llm, ctx, message, session.history);
     };
     if (routeKind === 'capture' || routeKind === 'tx_edit') {
       // Ghi / sửa / xoá khoản chi: code đọc câu và soạn thẻ xem trước; chỉ ghi khi người dùng bấm hoặc trả lời đồng ý.
@@ -283,22 +303,20 @@ export async function handleChat(
         const p: ChatResult =
           routeKind === 'budget_change'
             ? { reply: BUDGET_COMMAND_HINT, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'budget_change', usedLlm: false } }
-            : timeAsk
-              ? await byTime()
-              : await runPipeline(OFFLINE_LLM, ctx, message, session.history);
+            : await offline(OFFLINE_LLM);
         out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, ms: Date.now() - t0 } };
         fallbackDetail = logDetail(err.detail);
       }
     } else {
       status('Ví đang đọc câu hỏi…');
       status('Đang tra số liệu ngân sách…');
-      out = timeAsk ? await byTime() : await runPipeline(deps.llm, ctx, message, session.history);
+      out = await offline(deps.llm);
     }
   }
 
   // Người dùng tự xưng chú/cô/bác: câu do code soạn gọi lại đúng như vậy (QC 01/12, AG-015). Câu của agent đã được dặn
   // trong prompt và có thể đã phát trực tiếp từng chữ, nên không sửa sau.
-  if ((out.debug as { mode?: string }).mode !== 'agent') out.reply = withAddress(out.reply, addressOf(message));
+  if ((out.debug as { mode?: string }).mode !== 'agent') out.reply = withAddress(out.reply, addressOf(message) ?? addressFromHistory(session.history));
   if (out.budget_change) out.budget_change = sealProposal(proposalSecret(deps), userId, out.budget_change);
   if (out.tx_change) out.tx_change = sealTx(proposalSecret(deps), userId, out.tx_change);
   deps.sessions.record(session, message, out.reply);
