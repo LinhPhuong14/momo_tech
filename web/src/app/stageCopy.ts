@@ -101,3 +101,25 @@ export const DEMO_STAGE_COPY: StageCopy = {
     { icon: 'chat', title: 'Trợ lý', body: 'Hỏi "Ngân sách tháng này?" hoặc "Hôm nay ăn gì với 150k?".' },
   ],
 };
+
+/** Chú thích hai bên khung máy ở /auth, theo tab đăng nhập hoặc tạo tài khoản. */
+export const AUTH_STAGE_COPY: Record<'login' | 'register', StageCopy> = {
+  login: {
+    title: 'Sổ chi tiêu của bạn, mở lại đúng chỗ cũ',
+    caption: 'Đăng nhập để xem tháng này còn bao nhiêu, chuỗi ngày đang ở đâu và trò chuyện với Ví bằng chính số liệu của bạn.',
+    tips: [
+      { icon: 'users', title: 'Chưa có tài khoản?', body: 'Dùng tài khoản mẫu bên dưới: mỗi lần vào là một bản sao dữ liệu riêng, thử thoải mái.' },
+      { icon: 'utensils', title: 'Minh Anh', body: 'Vừa ăn lẩu 390.000đ, Ăn uống vượt hạn mức. Xem Ví gợi ý cân lại ngân sách.' },
+      { icon: 'flame', title: 'Quang Huy', body: '6 ngày liền chi đúng mục tiêu. Giữ thêm hôm nay là lên 7 ngày.' },
+    ],
+  },
+  register: {
+    title: 'Chưa tới một phút để bắt đầu',
+    caption: 'Tạo tài khoản rồi đặt ngân sách tháng theo ngày lương của bạn. Ví chia sẵn theo danh mục, bạn chỉnh lại cho vừa.',
+    tips: [
+      { icon: 'calendar', title: 'Kỳ theo ngày lương', body: 'Tháng chi tiêu bắt đầu từ ngày bạn nhận lương, không phải ngày 1.' },
+      { icon: 'tag', title: 'Danh mục quen thuộc', body: 'Ăn uống, di chuyển, mua sắm, giải trí, hóa đơn. Thêm danh mục riêng khi cần.' },
+      { icon: 'lock', title: 'Số liệu là của bạn', body: 'Trợ lý chỉ đọc số tổng, không gửi tên, email hay tên nơi chi đi đâu.' },
+    ],
+  },
+};
