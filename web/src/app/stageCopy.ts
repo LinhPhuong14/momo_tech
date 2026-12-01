@@ -30,7 +30,7 @@ export const STAGE_COPY: Record<string, StageCopy> = {
     caption: 'Ví mô phỏng tới cuối kỳ theo nhịp chi của chính bạn: cuối tuần, ngày sau lương, ngày không chi. Nhắn "bớt ăn uống 20%" hay "mua tai nghe 2 triệu ngày 20" là thấy kết quả đổi ngay.',
     tips: [
       { icon: 'chat', title: 'Hỏi bằng lời hoặc chạm gợi ý', body: 'Mỗi lần thử, Ví trả thẻ trước và sau: dự kiến chi, còn dư hay vượt, khả năng giữ trong ngân sách.' },
-      { icon: 'calendar', title: 'Kỳ lương này và kỳ lương sau', body: 'Kỳ sau chưa đặt ngân sách thì Ví ước theo chi thực tế 3 kỳ gần nhất và nói rõ điều đó.' },
+      { icon: 'calendar', title: 'Tới cuối kỳ lương này', body: 'Đường dự báo trên biểu đồ đổi ngay theo câu bạn nhắn, đường mờ là dự báo trước khi thay đổi.' },
       { icon: 'trend', title: 'Bật Tự cập nhật', body: 'Tài khoản demo có khoản chi mới theo khung giờ, cứ 15 giây một lần; mô phỏng tính lại ngay.' },
     ],
   },

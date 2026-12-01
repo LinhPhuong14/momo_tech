@@ -11,7 +11,8 @@ import { useListen } from '../voice/useSpeech';
 import { SCEN_KEY } from '../app/simScenario';
 
 /**
- * /simulate: mô phỏng tới cuối kỳ theo nhịp tiêu dùng, thao tác bằng trò chuyện với Ví (cả Kỳ này và Kỳ tới).
+ * /simulate: mô phỏng tới cuối kỳ lương này theo nhịp tiêu dùng, thao tác bằng trò chuyện với Ví. Chỉ một kỳ (Linh duyệt
+ * 01/12): kỳ lương sau để màn Gợi ý ngân sách kỳ sau lo; API vẫn nhận target=next.
  * - Trên: chọn kỳ, kết quả chính và biểu đồ thu gọn (chạm để mở đầy đủ: thực tế xám, dự báo tím có dải 10–90%,
  *   mức chi thường lệ, ngân sách). Dưới đó là các thay đổi đang áp dụng, bỏ được từng cái.
  * - Dưới: hội thoại. Chạm gợi ý nhanh hoặc nhắn/nói ("bớt ăn uống 20%", "mua tai nghe 2 triệu ngày 20"); Ví trả lời
@@ -113,7 +114,7 @@ const nextId = () => ++msgSeq;
 
 export function Simulate() {
   const { toast, refresh } = useApp();
-  const [target, setTarget] = useState<'current' | 'next'>('current');
+  const target = 'current' as const;
   const [model, setModel] = useState<SimModel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scen, setScen] = useState<Scen>(EMPTY);
@@ -143,7 +144,7 @@ export function Simulate() {
       m.target === 'next'
         ? `Kỳ lương sau (${span}): nếu chi như mấy ngày qua, bạn sẽ chi khoảng ${formatVND(base.projected)}${budget !== null ? `, trong khi ngân sách là ${formatVND(budget)}` : ''}.`
         : days === 0
-          ? `Hôm nay là ngày cuối kỳ lương (${span}). Bạn đã chi ${formatVND(base.spentSoFar)}${budget !== null ? `, ngân sách là ${formatVND(budget)}` : ''}. Chọn "Kỳ lương sau" để thử tiếp.`
+          ? `Hôm nay là ngày cuối kỳ lương (${span}). Bạn đã chi ${formatVND(base.spentSoFar)}${budget !== null ? `, ngân sách là ${formatVND(budget)}` : ''}. Từ mai Ví sẽ mô phỏng cho kỳ lương mới.`
           : `Còn ${days} ngày nữa là hết kỳ lương (${span}). Bạn đã chi ${formatVND(base.spentSoFar)}. Nếu cứ chi như vậy, cuối kỳ sẽ khoảng ${formatVND(base.projected)}${budget !== null ? `, trong khi ngân sách là ${formatVND(budget)}` : ''}.`;
     const tail =
       base.savingsAmount === null ? '' : base.savingsAmount >= 0 ? ` Có thể còn dư khoảng ${formatVND(base.savingsAmount)}.` : ` Như vậy là vượt khoảng ${formatVND(-base.savingsAmount)}.`;
@@ -173,11 +174,6 @@ export function Simulate() {
       setError((e as Error).message);
     }
   };
-  const switchTo = (t: 'current' | 'next') => {
-    if (t === target) return;
-    setTarget(t);
-    void load(t);
-  };
   useEffect(() => {
     void load('current');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -190,6 +186,7 @@ export function Simulate() {
   }, [msgs.length, asking]);
 
   const base = useMemo(() => (model ? runSim(model) : null), [model]);
+  const baseView = useMemo(() => (model ? runSim(model, undefined, undefined, { categorySeries: view === 'total' ? [] : [view] }) : null), [model, view]);
   const res = useMemo(() => (model ? runSim(model, toScenario(scen), undefined, { categorySeries: view === 'total' ? [] : [view] }) : null), [model, scen, view]);
   const resRef = useRef<SimResult | null>(null);
   resRef.current = res;
@@ -202,6 +199,8 @@ export function Simulate() {
     const next = f(scen);
     const after = runSim(model, toScenario(next));
     setScen(next);
+    // Biểu đồ phía trên mở ra để người dùng thấy đường dự báo đổi theo câu vừa nhắn (Linh duyệt 01/12)
+    if (!isEmpty(next)) setChartOpen(true);
     const id = nextId();
     const limitsChanged = Object.values(next.limitDelta).some((v) => v !== 0);
     push({ id: nextId(), role: 'user', text: said }, { id, role: 'vi', text: '', chips: understood, compare: { before: snapOf(res), after: snapOf(after) }, pending: true, applyLimits: limitsChanged });
@@ -410,6 +409,13 @@ export function Simulate() {
     ? (res.catDays[catView.key] ?? []).map((d) => ({ date: d.date, actual: d.actual, mid: d.cumExpected, low: d.cumLow, high: d.cumHigh }))
     : res.days.map((d) => ({ date: d.date, actual: d.actual !== null, mid: d.cumExpected, low: d.cumLow, high: d.cumHigh }));
   const bench = catView ? (res.catBenchmark[catView.key] ?? []) : res.benchmark;
+  // Đường "trước khi thay đổi": dự báo theo nhịp hiện tại, vẽ mờ để thấy kịch bản kéo đường lên hay xuống bao nhiêu
+  const ghost =
+    isEmpty(scen) || !baseView
+      ? null
+      : catView
+        ? (baseView.catDays[catView.key] ?? []).map((d) => d.cumExpected)
+        : baseView.days.map((d) => d.cumExpected);
   const budgetLine = catView ? (res.categories.find((c) => c.key === catView.key)?.limit ?? null) : res.flexibleBudget;
   const save = res.savingsAmount;
 
@@ -430,21 +436,8 @@ export function Simulate() {
         }
       />
 
-      {/* Phần cố định: kỳ, kết quả chính, biểu đồ thu gọn, kịch bản đang áp dụng. */}
+      {/* Phần cố định: kết quả chính, biểu đồ thu gọn, kịch bản đang áp dụng. */}
       <div className="shrink-0 space-y-2 px-4 pb-2 pt-1">
-        <div role="radiogroup" aria-label="Kỳ mô phỏng" className="grid grid-cols-2 gap-1 rounded-full bg-well p-1">
-          {(['current', 'next'] as const).map((t) => (
-            <button
-              key={t}
-              role="radio"
-              aria-checked={target === t}
-              onClick={() => switchTo(t)}
-              className={`min-h-[36px] rounded-full text-[14px] font-semibold transition-colors ${target === t ? 'bg-white text-primary shadow-panel' : 'text-body hover:text-heading'}`}
-            >
-              {t === 'current' ? 'Kỳ lương này' : 'Kỳ lương sau'}
-            </button>
-          ))}
-        </div>
 
         <section className="rounded-panel bg-white px-3.5 py-3 shadow-panel" aria-live="polite" aria-label="Kết quả mô phỏng">
           <button onClick={() => setChartOpen((v) => !v)} aria-expanded={chartOpen} className="flex w-full items-center gap-3 text-left">
@@ -487,10 +480,11 @@ export function Simulate() {
                   <Icon name="chevron-down" size={13} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-body" />
                 </label>
               </div>
-              <ForecastChart series={series} bench={bench} budget={budgetLine} today={model.period.today} />
+              <ForecastChart series={series} bench={bench} budget={budgetLine} today={model.period.today} ghost={ghost} />
               <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-body">
                 <Legend swatch="h-0.5 w-4 rounded bg-heading/50" text="Đã chi" />
-                <Legend swatch="h-0.5 w-4 rounded bg-primary" text="Dự báo" />
+                <Legend swatch="h-0.5 w-4 rounded bg-primary" text={ghost ? 'Dự báo theo kịch bản' : 'Dự báo'} />
+                {ghost && <Legend swatch="h-0.5 w-4 rounded bg-body/30" text="Trước khi thay đổi" />}
                 <Legend swatch="w-4 border-t border-dashed border-body" text="Mức chi thường lệ" />
                 {budgetLine !== null && <Legend swatch="w-4 border-t-2 border-dashed border-danger" text={model.budgetSource === 'projected' ? 'Ngân sách ước' : 'Ngân sách'} />}
               </p>
@@ -744,12 +738,25 @@ interface Pt {
  * Biểu đồ cộng dồn một đường liền: thực tế (xám) từ đầu kỳ tới hôm nay, nối tiếp dự báo (tím, nét đứt, dải 10–90%) từ
  * hôm nay tới cuối kỳ; đường mức chi thường lệ (nét chấm) và ngân sách (đỏ). Trục ngày theo lịch thật.
  */
-function ForecastChart({ series, bench, budget, today }: { series: Pt[]; bench: { date: string; cum: number }[]; budget: number | null; today: string }) {
+function ForecastChart({
+  series,
+  bench,
+  budget,
+  today,
+  ghost = null,
+}: {
+  series: Pt[];
+  bench: { date: string; cum: number }[];
+  budget: number | null;
+  today: string;
+  /** Dự báo cộng dồn trước khi áp kịch bản (cùng số ngày với series), null khi chưa thử gì. */
+  ghost?: number[] | null;
+}) {
   const W = 320;
   const H = 168;
   const P = { l: 4, r: 40, t: 10, b: 30 };
   if (series.length === 0) return null;
-  const max = Math.max(budget ?? 0, ...series.map((d) => d.high), ...bench.map((b) => b.cum)) * 1.06 || 1;
+  const max = Math.max(budget ?? 0, ...series.map((d) => d.high), ...bench.map((b) => b.cum), ...(ghost ?? [])) * 1.06 || 1;
   const n = series.length;
   const x = (i: number) => P.l + (i / Math.max(1, n - 1)) * (W - P.l - P.r);
   const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b);
@@ -780,7 +787,7 @@ function ForecastChart({ series, bench, budget, today }: { series: Pt[]; bench: 
     .filter(({ i }) => !(ti >= 0 && i !== ti && Math.abs(i - ti) <= 3));
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`Biểu đồ chi cộng dồn: dự kiến cuối kỳ ${formatVND(last.mid)}${budget ? `, ngân sách ${formatVND(budget)}` : ''}`}>
-      {band && <path d={band} fill="#A50064" fillOpacity={0.1} />}
+      {band && <path className="sim-morph" d={band} fill="#A50064" fillOpacity={0.1} />}
       {budget !== null && (
         <g>
           <line x1={P.l} x2={W - P.r} y1={y(budget)} y2={y(budget)} stroke="#E53935" strokeWidth={1.2} strokeDasharray="4 3" />
@@ -791,7 +798,17 @@ function ForecastChart({ series, bench, budget, today }: { series: Pt[]; bench: 
       )}
       {benchPts.length > 1 && <path d={line(benchPts)} fill="none" stroke="#5A4752" strokeOpacity={0.55} strokeWidth={1.4} strokeDasharray="1.5 3" strokeLinecap="round" />}
       {actualPts.length > 1 && <path d={line(actualPts)} fill="none" stroke="#5A4752" strokeOpacity={0.75} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />}
-      {futPts.length > 1 && <path d={line(futPts)} fill="none" stroke="#A50064" strokeWidth={2.2} strokeDasharray="5 4" strokeLinecap="round" />}
+      {ghost && ghost.length === n && fut.length > 0 && (
+        <path
+          d={line([start, ...fut.map((_, k) => [x(lastActual + 1 + k), y(ghost[lastActual + 1 + k]!)] as [number, number])])}
+          fill="none"
+          stroke="#5A4752"
+          strokeOpacity={0.35}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      )}
+      {futPts.length > 1 && <path className="sim-morph" d={line(futPts)} fill="none" stroke="#A50064" strokeWidth={2.2} strokeDasharray="5 4" strokeLinecap="round" />}
       {ti >= 0 && (
         <g>
           <line x1={x(ti)} x2={x(ti)} y1={P.t} y2={H - P.b} stroke="#5A4752" strokeOpacity={0.3} strokeWidth={1} />
