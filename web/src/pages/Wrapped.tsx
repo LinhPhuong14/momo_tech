@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { shareWrapped } from '../components/wrappedImage';
+import { SCENE_BG, WrappedMotifs, type WrappedScene } from '../components/WrappedMotifs';
 import { navigate, useLocation } from '../router';
 
 const monthText = (m: string) => `tháng ${Number(m.slice(5, 7))}/${m.slice(0, 4)}`;
@@ -102,8 +103,11 @@ export function Wrapped() {
       </div>
     );
 
+  const scene: WrappedScene = !data?.available || i === 0 ? 'intro' : i <= data.cards.length ? data.cards[i - 1]!.kind : 'outro';
+
   return (
-    <div className="band relative flex h-full flex-col overflow-hidden text-white">
+    <div className="relative flex h-full flex-col overflow-hidden text-white" style={{ background: SCENE_BG[scene] }}>
+      <WrappedMotifs scene={scene} />
       <div className="relative z-10 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         {total > 1 && (
           <div className="flex gap-1" aria-hidden>
@@ -154,7 +158,16 @@ export function Wrapped() {
 
 function Card({ c }: { c: WrappedCard }) {
   return (
-    <div className="w-full text-center">
+    <div className="relative w-full text-center">
+      {/* Con số khổng lồ viền mảnh phía sau: nhịp "wrapped", chỉ trang trí; giá trị dài ("1 ngày") thì bỏ cho đỡ rối */}
+      {c.value.length <= 4 && (
+        <span
+          aria-hidden
+          className="num pointer-events-none absolute left-1/2 top-1/2 -z-10 -translate-x-1/2 -translate-y-[62%] select-none whitespace-nowrap text-[150px] font-extrabold leading-none tracking-[-0.05em] text-transparent [-webkit-text-stroke:2px_rgba(255,255,255,0.13)]"
+        >
+          {c.value}
+        </span>
+      )}
       <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white/15">
         <Icon name={c.icon} size={26} />
       </span>
