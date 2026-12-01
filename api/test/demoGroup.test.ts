@@ -42,3 +42,15 @@ describe('nhóm mẫu cho tài khoản demo', () => {
     expect(again.id).toBe(ga.id);
   });
 });
+
+describe('seedGroup (ghi gộp nhóm mẫu)', () => {
+  it('xu sau khi mua đồ khớp với lịch sử: kiếm theo ngày giữ, trừ giá món', async () => {
+    const { app } = createApp({ cfg: loadConfig() });
+    const login = await request(app).post('/api/auth/login').send({ email: 'demo2@test.com', password: 'demo123' }).expect(200);
+    const g = (await request(app).get('/api/groups/me').set(auth(login.body.token))).body;
+    // bạn: 6 xu × 11 ngày giữ chuỗi
+    expect(g.coins).toBe(66);
+    expect(g.group.pet.xp).toBe(180);
+    expect(g.group.days.filter((d: { status: string }) => d.status === 'broken')).toHaveLength(1);
+  });
+});

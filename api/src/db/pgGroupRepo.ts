@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { GroupDayStatus, GroupExceptionStatus, GroupReasonCode } from '@app/shared';
-import type { CloseDay, ExceptionRow, GroupRepo, GroupRow, MemberRow, NudgeRow, PetItemRow, VoteRow } from '../data/groupTypes';
+import type { CloseDay, ExceptionRow, GroupRepo, GroupRow, GroupSeed, MemberRow, NudgeRow, PetItemRow, VoteRow } from '../data/groupTypes';
 import * as s from './schema';
 
 type Db = NodePgDatabase<typeof s>;
@@ -11,6 +11,23 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export class PgGroupRepo implements GroupRepo {
   constructor(private db: Db) {}
 
+  async seedGroup(seed: GroupSeed) {
+    const xp = seed.days.reduce((s, d) => s + d.xp, 0);
+    const earn = seed.days.flatMap((d) =>
+      d.coins.filter((c) => c.amount > 0).map((c) => ({ userId: c.userId, delta: c.amount, kind: 'earn', ref: d.day.date, date: d.day.date })),
+    );
+    const spend = seed.items.map(({ item, price }) => ({ userId: item.boughtBy, delta: -price, kind: 'spend', ref: item.itemCode, date: item.date }));
+    await this.db.transaction(async (tx) => {
+      await tx.insert(s.groups).values({ ...seed.group, petXp: seed.group.petXp + xp });
+      if (seed.members.length) await tx.insert(s.groupMembers).values(seed.members);
+      if (seed.days.length) await tx.insert(s.groupDays).values(seed.days.map((d) => d.day));
+      if (earn.length + spend.length) await tx.insert(s.coinLedger).values([...earn, ...spend]);
+      if (seed.items.length) await tx.insert(s.groupPetItems).values(seed.items.map((i) => i.item));
+      if (seed.exceptions.length) await tx.insert(s.groupExceptions).values(seed.exceptions);
+      if (seed.votes.length) await tx.insert(s.groupVotes).values(seed.votes);
+      if (seed.nudges.length) await tx.insert(s.groupNudges).values(seed.nudges);
+    });
+  }
   async createGroup(group: GroupRow, owner: MemberRow) {
     await this.db.transaction(async (tx) => {
       await tx.insert(s.groups).values(group);

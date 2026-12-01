@@ -1,8 +1,25 @@
 import type { GroupExceptionStatus } from '@app/shared';
-import type { CloseDay, CoinRow, ExceptionRow, GroupDayRow, GroupRepo, GroupRow, MemberRow, NudgeRow, PetItemRow, VoteRow } from './groupTypes';
+import type { CloseDay, CoinRow, ExceptionRow, GroupDayRow, GroupRepo, GroupRow, GroupSeed, MemberRow, NudgeRow, PetItemRow, VoteRow } from './groupTypes';
 
 /** Bản trong RAM của GroupRepo (dev, test). Mỗi hàm chạy trọn trong một tick nên tự có tính nguyên tử. */
 export class MemoryGroupRepo implements GroupRepo {
+  async seedGroup(seed: GroupSeed) {
+    const xp = seed.days.reduce((s, d) => s + d.xp, 0);
+    this.groups.set(seed.group.id, { ...seed.group, petXp: seed.group.petXp + xp });
+    for (const m of seed.members) this.members.push({ ...m });
+    for (const d of seed.days) {
+      this.days.push({ ...d.day });
+      for (const c of d.coins) if (c.amount > 0) this.coins.push({ userId: c.userId, delta: c.amount, kind: 'earn', ref: d.day.date, date: d.day.date });
+    }
+    for (const { item, price } of seed.items) {
+      this.coins.push({ userId: item.boughtBy, delta: -price, kind: 'spend', ref: item.itemCode, date: item.date });
+      this.items.push({ ...item });
+    }
+    for (const e of seed.exceptions) this.exceptions.push({ ...e });
+    for (const v of seed.votes) this.votes.push({ ...v });
+    for (const n of seed.nudges) this.nudges.push({ ...n });
+  }
+
   private groups = new Map<string, GroupRow>();
   private members: MemberRow[] = [];
   private days: GroupDayRow[] = [];

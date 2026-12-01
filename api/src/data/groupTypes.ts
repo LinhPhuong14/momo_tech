@@ -75,7 +75,24 @@ export interface CloseDay {
   coins: { userId: string; amount: number }[];
 }
 
+/**
+ * Nạp sẵn một nhóm có lịch sử trong một lần ghi (nhóm mẫu của tài khoản demo): nhóm, thành viên, các ngày đã chốt
+ * (XP cộng thẳng vào thú), xu kiếm được, đồ đã mua (trừ xu), xin miễn, phiếu và lời nhắc. Không kiểm tra luật
+ * (đủ xu, đủ chỗ): người gọi tự bảo đảm dữ liệu hợp lệ.
+ */
+export interface GroupSeed {
+  group: GroupRow;
+  members: MemberRow[];
+  days: CloseDay[];
+  items: { item: PetItemRow; price: number }[];
+  exceptions: ExceptionRow[];
+  votes: VoteRow[];
+  nudges: NudgeRow[];
+}
+
 export interface GroupRepo {
+  /** Ghi cả `GroupSeed` trong một giao dịch (Pg: vài câu INSERT nhiều dòng thay cho hàng chục lượt đi về). */
+  seedGroup(seed: GroupSeed): Promise<void>;
   createGroup(group: GroupRow, owner: MemberRow): Promise<void>;
   getGroup(id: string): Promise<GroupRow | null>;
   getGroupByCode(code: string): Promise<GroupRow | null>;
