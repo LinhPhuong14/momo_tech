@@ -4,7 +4,11 @@ import { speakableVI, takeSentences } from '@app/shared';
 describe('speakableVI: đọc số tiền thành lời', () => {
   it.each([
     ['Ăn uống còn 240.000đ.', 'Ăn uống còn 240 nghìn đồng.'],
-    ['Đã chi 1.760.000đ / 2.000.000đ', 'Đã chi 1 triệu 760 nghìn đồng / 2 triệu đồng'],
+    ['Đã chi 1.760.000đ / 2.000.000đ', 'Đã chi 1 triệu 760 nghìn đồng trên 2 triệu đồng'],
+    ['khoảng 18.000đ/ngày', 'khoảng 18 nghìn đồng mỗi ngày'],
+    ['Hóa đơn & Tiện ích sắp hết', 'Hóa đơn và Tiện ích sắp hết'],
+    ['Chia 1tr2 cho 4 người, mỗi người 300k', 'Chia 1 triệu 2 cho 4 người, mỗi người 300 nghìn'],
+    ['Nạp 2tr vào ví', 'Nạp 2 triệu vào ví'],
     ['Vượt 1.050đ', 'Vượt 1 nghìn 50 đồng'],
     ['Mua sắm 200k?', 'Mua sắm 200 nghìn?'],
     ['Chiếm 42% chi tiêu', 'Chiếm 42 phần trăm chi tiêu'],

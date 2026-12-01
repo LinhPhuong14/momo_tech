@@ -111,6 +111,18 @@ export function normalizeSpokenMoney(text: string): string {
   // "2 triệu rưỡi", "2tr rưỡi", "nghìn rưỡi", "1k rưỡi"
   s = s.replace(/(\d+)\s*(triệu|trieu|tr|nghìn|ngàn|nghin|ngan|k|củ|cu)\s+(?:rưỡi|ruoi)(?![\p{L}\d])/giu, '$1,5 $2');
   s = s.replace(/(?<![\p{L}\d])(nghìn|ngàn|nghin|ngan|triệu|trieu)\s+(?:rưỡi|ruoi)(?![\p{L}\d])/giu, '1,5 $1');
+  // "1 triệu hai", "2 củ ba": chữ số đơn ngay sau triệu là hàng trăm nghìn ("1tr2" = 1.200.000), không phải số lượng
+  const DIGIT: Record<string, number> = { một: 1, mốt: 1, hai: 2, ba: 3, bốn: 4, tư: 4, năm: 5, lăm: 5, sáu: 6, bảy: 7, bẩy: 7, tám: 8, chín: 9, mot: 1, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
+  s = s.replace(/(\d+)\s+(triệu|trieu|củ|cu)\s+(\p{L}+)(?=$|[\s,.;!?])(?!\s+(?:nghìn|ngàn|nghin|ngan|k|người|nguoi|ngày|ngay|tháng|thang|lần|lan|nay|này|nữa|nua|trước|truoc|sau|tới|toi|qua)(?![\p{L}]))/giu, (m, n: string, unit: string, w: string) => {
+    const d = DIGIT[(accented ? w : normalizeVN(w)).toLocaleLowerCase('vi')];
+    return d === undefined ? m : `${n} ${unit} ${d}`;
+  });
+  // "bốn người", "ba đứa" (chia tiền): số người bằng chữ → chữ số
+  s = s.replace(/(?<![\p{L}\d])(\p{L}+)(\s+)(người|nguoi|đứa|dua)(?![\p{L}])/giu, (m, w: string, sp: string, who: string) => {
+    const key = (accented ? w : normalizeVN(w)).toLocaleLowerCase('vi');
+    const d = key === 'mười' || key === 'muoi' ? 10 : DIGIT[key];
+    return d === undefined ? m : `${d}${sp}${who}`;
+  });
   // Giọng nói: "4 5k" → "45k"
   s = s.replace(/(?<![\d.,])(\d) (\d)(\s*(?:k|nghìn|ngàn|nghin|ngan)(?![\p{L}\d]))/giu, '$1$2$3');
   return s;
