@@ -6,6 +6,8 @@ import { parseAmount } from '../components/BudgetForm';
 import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { GroupCard } from '../components/GroupCard';
+import { FEATURES } from '../app/features';
+import { DailyReportCard, TodayShopping, useWeekPlan, WeekStrip } from '../components/WeekPlan';
 import { PageHeader } from '../components/PageHeader';
 import { Flame, Medal } from '../components/StreakArt';
 import { useCountUp } from '../components/useCountUp';
@@ -18,9 +20,18 @@ const STATUS_LABEL: Record<StreakDay['status'], string> = { met: 'Đạt', misse
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 = CN
 const dm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
-/** /streak: US-05 / FLOW 6.1–6.2: số ngày liên tiếp, mục tiêu hôm nay (sửa được), heatmap 30 ngày, thang mốc cá nhân hóa. */
+/**
+ * /streak = Thử thách tuần (gộp thử thách tuần và streak, UAT 30/11): chuỗi ngày, mức từng ngày trong tuần, mục tiêu
+ * hôm nay (sửa được), báo cáo hôm qua, gợi ý vừa phần còn lại, heatmap 30 ngày, thang mốc cá nhân hoá.
+ */
 export function Streak() {
   const { streak, error, refresh, mood } = useApp();
+  const week = useWeekPlan();
+  // Đến từ Hành trình (vd /streak#report-h): cuộn tới đúng phần khi dữ liệu đã có
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (week.plan && id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [week.plan]);
   const [history, setHistory] = useState<StreakDay[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -47,14 +58,17 @@ export function Streak() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Streak" large />
+      <PageHeader title="Thử thách tuần" large />
       {!streak ? (
         <LoadState error={error} onRetry={() => void refresh()} what="streak" />
       ) : (
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-10 pt-4">
           <Hero streak={streak} mood={mood?.mood ?? 'calm'} />
+          {week.plan && <WeekStrip plan={week.plan} />}
           <Today streak={streak} />
-          <GroupCard invite />
+          {week.plan && <DailyReportCard plan={week.plan} />}
+          {week.plan && <TodayShopping plan={week.plan} />}
+          {FEATURES.groupStreak && <GroupCard invite />}
           <section ref={heatRef} className="scroll-mt-4 rounded-panel bg-white p-5 shadow-panel" aria-labelledby="heat-h">
             <h2 id="heat-h" className="text-[15px] font-bold">
               30 ngày gần nhất

@@ -184,6 +184,12 @@ export function streakHistory(input: StreakInput, days: number): StreakDay[] {
   return Array.from({ length: days }, (_, i) => c.record(addDays(input.today, i - days + 1)));
 }
 
+/** Bản ghi theo mục tiêu của từng ngày bất kỳ (kể cả ngày sau hôm nay: chưa chi, mục tiêu tính theo dữ liệu tới nay). */
+export function streakRecords(input: StreakInput, dates: string[]): StreakDay[] {
+  const c = new StreakCalc(input);
+  return dates.map((d) => c.record(d));
+}
+
 /** Các tháng mà khoảng [today − LOOKBACK_DAYS − PROFILE_WINDOW_DAYS − 6, today] chạm tới. */
 export function lookbackMonths(today: string, cycle: Cycle = CALENDAR): string[] {
   const months: string[] = [];

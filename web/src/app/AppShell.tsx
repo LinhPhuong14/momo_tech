@@ -39,6 +39,7 @@ import { viewMonthOf } from './month';
 import { reallocationHref } from './links';
 import { STAGE_COPY } from './stageCopy';
 import { APP_ROUTES, HOME_ROUTE } from './routes';
+import { FEATURES } from './features';
 
 type Sheet = { kind: 'add' } | null;
 
@@ -239,7 +240,8 @@ function Page({ path }: { path: string }): ReactNode {
     case '/wrapped':
       return <Wrapped />;
     case '/group':
-      return <Group />;
+      // Chuỗi chung đang ẩn (FEATURES): link cũ mở Streak
+      return FEATURES.groupStreak ? <Group /> : <Streak />;
     case '/settings':
       return <Settings />;
     case '/settings/account':
@@ -279,11 +281,12 @@ const DEFAULT_VIEWS: CategoryBudgetView[] = DEFAULT_CATEGORY_KEYS.map((key) => (
   hasAlert: false,
 }));
 
+/** Theo hành trình 6 bước (UAT 30/11): Tình trạng → Mô phỏng → Thử thách tuần (gồm mua sắm vừa túi, báo cáo ngày) → Trợ lý. */
 const TABS = [
   { href: '/dashboard', icon: 'home', label: 'Tổng quan' },
-  { href: '/suggestions', icon: 'tag', label: 'Gợi ý' },
+  { href: '/simulate', icon: 'trend', label: 'Mô phỏng' },
+  { href: '/streak', icon: 'flame', label: 'Thử thách' },
   { href: '/chat', icon: 'chat', label: 'Trợ lý' },
-  { href: '/streak', icon: 'flame', label: 'Streak' },
 ] as const;
 
 /**

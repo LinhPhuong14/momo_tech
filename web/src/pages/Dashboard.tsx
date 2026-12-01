@@ -4,8 +4,9 @@ import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { dashboardHref, MONTHS_BACK, shiftMonth, viewMonthOf } from '../app/month';
 import { CategoryRow, QuickAction } from '../components/Budget';
-import { ChallengeCard } from '../components/ChallengeCard';
+import { Journey } from '../components/Journey';
 import { GroupCard } from '../components/GroupCard';
+import { FEATURES } from '../app/features';
 import { WrappedPromo } from '../components/WrappedPromo';
 import { InsightPanel } from '../components/InsightPanel';
 import { Icon } from '../components/Icon';
@@ -135,11 +136,11 @@ export function Dashboard() {
         </div>
       </section>
 
+      {!isPast && <Journey />}
       {!isPast && <InsightPanel />}
 
       {!isPast && <WrappedPromo />}
-      {!isPast && <ChallengeCard />}
-      {!isPast && <GroupCard className="mx-4 mt-5" />}
+      {!isPast && FEATURES.groupStreak && <GroupCard className="mx-4 mt-5" />}
 
       {view && view.categories.length > 0 && (
         <section className="mt-5 px-4" aria-labelledby="cats-h">

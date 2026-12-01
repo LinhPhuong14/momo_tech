@@ -1074,6 +1074,55 @@ export interface CatalogSearchResponse {
   data: (CatalogItemView & { score: number; matched: string[] })[];
 }
 
+// ───────── Thử thách tuần (gộp thử thách tuần + streak, UAT 30/11) ─────────
+export interface WeekPlanDay {
+  date: string;
+  /** "T2" … "CN". */
+  weekday: string;
+  /** Mức chi linh hoạt của ngày theo mục tiêu streak (đã cá nhân hoá); null khi chưa có ngân sách. */
+  goal: number | null;
+  /** Khoản chi sắp tới đã ghi ở màn Mô phỏng rơi vào ngày này (cộng vào mức của ngày). */
+  planned: number;
+  planned_labels: string[];
+  /** goal + planned. */
+  budget: number | null;
+  spent: number;
+  status: 'kept' | 'over' | 'no_spend' | 'today' | 'future' | 'no_goal';
+}
+/** Báo cáo ngày (hiện sáng hôm sau): giữ chuỗi hay không, tiền có thể bớt nếu trả bằng MoMo (ước tính, ưu đãi mẫu). */
+export interface DailyReport {
+  date: string;
+  budget: number;
+  spent: number;
+  kept: boolean;
+  momo_savings: number;
+  momo_txns: number;
+  line: string;
+}
+/** POST /api/week (body: các khoản chi sắp tới từ màn Mô phỏng). */
+export interface WeekPlanRequest {
+  planned?: { date: string; amount: number; label: string }[];
+}
+export interface WeekPlanResponse {
+  week_start: string;
+  week_end: string;
+  today: string;
+  days: WeekPlanDay[];
+  /** Tổng mức cả tuần. */
+  target: number;
+  /** Đã chi linh hoạt từ đầu tuần tới hôm nay. */
+  spent: number;
+  kept_days: number;
+  over_days: number;
+  streak: number;
+  today_budget: number | null;
+  today_left: number | null;
+  report: DailyReport | null;
+  planned: { date: string; amount: number; label: string }[];
+  /** Trợ lý mua sắm trong ngữ cảnh thử thách: gợi ý vừa phần còn lại của hôm nay. */
+  shopping: { budget: number; cards: RecommendationCard[]; message: string | null };
+}
+
 // ───────── Chia tiền nhóm ─────────
 /**
  * Một khoản bạn đã trả cho cả nhóm (vd đơn trà sữa), chia cho từng người. Mỗi người có mã VietQR để trả lại đúng số

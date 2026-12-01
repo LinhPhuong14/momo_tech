@@ -1,5 +1,7 @@
 import type {
   ChallengeResponse,
+  WeekPlanRequest,
+  WeekPlanResponse,
   CreateGroupRequest,
   GroupReasonCode,
   GroupResponse,
@@ -229,6 +231,8 @@ export const api = {
   setStreakGoal: (daily_goal: number | null) =>
     call<StreakResponse>('/streak/goal', { method: 'PATCH', body: JSON.stringify({ daily_goal }) }),
   challenge: () => call<ChallengeResponse>('/challenge'),
+  /** Thử thách tuần: mức từng ngày, báo cáo hôm qua, gợi ý vừa phần còn lại hôm nay. */
+  week: (body: WeekPlanRequest = {}) => call<WeekPlanResponse>('/week', post(body)),
   challengeAction: (action: 'accept' | 'swap' | 'skip') => call<ChallengeResponse>(`/challenge/${action}`, { method: 'POST' }),
   wrapped: (month?: string) => call<WrappedResponse>(`/wrapped${month ? `?month=${month}` : ''}`),
   group: () => call<GroupResponse>('/groups/me'),

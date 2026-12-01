@@ -25,6 +25,7 @@ import {
   type SuggestionsResponse,
   type TransactionsResponse,
   type TransactionView,
+  type WeekPlanResponse,
 } from '@app/shared';
 import type { Config } from '../config';
 import { challengeRouter } from './challenge';
@@ -52,6 +53,7 @@ import { evaluateAlert, suggestReallocation } from '../services/reallocation';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
 import { seedDemoGroup } from '../services/demoGroup';
 import { catalogRouter } from './catalog';
+import { buildWeekPlan } from '../services/weekPlan';
 import { periodInfo } from '../services/period';
 import { buildAssistantRouter } from './assistant';
 import { autoGoal, computeStreak, lookbackDays, lookbackMonths, nextMilestone, planReason, streakHistory, type StreakInput } from '../services/streak';
@@ -431,6 +433,24 @@ export function buildRouter(d: Deps): Router {
       .parse(req.body);
     await d.repo.setDailyGoal(userId, daily_goal === null ? null : { amount: daily_goal, from: todayVN() });
     res.json(await streakSummary(userId));
+  });
+
+  /** Thử thách tuần: mức từng ngày, báo cáo hôm qua và gợi ý vừa phần còn lại của hôm nay. */
+  r.post('/week', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const { planned } = z
+      .object({
+        planned: z
+          .array(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), amount: z.number().int().positive().max(1_000_000_000), label: z.string().max(60) }))
+          .max(30)
+          .optional(),
+      })
+      .parse(req.body ?? {});
+    const plan = buildWeekPlan({ streak: await streakInput(userId), planned: planned ?? [] });
+    const left = plan.today_left ?? 0;
+    const rec = left > 0 ? recommend({ intentType: 'food', budget: left, minBudget: 15_000 }) : { cards: [], message: 'Hôm nay đã dùng hết mức, để dành cho ngày mai nhé.' };
+    const body: WeekPlanResponse = { ...plan, shopping: { budget: left, cards: rec.cards.slice(0, 4), message: rec.message } };
+    res.json(body);
   });
 
   // ───── Demo tools (T07) ─────

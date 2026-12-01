@@ -26,11 +26,12 @@ export const STAGE_COPY: Record<string, StageCopy> = {
     ],
   },
   '/streak': {
-    title: 'Mỗi ngày giữ mục tiêu là một ngọn lửa',
-    caption: 'Mục tiêu ngày và các mốc huy hiệu được điều chỉnh theo thói quen chi của bạn: hay vượt thì mốc đầu đến sớm hơn.',
+    title: 'Thử thách tuần: mỗi ngày một mức riêng',
+    caption: 'Thử thách tuần và chuỗi ngày gộp làm một. Giữ được mức của ngày là thêm một ngày vào chuỗi; khoản chi sắp tới ghi ở màn Mô phỏng được cộng vào đúng ngày đó.',
     tips: [
-      { icon: 'flame', title: 'Giữ chuỗi', body: 'Ngày không chi không làm đứt chuỗi. Chỉ vượt mục tiêu mới đứt.' },
-      { icon: 'users', title: 'Giữ chuỗi cùng bạn bè', body: 'Lập nhóm 2 đến 5 người, cùng hạn mức ngày, cùng nuôi một chú thú.' },
+      { icon: 'calendar', title: 'Báo cáo hôm qua', body: 'Sáng nào cũng biết hôm qua giữ được hay vượt, và trả bằng MoMo có thể bớt bao nhiêu.' },
+      { icon: 'tag', title: 'Mua sắm vừa túi', body: 'Gợi ý món vừa phần còn lại của hôm nay để không làm đứt chuỗi.' },
+      { icon: 'flame', title: 'Giữ chuỗi', body: 'Ngày không chi không làm đứt chuỗi. Chỉ vượt mức của ngày mới đứt.' },
     ],
   },
   '/reallocation': {
@@ -98,6 +99,5 @@ export const DEMO_STAGE_COPY: StageCopy = {
     { icon: 'utensils', title: 'Minh Anh', body: 'Thêm 390.000đ vào Ăn uống. Ví hoảng, rồi gợi ý chuyển tiền từ Giải trí.' },
     { icon: 'flame', title: 'Quang Huy', body: '6 ngày liền chi đúng mục tiêu, Ví đang ăn mừng.' },
     { icon: 'chat', title: 'Trợ lý', body: 'Hỏi "Ngân sách tháng này?" hoặc "Hôm nay ăn gì với 150k?".' },
-    { icon: 'users', title: 'Nhóm mẫu', body: 'Mỗi tài khoản có sẵn nhóm "Phòng 302" 3 người đang giữ chuỗi 9 ngày. Thảo Vy đang chờ bạn duyệt lý do xin miễn.' },
   ],
 };
