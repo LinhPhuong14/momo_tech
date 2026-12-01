@@ -2,7 +2,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { currentMonthVN, previousMonth } from '../src/lib/time';
+import { currentMonthVN, previousMonth, todayVN } from '../src/lib/time';
 
 let app: ReturnType<typeof createApp>['app'];
 let H: Record<string, string>;
@@ -111,13 +111,15 @@ describe('GET /api/dashboard?month= (US-01: chuyển xem tháng trước)', () =
   const D = { 'x-demo-user': 'demo1' };
   it('tháng trước có số riêng, thêm chi hôm nay không làm đổi tháng trước', async () => {
     const prev = previousMonth(month);
+    // Ngày 1: bữa lẩu 260.000đ "hôm qua" của seed demo1 thuộc tháng trước (tháng này vẫn đúng 1.760.000đ).
+    const lateFood = todayVN().endsWith('-01') ? 260_000 : 0;
     const p0 = await request(app).get(`/api/dashboard?month=${prev}`).set(D).expect(200);
-    expect(p0.body).toMatchObject({ month: prev, totalLimit: 6_300_000, totalSpent: 5_540_000 });
-    expect(p0.body.categories.find((c: { key: string }) => c.key === 'food')).toMatchObject({ spent: 1_850_000, hasAlert: false });
+    expect(p0.body).toMatchObject({ month: prev, totalLimit: 6_300_000, totalSpent: 5_540_000 + lateFood });
+    expect(p0.body.categories.find((c: { key: string }) => c.key === 'food')).toMatchObject({ spent: 1_850_000 + lateFood, hasAlert: false });
 
     await request(app).post('/api/transactions').set(D).send({ amount: 390_000, category: 'food' }).expect(201);
     const p1 = await request(app).get(`/api/dashboard?month=${prev}`).set(D);
-    expect(p1.body.totalSpent).toBe(5_540_000);
+    expect(p1.body.totalSpent).toBe(5_540_000 + lateFood);
     const now = await request(app).get('/api/dashboard').set(D);
     expect(now.body.month).toBe(month);
     expect(now.body.categories.find((c: { key: string }) => c.key === 'food').spent).toBe(2_150_000);

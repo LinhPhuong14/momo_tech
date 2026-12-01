@@ -14,6 +14,8 @@ import {
   type SimulateSpendResponse,
   type SpendSimResponse,
   type SimModel,
+  type ScenarioParseResponse,
+  type ScenarioExplainResponse,
 } from '@app/shared';
 import type { Config } from '../config';
 import type { Repo } from '../data/types';
@@ -28,6 +30,8 @@ import { forecastCategories, paceAlert, periodState, pickInsight } from '../serv
 import { proposeBudget, spentMap, type PeriodData } from '../services/planning';
 import { simulateSpend } from '../services/simulate';
 import { buildSimModel, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
+import { describeScenario, isEmptyScenario, parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
+import { explainScenario, parseScenarioLlm } from '../llm/scenario';
 import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
 import { periodInfo } from '../services/period';
@@ -182,6 +186,43 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
     const [own, txns] = await Promise.all([d.repo.listBudgets(userId, key), d.repo.listTransactions(userId, addDays(today, -SIM_HISTORY_DAYS), today)]);
     const budgets = own.length > 0 || key === cur ? own : await d.repo.listBudgets(userId, cur);
     const body: SimModel = buildSimModel({ userId, today, cycle, budgets, txns, target: b.target });
+    res.json(body);
+  });
+
+  // Hỏi bằng lời: "bớt ăn uống 20%, mua tai nghe 2 triệu ngày 15" → kịch bản. Model trước, quy tắc dự phòng.
+  r.post('/simulate/parse', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ text: z.string().trim().min(1, 'Nói hoặc gõ kịch bản muốn thử nhé.').max(300), target: z.enum(['current', 'next']).default('current') }).parse(req.body);
+    const cycle = await cycleFor(userId);
+    const today = todayVN();
+    const cur = cycle.of(today);
+    const key = b.target === 'next' ? cycle.of(addDays(cycle.end(cur), 1)) : cur;
+    const own = await d.repo.listBudgets(userId, key);
+    const budgets = own.length > 0 || key === cur ? own : await d.repo.listBudgets(userId, cur);
+    const sc: ScenarioContext = {
+      categories: budgets.map((x) => ({ key: x.key, label: x.label, fixed: isFixedCost(x.key) })),
+      today,
+      first: b.target === 'next' ? cycle.start(key) : addDays(today, 1),
+      end: cycle.end(key),
+    };
+    const fromLlm = await parseScenarioLlm(d.llm, b.text, sc);
+    const llmScen = fromLlm ? sanitizeScenario(fromLlm, sc) : null;
+    const useLlm = llmScen !== null && !isEmptyScenario(llmScen);
+    const scenario = useLlm ? llmScen : sanitizeScenario(parseScenarioRules(b.text, sc), sc);
+    const body: ScenarioParseResponse = { scenario, understood: describeScenario(scenario, sc), source: useLlm ? 'llm' : 'rule' };
+    res.json(body);
+  });
+
+  // Ví nhận xét kịch bản: số do web tính bằng runSim; model chỉ viết lại câu mẫu và bị kiểm số.
+  r.post('/simulate/explain', auth, async (req, res) => {
+    const Outcome = z.object({
+      projected: z.number().int(),
+      endBalance: z.number().int().nullable(),
+      overProb: z.number().min(0).max(1).nullable(),
+      goal: z.object({ target: z.number().int().min(0), reachProb: z.number().min(0).max(1), cutPerDay: z.number().int().min(0) }).nullish(),
+    });
+    const b = z.object({ base: Outcome, scenario: Outcome, changes: z.array(z.string().max(80)).max(12) }).parse(req.body);
+    const body: ScenarioExplainResponse = await explainScenario(d.llm, b);
     res.json(body);
   });
 

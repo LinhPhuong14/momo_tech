@@ -1,3 +1,4 @@
+import type { CaptureSource } from '../app/voiceLog';
 import { useRef, useState } from 'react';
 import { formatVND, type CategoryBudgetView, type CategoryKey, type ParsedTransaction, type SimulateSpendResponse } from '@app/shared';
 import { api, ApiRequestError } from '../api';
@@ -102,9 +103,11 @@ export function QuickCapture({
   categories: Pick<CategoryBudgetView, 'key' | 'label' | 'icon'>[];
   today: string;
   minDate: string;
-  onSave: (items: ParsedTransaction[]) => Promise<void>;
+  /** `source`: khoản tách từ câu nói, chữ gõ hay ảnh (để Lịch sử gắn nhãn "Ghi bằng giọng nói"). */
+  onSave: (items: ParsedTransaction[], source: CaptureSource) => Promise<void>;
 }) {
   const [text, setText] = useState('');
+  const [source, setSource] = useState<CaptureSource>('text');
   const [items, setItems] = useState<ParsedTransaction[] | null>(null);
   const [busy, setBusy] = useState<'parse' | 'photo' | 'save' | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -115,6 +118,7 @@ export function QuickCapture({
     onInterim: (t) => setText(t),
     onFinal: (t) => {
       setText(t);
+      setSource('voice');
       void run('parse', () => api.parseTransactions(t));
     },
   });
@@ -174,7 +178,10 @@ export function QuickCapture({
         <button
           type="button"
           disabled={!text.trim() || busy !== null}
-          onClick={() => void run('parse', () => api.parseTransactions(text))}
+          onClick={() => {
+            setSource('text');
+            void run('parse', () => api.parseTransactions(text));
+          }}
           className="press min-h-[44px] flex-1 rounded-well bg-heading text-[15px] font-bold text-white hover:bg-primary disabled:opacity-50"
         >
           {busy === 'parse' ? 'Đang tách…' : 'Tách khoản chi'}
@@ -199,7 +206,10 @@ export function QuickCapture({
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
-                if (f) void run('photo', async () => api.parseReceipt(await shrink(f)));
+                if (f) {
+                  setSource('photo');
+                  void run('photo', async () => api.parseReceipt(await shrink(f)));
+                }
               }}
             />
           </>
@@ -257,7 +267,7 @@ export function QuickCapture({
               setBusy('save');
               setErr(null);
               try {
-                await onSave(items);
+                await onSave(items, source);
               } catch (x) {
                 setErr((x as Error).message);
                 setBusy(null);

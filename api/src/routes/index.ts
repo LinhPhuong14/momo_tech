@@ -742,7 +742,7 @@ export function buildRouter(d: Deps): Router {
   r.use(groupRouter(d.repo, auth));
   r.use(catalogRouter(auth));
   r.use(banksRouter(d.repo, auth, d.cfg.JWT_SECRET));
-  r.use(transfersRouter(d.repo, auth));
+  r.use(transfersRouter(d.repo, auth, d.llm));
   r.use(splitsRouter({ repo: d.repo, llm: d.llm, cfg: d.cfg }, auth));
   r.use(ttsRouter(d.tts ?? null, auth, d.log));
 

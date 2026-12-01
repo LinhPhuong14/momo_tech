@@ -31,6 +31,9 @@ export interface SimModel {
   /** Trọng số nhịp của hôm nay và số đã chi hôm nay (cho "Hôm nay chi được"); null khi mô phỏng kỳ tới. */
   today: { weight: number; spent: number } | null;
   patterns: SpendPatternSummary;
+  /** Trung vị chi linh hoạt một ngày theo thứ (0 = Chủ nhật), toàn bộ và theo danh mục: đường mốc "mức chi thường lệ". */
+  medianByWeekday?: number[];
+  medianByWeekdayCat?: Record<string, number[]>;
 }
 
 export interface SimPlanned {
@@ -62,6 +65,16 @@ export interface SimScenarioExtra {
   noSpendWeekdays: number[];
   plannedList: (SimPlanned & { label: string })[];
   goal: { target: number; reachProb: number; cutPerDay: number } | null;
+  /** Ngân sách linh hoạt − dự kiến chi (âm = vượt) và tỉ lệ trên ngân sách; null nếu chưa đặt ngân sách. */
+  savingsAmount: number | null;
+  savingsPotentialPct: number | null;
+  /** Khả năng giữ trong ngân sách = 1 − khả năng vượt. */
+  keepWithinProb: number | null;
+  /** Cộng dồn theo danh mục từng ngày (thực tế tới hôm nay, trung vị và khoảng 10–90% các ngày tới). */
+  catDays: Record<string, { date: string; actual: boolean; cumExpected: number; cumLow: number; cumHigh: number }[]>;
+  /** Đường mốc: cộng dồn mức chi thường lệ (trung vị lịch sử theo thứ) từ đầu kỳ, toàn bộ và theo danh mục. */
+  benchmark: { date: string; cum: number }[];
+  catBenchmark: Record<string, { date: string; cum: number }[]>;
 }
 
 export type SimResult = SpendSimResponse & SimScenarioExtra;
@@ -75,7 +88,7 @@ const isWeekend = (wd: number) => wd === 0 || wd === 6;
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
-function quantile(sorted: number[], q: number): number {
+function quantile(sorted: ArrayLike<number>, q: number): number {
   if (sorted.length === 0) return 0;
   const i = (sorted.length - 1) * q;
   const lo = Math.floor(i);
@@ -108,7 +121,11 @@ export function quietWeekdays(m: SimModel, n: number): number[] {
     .sort();
 }
 
-export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS): SimResult {
+/**
+ * `opts.categorySeries`: tính đường cộng dồn từng ngày cho các danh mục này (biểu đồ theo danh mục). Mặc định không tính,
+ * vì mỗi danh mục thêm vài chục lần sắp xếp; màn Mô phỏng chỉ xin danh mục đang xem.
+ */
+export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: { categorySeries?: string[] } = {}): SimResult {
   const scale = (k: string) => Math.max(0, s.catScale?.[k] ?? 1);
   const wkScale = Math.max(0, s.weekendScale ?? 1);
   const noSpend = new Set(quietWeekdays(m, s.noSpendDays ?? 0));
@@ -147,6 +164,9 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS): SimRe
   const cumTotals: number[][] = m.future.map(() => []);
   const endByCat = new Map<string, number[]>();
   const endTotals: number[] = [];
+  const flexKeys = [...new Set([...m.categories.filter((c) => !c.fixed).map((c) => c.key), ...spentByCat.keys()])].filter((k) => !isFixedCost(k));
+  const seriesKeys = flexKeys.filter((k) => opts.categorySeries?.includes(k));
+  const catCum: Record<string, number[][]> = Object.fromEntries(seriesKeys.map((k) => [k, m.future.map(() => [] as number[])]));
   const crossIdx: number[] = [];
   for (let r = 0; r < runs; r++) {
     let cum = spentSoFar;
@@ -186,6 +206,7 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS): SimRe
       cum += dayTotal;
       dayTotals[idx]!.push(dayTotal);
       cumTotals[idx]!.push(cum);
+      for (const k of seriesKeys) catCum[k]![idx]!.push(cat.get(k) ?? 0);
       if (crossed === null && flexibleBudget !== null && cum > flexibleBudget) crossed = idx;
     }
     endTotals.push(cum);
@@ -197,7 +218,8 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS): SimRe
     if (crossed !== null) crossIdx.push(crossed);
   }
   for (const [k, arr] of endByCat) while (arr.length < runs) arr.push(spentByCat.get(k) ?? 0);
-  const sortNum = (xs: number[]) => [...xs].sort((a, b) => a - b);
+  // Float64Array sắp xếp số nhanh hơn nhiều so với mảng thường có hàm so sánh (mỗi lần bấm nút là vài trăm lần sắp xếp).
+  const sortNum = (xs: number[]) => Float64Array.from(xs).sort();
 
   // Mức nên chi: phần linh hoạt còn lại (trừ khoản dự định và phần muốn để dành) chia theo nhịp đã chỉnh.
   const goal = Math.max(0, s.savingsGoal ?? 0);
@@ -307,6 +329,31 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS): SimRe
           cutPerDay: n > 0 ? Math.max(0, round1k((projected - (flexibleBudget - goal)) / n)) : 0,
         };
 
+  // Theo danh mục: thực tế từng ngày đã qua, rồi trung vị và khoảng 10–90% của các ngày tới.
+  const catDays: SimScenarioExtra['catDays'] = {};
+  for (const k of seriesKeys) {
+    const rows: SimScenarioExtra['catDays'][string] = [];
+    let c = 0;
+    for (const d of m.past) {
+      c += d.byCat[k] ?? 0;
+      rows.push({ date: d.date, actual: true, cumExpected: c, cumLow: c, cumHigh: c });
+    }
+    m.future.forEach((f, idx) => {
+      const xs = sortNum(catCum[k]![idx]!);
+      rows.push({ date: f.date, actual: false, cumExpected: round1k(quantile(xs, 0.5)), cumLow: round1k(quantile(xs, 0.1)), cumHigh: round1k(quantile(xs, 0.9)) });
+    });
+    catDays[k] = rows;
+  }
+  // Đường mốc "mức chi thường lệ": cộng dồn trung vị lịch sử theo thứ, cho mọi ngày của kỳ.
+  const allDays = [...m.past.map((d) => ({ date: d.date, weekday: d.weekday })), ...m.future.map((f) => ({ date: f.date, weekday: f.weekday }))];
+  const cumOf = (perWd: number[] | undefined) => {
+    let c = 0;
+    return allDays.map((d) => ({ date: d.date, cum: (c += perWd?.[d.weekday] ?? 0) }));
+  };
+  const benchmark = cumOf(m.medianByWeekday);
+  const catBenchmark = Object.fromEntries(flexKeys.map((k) => [k, cumOf(m.medianByWeekdayCat?.[k])]));
+  const savingsAmount = flexibleBudget === null ? null : flexibleBudget - projected;
+
   return {
     period: m.period,
     target: m.target,
@@ -331,5 +378,48 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS): SimRe
     noSpendWeekdays: [...noSpend].sort(),
     plannedList: planned,
     goal: goalInfo,
+    savingsAmount,
+    savingsPotentialPct: flexibleBudget === null || flexibleBudget === 0 ? null : Math.round(((savingsAmount ?? 0) / flexibleBudget) * 100) / 100,
+    keepWithinProb: overProb === null ? null : Math.round((1 - overProb) * 100) / 100,
+    catDays,
+    benchmark,
+    catBenchmark,
   };
 }
+
+/** Tóm tắt một kịch bản cho tính năng khác dùng (vd thử thách tuần): dự kiến chi, tiềm năng tiết kiệm, khoản sắp chi. */
+export interface SimSummary {
+  periodStart: string;
+  periodEnd: string;
+  today: string;
+  daysLeft: number;
+  flexibleBudget: number | null;
+  spentSoFar: number;
+  projectedSpend: number;
+  savingsAmount: number | null;
+  savingsPotentialPct: number | null;
+  keepWithinProb: number | null;
+  plannedOneOffs: (SimPlanned & { label: string })[];
+  byCategory: { key: string; label: string; limit: number | null; projected: number }[];
+  dailyAllowance: { date: string; weekday: number; amount: number }[];
+}
+
+export function simSummary(m: SimModel, s: SimScenario = {}): SimSummary {
+  const r = runSim(m, s);
+  return {
+    periodStart: m.period.start,
+    periodEnd: m.period.end,
+    today: m.period.today,
+    daysLeft: m.period.daysLeft,
+    flexibleBudget: r.flexibleBudget,
+    spentSoFar: r.spentSoFar,
+    projectedSpend: r.projected,
+    savingsAmount: r.savingsAmount,
+    savingsPotentialPct: r.savingsPotentialPct,
+    keepWithinProb: r.keepWithinProb,
+    plannedOneOffs: r.plannedList,
+    byCategory: r.categories.map((c) => ({ key: c.key, label: c.label, limit: c.limit, projected: c.projected })),
+    dailyAllowance: r.days.filter((d) => d.actual === null).map((d) => ({ date: d.date, weekday: d.weekday, amount: d.allowance ?? 0 })),
+  };
+}
+

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties, type Rea
 import { formatVND, type CategoryKey, type TransactionsResponse, type TransactionView } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
+import { captureSourceOf } from '../app/voiceLog';
 import { reallocationHref } from '../app/links';
 import { viewMonthOf } from '../app/month';
 import { Icon } from '../components/Icon';
@@ -40,6 +41,11 @@ export function Transactions() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<CategoryKey | null>(null);
   const [editing, setEditing] = useState<TransactionView | null>(null);
+  // Vừa ghi bằng lời / ảnh: thẻ xác nhận các khoản mới (?new=id,id&src=voice), có hoàn tác.
+  const freshIds = useMemo(() => new Set((query.get('new') ?? '').split(',').filter(Boolean)), [query]);
+  const freshSrc = query.get('src');
+  const [receiptOpen, setReceiptOpen] = useState(true);
+  const [undoing, setUndoing] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -117,6 +123,28 @@ export function Transactions() {
           )}
         </section>
 
+        {shown && receiptOpen && freshIds.size > 0 && (
+          <CaptureReceipt
+            items={shown.items.filter((t) => freshIds.has(t.id))}
+            source={freshSrc}
+            undoing={undoing}
+            onClose={() => setReceiptOpen(false)}
+            onUndo={async (list) => {
+              setUndoing(true);
+              try {
+                for (const t of list) await api.deleteTransaction(t.id);
+                await refresh();
+                setReceiptOpen(false);
+                toast(`Đã hoàn tác ${list.length} khoản`, 'info');
+              } catch (e) {
+                toast((e as Error).message, 'warn');
+              } finally {
+                setUndoing(false);
+              }
+            }}
+          />
+        )}
+
         {!shown ? (
           <LoadState error={error} onRetry={() => void load()} what="giao dịch" />
         ) : items.length === 0 ? (
@@ -144,7 +172,7 @@ export function Transactions() {
                 <ul className="mt-1.5 divide-y divide-line rounded-panel bg-white shadow-panel">
                   {d.items.map((t) => (
                     <li key={t.id}>
-                      <Row t={t} onEdit={editable ? () => setEditing(t) : undefined} />
+                      <Row t={t} fresh={freshIds.has(t.id)} onEdit={editable ? () => setEditing(t) : undefined} />
                     </li>
                   ))}
                 </ul>
@@ -207,9 +235,10 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
   );
 }
 
-function Row({ t, onEdit }: { t: TransactionView; onEdit?: () => void }) {
+function Row({ t, onEdit, fresh = false }: { t: TransactionView; onEdit?: () => void; fresh?: boolean }) {
   const title = t.merchant ?? t.label;
   const sub = [t.merchant ? t.label : null, t.description].filter(Boolean).join(' · ');
+  const src = captureSourceOf(t.id);
   const body = (
     <>
       <span className="tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-well bg-well text-heading">
@@ -217,12 +246,22 @@ function Row({ t, onEdit }: { t: TransactionView; onEdit?: () => void }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold text-heading">{title}</span>
-        {sub && <span className="block truncate text-[12.5px] text-body">{sub}</span>}
+        {(sub || src) && (
+          <span className="flex items-center gap-1.5 truncate text-[12.5px] text-body">
+            {src === 'voice' && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-blush px-1.5 py-px text-[11px] font-semibold text-primary">
+                <Icon name="mic" size={11} /> Giọng nói
+              </span>
+            )}
+            {src === 'photo' && <span className="shrink-0 rounded-full bg-well px-1.5 py-px text-[11px] font-semibold text-heading">Ảnh hoá đơn</span>}
+            <span className="truncate">{sub}</span>
+          </span>
+        )}
       </span>
       <span className="num shrink-0 text-[15px] font-bold text-heading">−{formatVND(t.amount)}</span>
     </>
   );
-  const cls = 'flex w-full items-center gap-3 px-4 py-3 text-left';
+  const cls = `flex w-full items-center gap-3 px-4 py-3 text-left ${fresh ? 'bg-mintsoft/60' : ''}`;
   return onEdit ? (
     <button onClick={onEdit} aria-label={`Sửa ${title} ${formatVND(t.amount)}`} className={`${cls} transition-colors duration-150 hover:bg-well/70 active:bg-well`}>
       {body}
@@ -231,3 +270,58 @@ function Row({ t, onEdit }: { t: TransactionView; onEdit?: () => void }) {
     <div className={cls}>{body}</div>
   );
 }
+
+/** Thẻ xác nhận sau khi ghi bằng giọng nói / ảnh: liệt kê các khoản vừa lưu, tổng tiền, hoàn tác cả loạt. */
+function CaptureReceipt({
+  items,
+  source,
+  undoing,
+  onClose,
+  onUndo,
+}: {
+  items: TransactionView[];
+  source: string | null;
+  undoing: boolean;
+  onClose: () => void;
+  onUndo: (items: TransactionView[]) => Promise<void>;
+}) {
+  if (items.length === 0) return null;
+  const total = items.reduce((s, t) => s + t.amount, 0);
+  const how = source === 'voice' ? 'bằng giọng nói' : source === 'photo' ? 'từ ảnh hoá đơn' : 'bằng lời';
+  return (
+    <section className="rise-in mx-4 mt-3 rounded-panel bg-white p-4 shadow-panel" role="status" aria-label="Các khoản vừa ghi">
+      <div className="flex items-start gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-mintsoft text-mintink">
+          <Icon name={source === 'voice' ? 'mic' : 'check'} size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold text-heading">
+            Đã ghi {items.length} khoản {how}
+          </p>
+          <p className="num text-[13px] text-body">Tổng {formatVND(total)} · đã cập nhật ngân sách</p>
+        </div>
+        <button onClick={onClose} aria-label="Đóng" className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-body hover:bg-well">
+          <Icon name="x" size={16} />
+        </button>
+      </div>
+      <ul className="mt-3 space-y-1.5">
+        {items.map((t) => (
+          <li key={t.id} className="flex items-center justify-between gap-2 rounded-well bg-well px-3 py-2 text-[13.5px]">
+            <span className="min-w-0 truncate text-heading">
+              {t.description || t.merchant || t.label} <span className="text-body">· {t.label}</span>
+            </span>
+            <span className="num shrink-0 font-semibold text-heading">{formatVND(t.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      <button
+        onClick={() => void onUndo(items)}
+        disabled={undoing}
+        className="mt-3 min-h-[40px] w-full rounded-well border border-line bg-white text-[13.5px] font-semibold text-heading hover:border-primary/40 hover:text-primary disabled:opacity-50"
+      >
+        {undoing ? 'Đang hoàn tác…' : 'Hoàn tác cả loạt'}
+      </button>
+    </section>
+  );
+}
+

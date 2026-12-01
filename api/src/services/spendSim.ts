@@ -135,6 +135,28 @@ function patternSummary(hist: HistDay[], useHistory: boolean, fallbackRate: numb
   };
 }
 
+/** Trung vị chi một ngày theo thứ (toàn bộ và theo danh mục) cho đường mốc "mức chi thường lệ". */
+function medians(hist: HistDay[], useHistory: boolean, rate: number, shares: [string, number][], dw: (wd: number, phase: 0 | 1) => number) {
+  const med = (xs: number[]) => {
+    if (xs.length === 0) return 0;
+    const s = [...xs].sort((a, b) => a - b);
+    const m = Math.floor(s.length / 2);
+    return round1k(s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2);
+  };
+  const wds = [0, 1, 2, 3, 4, 5, 6];
+  if (!useHistory) {
+    return {
+      medianByWeekday: wds.map((wd) => round1k(rate * dw(wd, 1))),
+      medianByWeekdayCat: Object.fromEntries(shares.map(([k, sh]) => [k, wds.map((wd) => round1k(rate * dw(wd, 1) * sh))])),
+    };
+  }
+  const keys = [...new Set(hist.flatMap((h) => [...h.byCat.keys()]))];
+  return {
+    medianByWeekday: wds.map((wd) => med(hist.filter((h) => h.weekday === wd).map((h) => h.total))),
+    medianByWeekdayCat: Object.fromEntries(keys.map((k) => [k, wds.map((wd) => med(hist.filter((h) => h.weekday === wd).map((h) => h.byCat.get(k) ?? 0)))])),
+  };
+}
+
 /** Dựng mô hình nhịp chi từ lịch sử (một lần); chạy mô phỏng bằng `runSim` (shared) ở API hoặc ngay trên web. */
 export function buildSimModel(i: SpendSimInput): SimModel {
   const { cycle, today } = i;
@@ -208,12 +230,25 @@ export function buildSimModel(i: SpendSimInput): SimModel {
     fallback: { rate: fallbackRate, shares },
     today: next ? null : { weight: todayWeight, spent: past.at(-1)?.total ?? 0 },
     patterns: { ...patternSummary(histUsed, useHistory, fallbackRate), recurring: recurringBills(i.txns, cycle, today, key, labels) },
+    ...medians(histUsed, useHistory, fallbackRate, shares, defaultWeight),
   };
 }
 
 export function simulatePeriod(i: SpendSimInput): SpendSimResponse {
   const model = buildSimModel(i);
   const planned = i.planned && !(i.planned.date < (model.future[0]?.date ?? '9999') || i.planned.date > model.period.end) ? [i.planned] : [];
-  const { endBalance: _e, noSpendWeekdays: _n, plannedList: _p, goal: _g, ...res } = runSim(model, { planned });
+  const {
+    endBalance: _e,
+    noSpendWeekdays: _n,
+    plannedList: _p,
+    goal: _g,
+    savingsAmount: _sa,
+    savingsPotentialPct: _sp,
+    keepWithinProb: _k,
+    catDays: _cd,
+    benchmark: _b,
+    catBenchmark: _cb,
+    ...res
+  } = runSim(model, { planned });
   return res;
 }

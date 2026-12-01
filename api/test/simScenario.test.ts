@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { runSim, type SimModel } from '@app/shared';
+import { runSim, simSummary, type SimModel } from '@app/shared';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { buildSeed, patternedHistory } from '../src/data/seed';
@@ -94,6 +94,29 @@ describe('runSim: kịch bản chỉnh tay, đổi ngay trên máy', () => {
     expect(sumAllow(r)).toBeLessThan(sumAllow(base) - 700_000);
     // Cắt Ăn uống mạnh thì dễ đạt mục tiêu hơn.
     expect(runSim(model, { savingsGoal: 800_000, catScale: { food: 0.5, shopping: 0.5 } }).goal!.reachProb).toBeGreaterThanOrEqual(r.goal!.reachProb);
+  });
+
+  it('UAT: tiềm năng tiết kiệm, đường mức chi thường lệ, đường theo danh mục chỉ khi xin', () => {
+    expect(base.savingsAmount).toBe(base.flexibleBudget! - base.projected);
+    expect(base.savingsPotentialPct).toBeCloseTo(base.savingsAmount! / base.flexibleBudget!, 2);
+    expect(base.keepWithinProb).toBeCloseTo(1 - base.overProb!, 2);
+    // Mặc định không tính đường theo danh mục (nhanh cho mỗi lần kéo).
+    expect(Object.keys(base.catDays)).toEqual([]);
+    const r = runSim(model, {}, undefined, { categorySeries: ['food'] });
+    expect(r.catDays.food).toHaveLength(r.days.length);
+    expect(r.catDays.food!.at(-1)!.cumExpected).toBe(r.categories.find((c) => c.key === 'food')!.projected);
+    // Mức chi thường lệ: cộng dồn tăng dần, đủ số ngày của kỳ.
+    expect(r.benchmark).toHaveLength(r.days.length);
+    for (let i = 1; i < r.benchmark.length; i++) expect(r.benchmark[i]!.cum).toBeGreaterThanOrEqual(r.benchmark[i - 1]!.cum);
+    expect(r.catBenchmark.food!.at(-1)!.cum).toBeGreaterThan(0);
+  });
+
+  it('simSummary cho thử thách tuần: dự kiến chi, khoản sắp chi, mức nên chi từng ngày', () => {
+    const sum = simSummary(model, { planned: [{ amount: 500_000, category: 'shopping', date: '2026-11-10' }] });
+    expect(sum.plannedOneOffs).toHaveLength(1);
+    expect(sum.projectedSpend).toBe(runSim(model, { planned: [{ amount: 500_000, category: 'shopping', date: '2026-11-10' }] }).projected);
+    expect(sum.dailyAllowance).toHaveLength(model.future.length);
+    expect(sum.dailyAllowance.every((d) => d.amount >= 0)).toBe(true);
   });
 
   it('API /simulate/model trả mô hình chạy được', async () => {

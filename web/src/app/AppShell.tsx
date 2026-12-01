@@ -38,6 +38,7 @@ import { AppContext, useApp, type AppState } from './AppContext';
 import { viewMonthOf } from './month';
 import { reallocationHref } from './links';
 import { STAGE_COPY } from './stageCopy';
+import { rememberCapture } from './voiceLog';
 import { APP_ROUTES, HOME_ROUTE } from './routes';
 import { FEATURES } from './features';
 
@@ -187,19 +188,24 @@ export function AppShell({ path }: { path: string }) {
               details
               assistant
               periodStart={dash.period?.start}
-              onSaveMany={async (items) => {
+              onSaveMany={async (items, source) => {
                 // Lưu lần lượt từng khoản người dùng đã xác nhận; khoản nào làm vượt thì mở màn tái phân bổ sau cùng.
                 let over: (typeof items)[number]['category'] | null = null;
                 let near: string | null = null;
+                const ids: string[] = [];
                 for (const it of items) {
                   const r = await api.addTransaction(it.amount, it.category, { date: it.date, description: it.description || undefined, merchant: it.merchant ?? undefined });
+                  ids.push(r.transaction.id);
                   if (r.alert?.level === 'over') over = it.category;
                   else if (r.alert) near = r.alert.message;
                 }
+                rememberCapture(ids, source);
                 await refresh();
                 if (over) return navigate(reallocationHref(over));
                 setSheet(null);
-                toast(near ?? `Đã thêm ${items.length} khoản, ${formatVND(items.reduce((x, i) => x + i.amount, 0))}`, near ? 'warn' : 'ok');
+                // Ghi bằng lời / ảnh: mở Lịch sử với thẻ xác nhận các khoản vừa ghi (có hoàn tác).
+                navigate(`/transactions?new=${ids.join(',')}&src=${source}`);
+                if (near) toast(near, 'warn');
               }}
               onClose={() => setSheet(null)}
               onSubmit={async (amount, category, extra) => {

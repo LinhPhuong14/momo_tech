@@ -1225,3 +1225,38 @@ export interface SplitIncomingResponse {
   match: SplitMatchResult;
   split: SplitView | null;
 }
+
+// ───────── Mô phỏng: hỏi bằng lời và lời nhận xét ─────────
+/** POST /api/simulate/parse { text, target }: câu nói tự nhiên → kịch bản mô phỏng (chỉ đọc, chưa áp dụng). */
+export interface ScenarioParseResponse {
+  scenario: import('./sim').SimScenario;
+  /** Các ý Ví hiểu được, do code ghép từ kịch bản (để người dùng kiểm tra). */
+  understood: string[];
+  source: 'llm' | 'rule';
+}
+export interface ScenarioOutcome {
+  projected: number;
+  endBalance: number | null;
+  overProb: number | null;
+  goal?: { target: number; reachProb: number; cutPerDay: number } | null;
+}
+/** POST /api/simulate/explain: Ví nhận xét kịch bản. Số do code tính; model chỉ diễn đạt và bị kiểm số. */
+export interface ScenarioExplainRequest {
+  base: ScenarioOutcome;
+  scenario: ScenarioOutcome;
+  /** Mô tả các thay đổi, vd "Ăn uống −20%", "Mua sắm 2.000.000đ ngày 15/12". */
+  changes: string[];
+}
+export interface ScenarioExplainResponse {
+  text: string;
+  source: 'llm' | 'template';
+}
+
+// ───────── Chia tiền nhóm: lời nhắc theo giọng ─────────
+export type ReminderTone = 'polite' | 'friendly' | 'funny';
+/** POST /api/splits/:id/members/:mid/reminder { tone }: tin nhắn nhắc nợ. Model không thấy tên, số tài khoản hay số tiền. */
+export interface SplitReminderResponse {
+  message: string;
+  tone: ReminderTone;
+  source: 'llm' | 'template';
+}

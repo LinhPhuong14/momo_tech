@@ -8,6 +8,7 @@ import {
   type SplitParseResponse,
   type SplitsResponse,
   type SplitView,
+  type ReminderTone,
 } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
@@ -179,32 +180,95 @@ function Progress({ value, max }: { value: number; max: number }) {
 }
 
 function Reminders({ reminders }: { reminders: SplitsResponse['reminders'] }) {
-  const { toast } = useApp();
+  const [open, setOpen] = useState<string | null>(null);
   const total = reminders.reduce((s, r) => s + r.owed, 0);
   return (
-    <section className="rounded-panel border border-gold/60 bg-goldsoft p-4" aria-labelledby="rem-h" role="status">
-      <h2 id="rem-h" className="flex items-center gap-2 text-[14.5px] font-bold text-goldink">
+    <section className="rounded-panel bg-goldsoft p-4" aria-labelledby="rem-h" role="status">
+      <h2 id="rem-h" className="flex items-center gap-2 text-[14.5px] font-semibold text-goldink">
         <Icon name="bell" size={18} /> {reminders.length} người chưa trả · {formatVND(total)}
       </h2>
       <ul className="mt-2 space-y-1.5">
         {reminders.slice(0, 6).map((r) => (
-          <li key={r.memberId} className="flex items-center justify-between gap-2">
-            <span className="min-w-0 text-[13.5px] text-heading">
-              <b>{r.name}</b> · {formatVND(r.owed)} <span className="text-body">· {r.title}{r.overdue ? ` · ${r.days} ngày` : ''}</span>
-            </span>
-            <button
-              onClick={async () => {
-                const how = await share(r.message);
-                toast(how === 'copied' ? `Đã chép lời nhắc cho ${r.name}` : how === 'shared' ? 'Đã mở chia sẻ' : 'Chưa chép được, thử lại nhé', how === 'failed' ? 'warn' : 'ok');
-              }}
-              className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[12.5px] font-bold text-goldink hover:bg-gold/30"
-            >
-              Nhắc
-            </button>
+          <li key={r.memberId}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 text-[13.5px] text-heading">
+                <b>{r.name}</b> · {formatVND(r.owed)}{' '}
+                <span className="text-body">
+                  · {r.title}
+                  {r.overdue ? ` · ${r.days} ngày` : ''}
+                </span>
+              </span>
+              <button
+                onClick={() => setOpen((o) => (o === r.memberId ? null : r.memberId))}
+                aria-expanded={open === r.memberId}
+                className="shrink-0 rounded-full bg-white px-3 py-1 text-[12.5px] font-semibold text-goldink hover:bg-gold/30"
+              >
+                Nhắc
+              </button>
+            </div>
+            {open === r.memberId && <RemindComposer splitId={r.splitId} memberId={r.memberId} name={r.name} fallback={r.message} />}
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+const TONES: { key: ReminderTone; label: string }[] = [
+  { key: 'polite', label: 'Lịch sự' },
+  { key: 'friendly', label: 'Thân thiện' },
+  { key: 'funny', label: 'Vui vẻ' },
+];
+
+/** Soạn lời nhắc theo giọng: Ví viết khung câu (không thấy tên, số tiền, tài khoản), app điền vào; lỗi thì câu mẫu. */
+function RemindComposer({ splitId, memberId, name, fallback }: { splitId: string; memberId: string; name: string; fallback: string }) {
+  const { toast } = useApp();
+  const [tone, setTone] = useState<ReminderTone>('friendly');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setBusy(true);
+    api
+      .splitReminder(splitId, memberId, tone)
+      .then((r) => alive && setMsg(r.message))
+      .catch(() => alive && setMsg(fallback))
+      .finally(() => alive && setBusy(false));
+    return () => {
+      alive = false;
+    };
+  }, [splitId, memberId, tone, fallback]);
+  return (
+    <div className="mt-2 rounded-well bg-white p-3">
+      <div role="radiogroup" aria-label="Giọng nhắc" className="flex gap-1.5">
+        {TONES.map((t) => (
+          <button
+            key={t.key}
+            role="radio"
+            aria-checked={tone === t.key}
+            onClick={() => setTone(t.key)}
+            className={`rounded-full px-3 py-1 text-[12.5px] font-semibold ${tone === t.key ? 'bg-primary text-white' : 'bg-well text-heading hover:bg-blush hover:text-primary'}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {busy && !msg ? (
+        <p className="shimmer-text mt-2 text-[13.5px] font-semibold">Ví đang soạn lời nhắc…</p>
+      ) : (
+        <p className={`num mt-2 text-[13.5px] leading-snug text-heading transition-opacity ${busy ? 'opacity-60' : ''}`}>{msg}</p>
+      )}
+      <button
+        disabled={!msg || busy}
+        onClick={async () => {
+          const how = await share(msg ?? fallback);
+          toast(how === 'copied' ? `Đã chép lời nhắc cho ${name}` : how === 'shared' ? 'Đã mở chia sẻ' : 'Chưa chép được, thử lại nhé', how === 'failed' ? 'warn' : 'ok');
+        }}
+        className="press mt-2 min-h-[40px] w-full rounded-well bg-primary text-[13.5px] font-semibold text-white hover:bg-accent disabled:opacity-40"
+      >
+        Gửi cho {name}
+      </button>
+    </div>
   );
 }
 

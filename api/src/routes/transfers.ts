@@ -23,6 +23,8 @@ import { BANKS, bankOf } from '../services/bankLink';
 import { labelText, suggestLabel } from '../services/labelSuggest';
 import { evaluateAlert } from '../services/reallocation';
 import { matchIncoming } from '../services/splitMatch';
+import { llmCategory, stripMerchant } from '../services/categorize';
+import type { LlmGateway } from '../llm/gateway';
 import { applyIncoming, openDebts } from './splits';
 
 /**
@@ -31,6 +33,7 @@ import { applyIncoming, openDebts } from './splits';
  * Khoản thu ghi isIncome = true với nhãn thu (income_*), không tính vào ngân sách chi.
  */
 const HISTORY_DAYS = 180;
+const LLM_LABEL_TIMEOUT_MS = 1500;
 const Money = z.number().int().positive().max(500_000_000);
 const LabelZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+|income_(salary|repay|refund|gift|other))$/);
 const Body = z.object({
@@ -53,7 +56,7 @@ function nowHHMM(): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
 }
 
-export function transfersRouter(repo: Repo, auth: RequestHandler): Router {
+export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGateway): Router {
   const r = Router();
   const limiter = rateLimit({
     windowMs: 10 * 60 * 1000,
@@ -115,6 +118,21 @@ export function transfersRouter(repo: Repo, auth: RequestHandler): Router {
       categories: c.categories,
       history: c.history,
     });
+    // Không có dấu hiệu nào mà có nội dung: nhờ model đọc nội dung (đã bỏ tên người nhận và dãy số dài).
+    if (llm && b.note && suggestion.signals.every((x) => x.kind === 'default')) {
+      const options =
+        b.direction === 'out' ? c.categories : (Object.entries(INCOME_LABELS) as [string, string][]).map(([key, label]) => ({ key: key as CategoryKey, label }));
+      const guess = await llmCategory(llm, stripMerchant(b.note, c.name), options, LLM_LABEL_TIMEOUT_MS);
+      if (guess) {
+        const labelTextOf = labelText(guess as TransferLabelKey, c.categories);
+        suggestion.signals = [{ kind: 'llm', label: guess as TransferLabelKey, labelText: labelTextOf, weight: 1.5, reason: `Ví đọc nội dung "${b.note}" và đoán là khoản ${labelTextOf}.` }];
+        suggestion.label = guess as TransferLabelKey;
+        suggestion.labelText = labelTextOf;
+        suggestion.confidence = 'medium';
+        suggestion.score = 1;
+        suggestion.alternatives = [];
+      }
+    }
     const past = c.history.filter((t) => t.merchant === c.counterpartyKey && (b.direction === 'in') === t.isIncome).sort((a, z2) => z2.date.localeCompare(a.date));
     const body: TransferSuggestResponse = {
       suggestion,

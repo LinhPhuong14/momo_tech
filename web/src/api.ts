@@ -36,6 +36,11 @@ import type {
   SpendSimRequest,
   SpendSimResponse,
   SimModel,
+  ScenarioParseResponse,
+  ScenarioExplainRequest,
+  ScenarioExplainResponse,
+  ReminderTone,
+  SplitReminderResponse,
   BanksResponse,
   BankLinkStartRequest,
   BankLinkStartResponse,
@@ -263,6 +268,8 @@ export const api = {
   simulatePeriod: (planned: SpendSimRequest['planned'] = null, target: SpendSimRequest['target'] = 'current') =>
     call<SpendSimResponse>('/simulate/period', post({ planned, target })),
   simulateModel: (target: 'current' | 'next' = 'current') => call<SimModel>('/simulate/model', post({ target })),
+  simulateParse: (text: string, target: 'current' | 'next') => call<ScenarioParseResponse>('/simulate/parse', post({ text, target }), 15_000),
+  simulateExplain: (b: ScenarioExplainRequest) => call<ScenarioExplainResponse>('/simulate/explain', post(b)),
   banks: () => call<BanksResponse>('/banks'),
   bankLinkStart: (b: BankLinkStartRequest) => call<BankLinkStartResponse>('/banks/link/start', post(b)),
   bankLinkConfirm: (b: BankLinkConfirmRequest) => call<LinkedBank>('/banks/link/confirm', post(b)),
@@ -277,6 +284,8 @@ export const api = {
   splitMark: (id: string, memberId: string, paid: boolean) => call<SplitView>(`/splits/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`, post({ paid })),
   splitDelete: (id: string) => call<void>(`/splits/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   splitIncoming: (b: SplitIncomingRequest) => call<SplitIncomingResponse>('/splits/incoming', post(b)),
+  splitReminder: (id: string, memberId: string, tone: ReminderTone) =>
+    call<SplitReminderResponse>(`/splits/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}/reminder`, post({ tone })),
   tts,
   categorize: (merchant: string, description: string) =>
     call<CategorizeResponse>(`/categorize?${new URLSearchParams({ ...(merchant ? { merchant } : {}), ...(description ? { description } : {}) })}`),

@@ -85,13 +85,31 @@ export function amountsIn(text: string): Set<number> {
   return out;
 }
 
-/** Tách theo dấu phẩy, chấm phẩy, xuống dòng, " và ", " rồi ", " + "; giữ "1,5tr" và "200,000". */
+/** Cụm tiền có đơn vị ("35k", "1tr2", "50 nghìn", "120.000đ"): dùng để cắt câu nói liền không dấu phẩy. */
+const MONEY_TOKEN = /\d+(?:[.,]\d+)*\s*(?:(?:tr|triệu|trieu)\s*\d{0,3}|củ|cu|k|nghìn|nghin|ngàn|ngan|đ|vnd|đồng|dong)(?![\p{L}\d])/giu;
+
+/** Một đoạn có từ 2 cụm tiền trở lên ("sáng cà phê 35k trưa cơm 50k") thì cắt ngay sau mỗi cụm tiền. */
+function splitByAmounts(seg: string): string[] {
+  const ends = [...seg.matchAll(MONEY_TOKEN)].map((m) => m.index! + m[0].length);
+  if (ends.length < 2) return [seg];
+  const out: string[] = [];
+  let start = 0;
+  for (const e of ends.slice(0, -1)) {
+    out.push(seg.slice(start, e));
+    start = e;
+  }
+  out.push(seg.slice(start));
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+/** Tách theo dấu phẩy, chấm phẩy, xuống dòng, " và ", " rồi ", " + ", rồi theo từng cụm tiền; giữ "1,5tr" và "200,000". */
 export function splitSegments(text: string): string[] {
   return text
     .replace(/(\d),(\d)/g, '$1\u0000$2')
     .split(/[;\n]|,|\s\+\s|\s(?:và|va|rồi|roi|với lại|thêm)\s/i)
     .map((s) => s.replace(/\u0000/g, ',').trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .flatMap(splitByAmounts);
 }
 
 /** Ranh giới từ cho tiếng Việt có dấu (\b của JS không coi chữ có dấu là chữ). */

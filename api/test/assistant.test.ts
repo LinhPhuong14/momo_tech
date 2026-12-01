@@ -227,6 +227,18 @@ describe('ghi chi bằng lời', () => {
     expect(r.items[0]!.date).toBe('2026-11-30');
   });
 
+  it('câu nói liền không dấu phẩy: tách theo từng số tiền', async () => {
+    expect(splitSegments('sáng cà phê 35k trưa cơm tấm 50k tối grab 40k')).toEqual(['sáng cà phê 35k', 'trưa cơm tấm 50k', 'tối grab 40k']);
+    const r = await parseCapture('sáng cà phê 35k trưa cơm tấm 50k tối grab 40k', env);
+    expect(r.items.map((i) => [i.amount, i.category])).toEqual([
+      [35_000, 'food'],
+      [50_000, 'food'],
+      [40_000, 'transport'],
+    ]);
+    // Một số tiền thì không cắt; "1tr2" vẫn là một cụm.
+    expect(splitSegments('tiền điện tháng này 1tr2')).toEqual(['tiền điện tháng này 1tr2']);
+  });
+
   it('giữ "1,5tr" khi tách theo dấu phẩy', () => {
     expect(splitSegments('áo 1,5tr, giày 800k')).toEqual(['áo 1,5tr', 'giày 800k']);
   });

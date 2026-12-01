@@ -1,3 +1,4 @@
+import type { CaptureSource } from '../app/voiceLog';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatVND, isFixedCost, type CategoryBudgetView, type GroupReasonCode, type CategoryKey, type ParsedTransaction, type ReallocationSuggestResponse, type SimulateSpendResponse, type TransactionView } from '@app/shared';
 import { api, type TransactionExtra } from '../api';
@@ -57,7 +58,7 @@ export function AddSheet({
   /** true (app): gợi ý danh mục, "Tính thử" trước khi chi, ghi bằng lời / ảnh hoá đơn. /demo giữ nguyên. */
   assistant?: boolean;
   /** Lưu các khoản đã tách từ câu nói / ảnh (chế độ "Ghi bằng lời"). */
-  onSaveMany?: (items: ParsedTransaction[]) => Promise<void>;
+  onSaveMany?: (items: ParsedTransaction[], source: CaptureSource) => Promise<void>;
   /** true (app): thêm Tên nơi, Ngày, Ghi chú theo FLOW 2.2. /demo giữ sheet gọn cho kịch bản chấm. */
   details?: boolean;
   /** Có thì sheet ở chế độ sửa: điền sẵn, luôn có các ô chi tiết, gửi cả ô trống (để xoá tên nơi / ghi chú). */

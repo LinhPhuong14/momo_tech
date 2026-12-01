@@ -10,6 +10,7 @@ import {
   type SplitMemberStatus,
   type SplitParseResponse,
   type SplitReminder,
+  type SplitReminderResponse,
   type SplitsResponse,
   type SplitView,
 } from '@app/shared';
@@ -22,6 +23,7 @@ import { bankOf } from '../services/bankLink';
 import { MAX_RECEIPT_BYTES, RECEIPT_IMAGE } from '../services/capture';
 import { matchIncoming, type OpenDebt } from '../services/splitMatch';
 import { parseOrderText } from '../services/splitParse';
+import { writeReminder } from '../llm/remind';
 
 /**
  * Chia tiền nhóm (/api/splits*). Tạo từ một khoản đã trả cho cả nhóm; mỗi người có VietQR trả lại đúng số với nội dung
@@ -250,6 +252,28 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
     await d.repo.updateSplitMember(userId, got.split.id, m.id, b.paid ? { paid: m.amount, paidAt: new Date().toISOString(), note: 'Bạn đánh dấu đã trả.' } : { paid: 0, paidAt: null, note: null });
     const after = (await d.repo.getSplit(userId, got.split.id))!;
     res.json(splitView(after.split, after.members));
+  });
+
+  // Lời nhắc theo giọng: model viết khung câu có chỗ trống, code điền tên / số tiền / tài khoản.
+  r.post('/splits/:id/members/:mid/reminder', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ tone: z.enum(['polite', 'friendly', 'funny']).default('friendly') }).parse(req.body ?? {});
+    const got = await d.repo.getSplit(userId, String(req.params.id));
+    const m = got?.members.find((x) => x.id === req.params.mid);
+    if (!got || !m) throw new HttpError(404, 'not_found', 'Không tìm thấy');
+    const bank = bankOf(got.split.payeeBank);
+    const out = await writeReminder(d.llm, {
+      tone: b.tone,
+      title: got.split.title,
+      items: m.items,
+      days: daysSince(got.split.createdAt),
+      name: m.name,
+      owed: Math.max(0, m.amount - m.paid),
+      memo: memoOf(got.split.code, m.name),
+      account: `${bank?.shortName ?? got.split.payeeBank} ${got.split.payeeAccount} (${got.split.payeeName})`,
+    });
+    const body: SplitReminderResponse = { ...out, tone: b.tone };
+    res.json(body);
   });
 
   r.delete('/splits/:id', auth, async (req, res) => {
