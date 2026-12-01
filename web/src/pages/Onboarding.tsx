@@ -21,9 +21,26 @@ type Step = 1 | 2 | 3;
  * /onboarding: FLOW 1.4, wizard 3 bước: chào → ngân sách từng danh mục (lưu ngay khi qua bước) → giao dịch.
  * Bước 3: A nhập file CSV (xem trước 5 dòng), B dùng dữ liệu mẫu, C bỏ qua. Xong thì Tổng quan hiện 4 tooltip hướng dẫn.
  */
+const STEP_KEY = 'vi.onboarding.step';
+const DRAFT_KEY = 'vi.onboarding.budget';
+
 export function Onboarding() {
   const { user, refresh, toast, flash } = useApp();
-  const [step, setStep] = useState<Step>(1);
+  // Bước đang làm và số đang nhập giữ qua lần tải lại trang (QC vòng 5, R5-1067/1068)
+  const [step, setStepRaw] = useState<Step>(() => {
+    const v = Number(sessionStorage.getItem(STEP_KEY));
+    return v === 2 || v === 3 ? (v as Step) : 1;
+  });
+  const setStep = (v: Step | ((s: Step) => Step)) =>
+    setStepRaw((s) => {
+      const next = typeof v === 'function' ? v(s) : v;
+      try {
+        sessionStorage.setItem(STEP_KEY, String(next));
+      } catch {
+        /* bỏ qua */
+      }
+      return next;
+    });
   const [budget, setBudget] = useState<BudgetResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'seed' | null>(null);
@@ -42,6 +59,8 @@ export function Onboarding() {
   }, [load]);
 
   const finish = () => {
+    sessionStorage.removeItem(STEP_KEY);
+    sessionStorage.removeItem(DRAFT_KEY);
     queueTour(); // Tổng quan lần đầu: tutorial tooltip (FLOW 1.4)
     flash(`Thiết lập xong! Chào mừng bạn đến ${APP_NAME} 🎉`, 'ok');
     navigate(HOME_ROUTE, { replace: true });
@@ -112,6 +131,7 @@ export function Onboarding() {
             items={budget.items}
             busy={busy === 'save'}
             submitLabel="Tiếp theo →"
+            draftKey={DRAFT_KEY}
             onSubmit={(items) => void saveBudget(items)}
             intro={
               <>

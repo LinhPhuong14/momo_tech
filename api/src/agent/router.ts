@@ -76,6 +76,7 @@ export function routeMessage(message: string, history: LlmMessage[]): RouteKind 
   if (!n) return 'tools';
   const hasHistory = history.some((m) => m.role === 'user');
   if (SMALL_TALK.test(n) && n.split(' ').length <= 5) return 'smalltalk';
+  if (GETTING_STARTED.test(n)) return 'smalltalk';
   const write = WRITE_RULES.find((r) => r.re.test(n));
   if (write && !HYPOTHETICAL.test(n)) return write.action === 'edit_budget' || write.action === 'reallocate' ? 'budget_change' : 'write_action';
   // Đầu tư / coin / vàng / thuế / vay: từ chối lịch sự ngay, kể cả khi có số tiền (không hiểu thành gợi ý mua sắm)
@@ -94,7 +95,15 @@ export function routeMessage(message: string, history: LlmMessage[]): RouteKind 
 export const INVEST_REPLY =
   'Ví chưa tư vấn đầu tư, coin, vàng, chứng khoán, thuế hay khoản vay. Ví có thể giúp bạn xem tháng này còn dư bao nhiêu để dành, tính thử một khoản chi lớn ảnh hưởng ngân sách ra sao, hoặc dự báo chi tới cuối tháng.';
 
+/** Người mới hỏi làm quen: "bắt đầu từ đâu", "dùng thế nào", "hướng dẫn" (QC vòng 5, R5-911). */
+const GETTING_STARTED =
+  /\b(bat dau tu dau|bat dau the nao|bat dau sao|moi dung|nguoi moi|huong dan( su dung| dung| minh| toi)?|dung (app|ung dung|vi) (the nao|sao)|lam quen|dung the nao|su dung the nao|lam gi truoc)\b/;
+
+export const GETTING_STARTED_REPLY =
+  'Bắt đầu với Ví trong 3 bước: 1) Đặt ngân sách cho từng danh mục ở Cài đặt → "Ngân sách kỳ này". 2) Ghi khoản chi đầu tiên bằng nút + ở giữa thanh dưới (gõ số hoặc nói). 3) Xem Tổng quan mỗi ngày: Ví báo khi danh mục chạm 90% và gợi ý chuyển từ chỗ còn dư. Bạn cũng có thể hỏi Ví "tháng này còn bao nhiêu?" bất cứ lúc nào.';
+
 function smalltalkReply(n: string): string {
+  if (GETTING_STARTED.test(n)) return GETTING_STARTED_REPLY;
   if (GREET.test(n)) return 'Chào bạn! Ví có thể xem ngân sách, dự báo cuối kỳ hay gợi ý chỗ chi vừa túi tiền. Bạn muốn hỏi gì?';
   if (BYE.test(n)) return 'Tạm biệt bạn, hẹn gặp lại nhé!';
   return 'Không có gì! Cần xem ngân sách hay gợi ý chi tiêu thì cứ hỏi Ví nhé.';

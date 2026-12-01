@@ -138,6 +138,16 @@ export function parseCsvDate(raw: string): string | null {
  */
 export function parseCsvAmount(raw: string): number | null {
   const s = raw.trim().replace(/\s*(đ|d|vnd|vnđ)$/i, '');
+  // Cách viết Việt (QC vòng 5, R5-1030): "50k", "1,5k", "2tr", "1tr2", "1.5 triệu"
+  const unit = /^(\d{1,4}(?:[.,]\d{1,3})?)\s*(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu|củ|cu)(\d{1,3})?$/i.exec(s);
+  if (unit) {
+    const base = Number(unit[1]!.replace(',', '.'));
+    const u = unit[2]!.toLowerCase();
+    const big = /^(tr|triệu|trieu|củ|cu)$/.test(u);
+    if (!big && unit[3]) return null;
+    const n = Math.round(big ? base * 1_000_000 + (unit[3] ? Number(unit[3].padEnd(3, '0')) * 1000 : 0) : base * 1000);
+    return n > 0 && n <= 1_000_000_000 ? n : null;
+  }
   if (!/^\d{1,10}$/.test(s) && !/^\d{1,3}([.,\s]\d{3})+$/.test(s)) return null;
   const n = Number(s.replace(/[\s.,]/g, ''));
   return n > 0 && n <= 1_000_000_000 ? n : null;
@@ -202,7 +212,7 @@ export function parseTransactionsCsv(text: string, categories: CsvCategory[], ra
     }
     const amount = parseCsvAmount(get('amount'));
     if (amount === null) {
-      fail(`số tiền "${get('amount')}" không hợp lệ, cần số dương như 45000.`);
+      fail(`số tiền "${get('amount')}" không hợp lệ, cần số dương như 45000, 45.000 hoặc 45k.`);
       continue;
     }
     const category = byName.get(fold(get('category')));

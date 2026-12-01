@@ -400,9 +400,11 @@ export function buildRouter(d: Deps): Router {
     const month = cycle.current();
     const today = todayVN();
     const first = cycle.start(month);
-    const [budgets, existing] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, first, today)]);
-    if (existing.length > 0) throw new HttpError(409, 'has_transactions', 'Tháng này đã có giao dịch nên không thêm dữ liệu mẫu nữa.');
+    const [budgets, existing] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.listTransactions(userId, addDays(first, -14), today)]);
+    if (existing.length > 0) throw new HttpError(409, 'has_transactions', 'Bạn đã có giao dịch nên không thêm dữ liệu mẫu nữa.');
     const rows = sampleTransactions(budgets, first, today, cycle.days(month));
+    // Không bao giờ báo thành công khi không thêm được gì (QC vòng 5, R5-1012)
+    if (rows.length === 0) throw new HttpError(422, 'no_sample', 'Chưa tạo được dữ liệu mẫu. Bạn đặt ngân sách ít nhất một danh mục rồi thử lại nhé.');
     for (const t of rows) await d.repo.addTransaction({ ...t, userId });
     const body: SeedDemoResponse = { added: rows.length };
     res.status(201).json(body);

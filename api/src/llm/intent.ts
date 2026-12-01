@@ -61,7 +61,8 @@ export function categoryFromText(s: string): CategoryKey | null {
 }
 
 /** Đầu tư, coin, vàng, chứng khoán, thuế, vay: ngoài phạm vi (QC 30/11, CHAT-crypto_advice), không phải gợi ý mua sắm. */
-export const INVEST = /\b(dau tu|coin|crypto|tien ao|tien dien tu|bitcoin|btc|eth|usdt|chung khoan|co phieu|trai phieu|chung chi quy|quy dau tu|forex|ngoai hoi|mua vang|tich tru vang|vang (mieng|nhan|sjc|9999)|luot song|bat day|thue thu nhap|quyet toan thue|khai thue|vay (tien|ngan hang|tin chap|the chap|mua nha|mua xe|online)|khoan vay|lai suat vay|vay no)\b/;
+/** "bắt đầu từ đâu" bỏ dấu chứa "dau tu": loại trừ bằng lookbehind (QC vòng 5, R5-911). */
+export const INVEST = /\b((?<!bat )dau tu|coin|crypto|tien ao|tien dien tu|bitcoin|btc|eth|usdt|chung khoan|co phieu|trai phieu|chung chi quy|quy dau tu|forex|ngoai hoi|mua vang|tich tru vang|vang (mieng|nhan|sjc|9999)|luot song|bat day|thue thu nhap|quyet toan thue|khai thue|vay (tien|ngan hang|tin chap|the chap|mua nha|mua xe|online)|khoan vay|lai suat vay|vay no)\b/;
 
 /** "Nếu mua X thì sao" (kèm số tiền) và "dự báo cuối tháng": câu tài chính, trả lời bằng mô phỏng (chat/simReply.ts). */
 export const SIM_WHATIF = /\b(neu|gia su|gia nhu|lo nhu|trong truong hop)\b.{0,40}\b(mua|chi|tieu|tra|dat|di|an|thue|sam)\b/;

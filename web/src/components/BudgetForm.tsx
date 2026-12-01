@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   CUSTOM_CATEGORY_ICONS,
   formatVND,
@@ -41,6 +41,28 @@ export function parseAmount(raw: string): number | null | 'invalid' {
 
 const show = (n: number | null) => (n === null ? '' : n.toLocaleString('vi-VN'));
 
+/** Khoảng hạn mức hợp lệ, khớp API (QC vòng 4 và 5). */
+export const LIMIT_MIN = 10_000;
+export const LIMIT_MAX = 1_000_000_000;
+
+/** Chữ số Ả Rập/Ba Tư → 0-9, bỏ mọi ký tự không phải chữ số (QC vòng 5, R5-1034..1038). */
+export function digitsOf(raw: string): string {
+  return raw.replace(/[٠-٩۰-۹]/g, (c) => String((c.charCodeAt(0) & 0xf) % 10)).replace(/\D/g, '');
+}
+
+/** Câu lỗi dưới ô số tiền; null là hợp lệ (để trống = không theo dõi danh mục này). */
+export function amountError(raw: string): string | null {
+  const p = parseAmount(raw);
+  if (p === null) return null;
+  if (p === 'invalid') {
+    const d = digitsOf(raw);
+    return d.length > 10 || Number(d) > LIMIT_MAX ? `Tối đa ${formatVND(LIMIT_MAX)} mỗi danh mục.` : INVALID;
+  }
+  if (p < LIMIT_MIN) return `Tối thiểu ${formatVND(LIMIT_MIN)}. Để trống nếu không theo dõi mục này.`;
+  if (p > LIMIT_MAX) return `Tối đa ${formatVND(LIMIT_MAX)} mỗi danh mục.`;
+  return null;
+}
+
 /** 'Thú cưng' → 'custom_thu-cung' (khớp regex key của API), thêm -2, -3 nếu trùng. */
 function customKey(label: string, taken: Set<string>): CategoryKey {
   const slug =
@@ -65,17 +87,42 @@ interface Props {
   onCancel?: () => void;
   /** Nội dung phía trên danh sách (tiêu đề bước, ghi chú chép từ tháng trước). */
   intro?: ReactNode;
+  /** Có thì lưu nháp số đang nhập vào sessionStorage dưới khoá này, tải lại trang vẫn còn (QC vòng 5, R5-1067). */
+  draftKey?: string;
+}
+
+function readDraft(key: string | undefined): Record<string, { raw: string; priority: Priority }> | null {
+  if (!key) return null;
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? 'null') as Record<string, { raw: string; priority: Priority }> | null;
+  } catch {
+    return null;
+  }
 }
 
 /** Form ngân sách theo danh mục (US-02): dùng ở onboarding bước 2 và /budget/setup. Tự cuộn, nút lưu dính đáy. */
-export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro }: Props) {
-  const [rows, setRows] = useState<Row[]>(() =>
-    items.map((i) => ({ key: i.key, label: i.label, icon: i.icon, priority: i.priority, raw: show(i.limit), isNew: false })),
-  );
+export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro, draftKey }: Props) {
+  const [rows, setRows] = useState<Row[]>(() => {
+    const draft = readDraft(draftKey);
+    return items.map((i) => {
+      const d = draft?.[i.key];
+      return { key: i.key, label: i.label, icon: i.icon, priority: d?.priority ?? i.priority, raw: d ? d.raw : show(i.limit), isNew: false };
+    });
+  });
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(Object.fromEntries(rows.filter((r) => !r.isNew).map((r) => [r.key, { raw: r.raw, priority: r.priority }]))));
+    } catch {
+      /* hết chỗ lưu hay chế độ riêng tư: bỏ qua nháp */
+    }
+  }, [draftKey, rows]);
   const [adding, setAdding] = useState(false);
 
   const parsed = rows.map((r) => parseAmount(r.raw));
-  const invalid = parsed.includes('invalid');
+  const errors = rows.map((r) => amountError(r.raw));
+  const invalid = errors.some((e) => e !== null);
+  const [hint, setHint] = useState<{ i: number; text: string } | null>(null);
   const total = parsed.reduce<number>((s, p) => s + (typeof p === 'number' ? p : 0), 0);
   const empty = total === 0;
 
@@ -109,7 +156,8 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
 
         <ul className="mt-3 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
           {rows.map((r, i) => {
-            const bad = parsed[i] === 'invalid';
+            const err = errors[i];
+            const bad = err !== null;
             const id = `amt-${r.key}`;
             return (
               <li key={r.key} className="py-3">
@@ -143,11 +191,22 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                       autoComplete="off"
                       value={r.raw}
                       placeholder="0"
-                      onChange={(e) => update(i, { raw: e.target.value })}
-                      onBlur={() => {
-                        const p = parseAmount(r.raw);
-                        if (typeof p === 'number') update(i, { raw: show(p) });
+                      onChange={(e) => {
+                        // Chỉ giữ chữ số và tự thêm dấu chấm ngăn cách khi gõ (QC vòng 5, R5-1060)
+                        const el = e.target;
+                        const typed = el.value;
+                        const digits = digitsOf(typed).replace(/^0+(?=\d)/, '').slice(0, 11);
+                        const caretDigits = digitsOf(typed.slice(0, el.selectionStart ?? typed.length)).length;
+                        const next = digits === '' ? '' : Number(digits).toLocaleString('vi-VN');
+                        setHint(/[^\d.,\s٠-٩۰-۹đ]/i.test(typed) ? { i, text: 'Chỉ nhập chữ số, ví dụ 2000000.' } : null);
+                        update(i, { raw: next });
+                        requestAnimationFrame(() => {
+                          let pos = 0;
+                          for (let seen = 0; pos < next.length && seen < caretDigits; pos++) if (/\d/.test(next[pos]!)) seen++;
+                          if (document.activeElement === el) el.setSelectionRange(pos, pos);
+                        });
                       }}
+                      onBlur={() => setHint(null)}
                       aria-invalid={bad || undefined}
                       aria-describedby={bad ? `${id}-err` : undefined}
                       className="num min-h-[44px] w-full min-w-[5.5rem] flex-1 bg-transparent text-[17px] font-bold text-heading outline-none placeholder:text-body/50"
@@ -177,8 +236,13 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                   </div>
                 </div>
                 {bad && (
-                  <p id={`${id}-err`} className="mt-1 text-[13px] font-semibold text-danger">
-                    {INVALID}
+                  <p id={`${id}-err`} role="alert" className="mt-1 text-[13px] font-semibold text-danger">
+                    {err}
+                  </p>
+                )}
+                {!bad && hint?.i === i && (
+                  <p className="mt-1 text-[13px] text-body" role="status">
+                    {hint.text}
                   </p>
                 )}
               </li>
@@ -213,7 +277,12 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
           <p className="text-[13px] font-semibold text-body">Tổng ngân sách tháng này:</p>
           <p className="num text-[20px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(total)}</p>
         </div>
-        {empty && !invalid && <p className="text-[12.5px] text-body">Nhập ngân sách cho ít nhất 1 danh mục.</p>}
+        {/* Nói rõ vì sao nút lưu đang khoá */}
+        {invalid ? (
+          <p className="text-[12.5px] font-semibold text-dangerink">Sửa số tiền được đánh dấu đỏ để tiếp tục.</p>
+        ) : (
+          empty && <p className="text-[12.5px] text-body">Nhập ngân sách cho ít nhất 1 danh mục.</p>
+        )}
         <div className="mt-3 flex gap-2">
           {onCancel && (
             <button

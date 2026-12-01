@@ -62,10 +62,21 @@ export function toLinked(row: BankLinkRow, day: string = todayVN()): LinkedBank 
 }
 
 /** Tên chủ tài khoản ngân hàng (thường viết hoa, không dấu) phải trùng tên tài khoản MoMo. */
+/**
+ * Tên chủ tài khoản khớp tên trong app: bỏ dấu, không phân biệt hoa thường; tên ngắn hơn được phép là dãy con theo thứ tự
+ * của tên dài hơn, miễn có ít nhất 2 từ ("Minh Anh" khớp "NGUYEN MINH ANH"; QC vòng 5, R5-112). Một từ đơn ("Anh") phải
+ * trùng hẳn để không khớp nhầm tài khoản người khác.
+ */
 export function holderMatches(holder: string, accountName: string): boolean {
   const a = normalizeVN(holder).replace(/\s+/g, ' ').trim();
   const b = normalizeVN(accountName).replace(/\s+/g, ' ').trim();
-  return a.length > 0 && a === b;
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [short, long] = a.split(' ').length <= b.split(' ').length ? [a.split(' '), b.split(' ')] : [b.split(' '), a.split(' ')];
+  if (short.length < 2) return false;
+  let i = 0;
+  for (const w of long) if (w === short[i]) i++;
+  return i === short.length;
 }
 
 interface Pending {
@@ -87,6 +98,7 @@ function otpOf(secret: string, body: string): string {
 export function startPending(secret: string, userId: string, bankCode: string, last4: string, nowSec = Math.floor(Date.now() / 1000)) {
   const p: Pending = { u: userId, b: bankCode, l: last4, e: nowSec + PENDING_TTL_SEC, n: randomBytes(6).toString('hex') };
   const body = b64(JSON.stringify(p));
+  // demoOtp chỉ có vì đây là ngân hàng MÔ PHỎNG (không có SMS). Nối ngân hàng thật thì OTP do ngân hàng gửi, bỏ trường này (QC vòng 5, R5-139)
   return { pendingId: `${body}.${sign(secret, body)}`, demoOtp: otpOf(secret, body), expiresInSec: PENDING_TTL_SEC };
 }
 

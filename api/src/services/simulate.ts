@@ -16,10 +16,20 @@ export interface SimulateInput {
 
 const floor1k = (v: number) => Math.floor(v / 1000) * 1000;
 
-function flexiblePerDay(views: CategoryBudgetView[], daysLeft: number): number | null {
+/** Phần linh hoạt còn lại = tổng hạn mức linh hoạt − tổng đã chi linh hoạt (vượt ở một danh mục ăn vào phần chung). */
+function flexibleLeft(views: CategoryBudgetView[]): number | null {
   const flex = views.filter((v) => v.limit !== null && v.limit > 0 && !isFixedCost(v.key));
   if (flex.length === 0) return null;
-  return floor1k(flex.reduce((s, v) => s + Math.max(0, v.remaining ?? 0), 0) / daysLeft);
+  return flex.reduce((s, v) => s + v.limit! - v.spent, 0);
+}
+
+/**
+ * Mỗi ngày còn chi được = max(0, phần linh hoạt còn lại) / số ngày còn lại. Trước đây cộng max(0, còn lại) từng danh mục
+ * nên khoản chi vượt một danh mục không làm số này giảm (QC vòng 5, R5-421..676).
+ */
+function flexiblePerDay(views: CategoryBudgetView[], daysLeft: number): number | null {
+  const left = flexibleLeft(views);
+  return left === null ? null : floor1k(Math.max(0, left) / Math.max(1, daysLeft));
 }
 
 export function simulateSpend(i: SimulateInput): SimulateSpendResponse {
@@ -48,7 +58,14 @@ export function simulateSpend(i: SimulateInput): SimulateSpendResponse {
   else parts.push(`${i.label} còn ${formatVND(remainingAfter!)} sau khoản này.`);
   const perDayBefore = flexiblePerDay(i.views, i.daysLeft);
   const perDayAfter = flexiblePerDay(after, i.daysLeft);
-  if (perDayBefore !== null && perDayAfter !== null && !fixed) parts.push(`Mỗi ngày còn chi được ${formatVND(perDayAfter)} (trước đó ${formatVND(perDayBefore)}).`);
+  const flexAfter = flexibleLeft(after);
+  if (perDayBefore !== null && perDayAfter !== null && !fixed) {
+    parts.push(
+      flexAfter !== null && flexAfter < 0
+        ? `Chi tiêu linh hoạt cả kỳ sẽ vượt ${formatVND(-flexAfter)}, không còn mức chi mỗi ngày (trước đó ${formatVND(perDayBefore)}/ngày).`
+        : `Mỗi ngày còn chi được ${formatVND(perDayAfter)} (trước đó ${formatVND(perDayBefore)}).`,
+    );
+  }
   if (breaks) parts.push(i.streak.count > 0 ? `Streak ${i.streak.count} ngày sẽ gãy vì hôm nay vượt mục tiêu ${formatVND(goal!)}.` : `Hôm nay sẽ vượt mục tiêu ngày ${formatVND(goal!)}.`);
   else if (!fixed && goal !== null && todayAfter <= goal) parts.push('Streak vẫn giữ.');
   if (realloc.suggestions[0]) parts.push(`Có thể lấy bù ${formatVND(realloc.suggestions[0].transferAmount)} từ ${realloc.suggestions[0].fromLabel}.`);

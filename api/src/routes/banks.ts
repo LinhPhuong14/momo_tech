@@ -20,6 +20,17 @@ export function banksRouter(repo: Repo, auth: RequestHandler, secret: string): R
     message: { error: { code: 'rate_limited', message: 'Thử liên kết hơi nhiều lần, đợi vài phút nhé.' } },
   });
 
+  // Bắt đầu liên kết: thêm giới hạn theo người dùng (QC vòng 5, R5-169), bộ trên tính theo IP
+  const startLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (_req, res) => `u:${userIdOf(res)}`,
+    skip: () => (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') && process.env.BANK_START_LIMIT !== 'on',
+    message: { error: { code: 'rate_limited', message: 'Bạn bắt đầu liên kết nhiều lần quá, đợi khoảng 10 phút rồi thử lại nhé.' } },
+  });
+
   async function listOf(userId: string): Promise<BanksResponse> {
     const linked = (await repo.listBankLinks(userId)).map((row) => toLinked(row));
     return { banks: BANKS, linked, total: linked.reduce((s, b) => s + b.balance, 0), maxLinks: MAX_LINKS };
@@ -29,7 +40,7 @@ export function banksRouter(repo: Repo, auth: RequestHandler, secret: string): R
     res.json(await listOf(userIdOf(res)));
   });
 
-  r.post('/banks/link/start', auth, limiter, async (req, res) => {
+  r.post('/banks/link/start', auth, limiter, startLimiter, async (req, res) => {
     const userId = userIdOf(res);
     const b = z
       .object({

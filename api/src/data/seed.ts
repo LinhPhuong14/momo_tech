@@ -86,21 +86,34 @@ function spread(
 const SAMPLE_SHARE: Partial<Record<DefaultCategoryKey, number>> = { food: 0.55, transport: 0.5, shopping: 0.4, entertainment: 0.3, bills: 0.6, other: 0.25 };
 const SAMPLE_COUNT: Partial<Record<DefaultCategoryKey, number>> = { food: 8, transport: 5, shopping: 3, entertainment: 2, bills: 3, other: 1 };
 
+/** Hạn mức tham chiếu khi người dùng chưa đặt ngân sách mà vẫn chọn "Dùng dữ liệu mẫu" (QC vòng 5, R5-1015). */
+const SAMPLE_LIMITS: Record<DefaultCategoryKey, number> = { food: 2_000_000, transport: 800_000, shopping: 1_500_000, entertainment: 500_000, bills: 1_200_000, other: 300_000 };
+
 /**
- * Giao dịch mẫu cho người dùng mới, theo đúng ngân sách họ vừa đặt: mỗi danh mục chi
- * SAMPLE_SHARE × phần tháng đã qua (tối thiểu 35%), rải từ đầu tháng tới hôm nay, ghi chú "Dữ liệu mẫu".
+ * Giao dịch mẫu cho người dùng mới, theo ngân sách họ vừa đặt (chưa đặt thì theo SAMPLE_LIMITS):
+ * - kỳ này: SAMPLE_SHARE × phần kỳ đã qua (tối thiểu 10%), rải từ đầu kỳ tới hôm nay;
+ * - đang ở 7 ngày đầu kỳ: thêm 14 ngày trước đầu kỳ, để Tổng quan, nhận định và streak có lịch sử ngay (QC vòng 5:
+ *   ngày đầu kỳ trước đây ra 0 giao dịch).
+ * Mọi dòng ghi chú "Dữ liệu mẫu" để người dùng phân biệt và xoá.
  */
 export function sampleTransactions(budgets: BudgetRow[], first: string, today: string, monthDays: number): Omit<TransactionRow, 'id' | 'userId'>[] {
-  const day = Number(today.slice(8, 10));
-  const progress = Math.min(1, Math.max(0.35, day / monthDays));
-  return budgets.flatMap((b) => {
-    if (b.limit === null || b.limit <= 0) return [];
-    const k = b.key as DefaultCategoryKey;
-    const total = Math.round((b.limit * (SAMPLE_SHARE[k] ?? 0.4) * progress) / 1000) * 1000;
-    if (total < 1000) return [];
-    const n = Math.max(1, Math.min(SAMPLE_COUNT[k] ?? 2, Math.floor(total / 20_000)));
-    return spread(b.key, total, n, first, today).map((t) => ({ ...t, description: 'Dữ liệu mẫu' }));
-  });
+  let elapsed = 1;
+  for (let d = first; d < today; d = addDays(d, 1)) elapsed++;
+  const progress = Math.min(1, Math.max(0.1, elapsed / monthDays));
+  const rows: { key: CategoryKey; limit: number }[] = budgets.some((b) => (b.limit ?? 0) > 0)
+    ? budgets.filter((b) => (b.limit ?? 0) > 0).map((b) => ({ key: b.key, limit: b.limit! }))
+    : (Object.entries(SAMPLE_LIMITS) as [DefaultCategoryKey, number][]).map(([key, limit]) => ({ key, limit }));
+  const make = (share: number, from: string, to: string, countScale: number) =>
+    rows.flatMap((b) => {
+      const k = b.key as DefaultCategoryKey;
+      const total = Math.round((b.limit * (SAMPLE_SHARE[k] ?? 0.4) * share) / 1000) * 1000;
+      if (total < 1000) return [];
+      const n = Math.max(1, Math.min(Math.ceil((SAMPLE_COUNT[k] ?? 2) * countScale), Math.floor(total / 20_000)));
+      return spread(b.key, total, n, from, to).map((t) => ({ ...t, description: 'Dữ liệu mẫu' }));
+    });
+  const out = make(progress, first, today, Math.max(0.2, progress));
+  if (elapsed <= 7) out.push(...make(14 / monthDays, addDays(first, -14), addDays(first, -1), 0.5));
+  return out;
 }
 
 /**

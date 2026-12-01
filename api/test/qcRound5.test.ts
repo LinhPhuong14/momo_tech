@@ -1,0 +1,125 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import type { CategoryBudgetView } from '@app/shared';
+import { createApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import { sampleTransactions } from '../src/data/seed';
+import { simulateSpend } from '../src/services/simulate';
+
+// QC vòng 5 (01/12)
+const view = (key: string, limit: number, spent: number): CategoryBudgetView => ({
+  key: key as never, label: key, icon: 'tag', priority: 2, limit, spent, remaining: limit - spent, pct: spent / limit, status: 'none', hasAlert: false,
+});
+const streak = { count: 0, dailyGoal: null, todaySpent: 0, metToday: false };
+
+describe('[R5-421..676] mỗi ngày còn chi được giảm theo khoản chi lớn', () => {
+  // phần linh hoạt còn lại 1.350.000đ, 31 ngày (số trong báo cáo QC)
+  const views = [view('food', 2_000_000, 1_500_000), view('shopping', 1_500_000, 1_250_000), view('entertainment', 500_000, 100_000), view('other', 300_000, 100_000), view('bills', 1_200_000, 1_150_000)];
+  it.each([
+    [500_000, 27_000],
+    [1_000_000, 11_000],
+    [1_350_000, 0],
+    [5_000_000, 0],
+    [100_000_000, 0],
+  ])('Ăn uống %d → %d/ngày', (amount, perDay) => {
+    const r = simulateSpend({ views, amount, category: 'food' as never, label: 'Ăn uống', daysLeft: 31, streak });
+    expect(r.perDayBefore).toBe(43_000);
+    expect(r.perDayAfter).toBe(perDay);
+  });
+  it('vượt toàn bộ phần linh hoạt: câu tóm tắt nói rõ vượt bao nhiêu', () => {
+    const r = simulateSpend({ views, amount: 5_000_000, category: 'shopping' as never, label: 'Mua sắm', daysLeft: 31, streak });
+    expect(r.summary).toContain('Chi tiêu linh hoạt cả kỳ sẽ vượt 3.650.000đ');
+  });
+  it('mọi danh mục linh hoạt cho cùng kết quả (phần chung)', () => {
+    const per = ['food', 'shopping', 'entertainment', 'other'].map((c) => simulateSpend({ views, amount: 1_000_000, category: c as never, label: c, daysLeft: 31, streak }).perDayAfter);
+    expect(new Set(per).size).toBe(1);
+  });
+});
+
+describe('[R5-1012..1015] dữ liệu mẫu ở ngày đầu kỳ và khi chưa đặt ngân sách', () => {
+  it('ngày đầu kỳ: có giao dịch kỳ này và 14 ngày trước, đều ghi "Dữ liệu mẫu"', () => {
+    const rows = sampleTransactions([{ key: 'food', label: 'Ăn uống', icon: 'utensils', limit: 2_000_000, priority: 2 }], '2026-12-01', '2026-12-01', 31);
+    expect(rows.some((r) => r.date === '2026-12-01')).toBe(true);
+    expect(rows.some((r) => r.date < '2026-12-01' && r.date >= '2026-11-17')).toBe(true);
+    expect(rows.every((r) => r.description === 'Dữ liệu mẫu')).toBe(true);
+  });
+  it('chưa đặt ngân sách: vẫn tạo mẫu theo hạn mức tham chiếu', () => {
+    expect(sampleTransactions([], '2026-12-01', '2026-12-15', 31).length).toBeGreaterThan(5);
+  });
+  it('API: tài khoản mới thêm được dữ liệu mẫu, lần hai 409', async () => {
+    const app = createApp({ cfg: loadConfig() }).app;
+    const reg = await request(app).post('/api/auth/register').send({ name: 'Lan', email: `lan${Date.now()}@test.vn`, password: 'matkhau123' }).expect(201);
+    const H = { Authorization: `Bearer ${reg.body.token}` };
+    const r = await request(app).post('/api/transactions/seed-demo').set(H).expect(201);
+    expect(r.body.added).toBeGreaterThan(0);
+    const d = (await request(app).get('/api/dashboard').set(H).expect(200)).body;
+    expect(d.categories.reduce((s: number, c: { spent: number }) => s + c.spent, 0)).toBeGreaterThan(0);
+    expect((await request(app).post('/api/transactions/seed-demo').set(H)).status).toBe(409);
+  });
+});
+
+describe('[R5-367] /wrapped tháng không tồn tại', () => {
+  it.each(['2026-00', '2026-13'])('%s → 400', async (m) => {
+    const app = createApp({ cfg: loadConfig() }).app;
+    expect((await request(app).get(`/api/wrapped?month=${m}`).set({ 'x-demo-user': 'demo1' })).status).toBe(400);
+  });
+});
+
+describe('[R5-911] câu làm quen không bị hiểu là hỏi đầu tư', () => {
+  it.each(['Mình mới dùng, bắt đầu từ đâu?', 'bat dau tu dau', 'Hướng dẫn sử dụng', 'Dùng app thế nào?'])('%s', async (q) => {
+    const app = createApp({ cfg: loadConfig() }).app;
+    const r = (await request(app).post('/api/chat').set({ 'x-demo-user': 'demo1' }).send({ message: q, session_id: `gs${q.length}` }).expect(200)).body;
+    expect(r.reply).not.toContain('đầu tư');
+    expect(r.reply).toContain('Đặt ngân sách');
+  });
+  it('vẫn từ chối câu hỏi đầu tư thật', async () => {
+    const { INVEST } = await import('../src/llm/intent');
+    expect(INVEST.test('nen dau tu vang khong')).toBe(true);
+    expect(INVEST.test('bat dau tu dau')).toBe(false);
+  });
+});
+
+describe('[R5-112/124/169] liên kết ngân hàng', () => {
+  it('tên: "Minh Anh" khớp "NGUYEN MINH ANH"; một từ hay khác thứ tự thì không', async () => {
+    const { holderMatches } = await import('../src/services/bankLink');
+    expect(holderMatches('NGUYEN MINH ANH', 'Minh Anh')).toBe(true);
+    expect(holderMatches('Minh Anh', 'Nguyễn Minh Anh')).toBe(true);
+    expect(holderMatches('NGUYEN VAN ANH', 'Anh')).toBe(false);
+    expect(holderMatches('ANH MINH NGUYEN', 'Minh Anh')).toBe(false);
+    expect(holderMatches('TRAN THI MAI', 'Minh Anh')).toBe(false);
+  });
+  it('API: demo1 (Minh Anh) liên kết được bằng họ tên đầy đủ', async () => {
+    const app = createApp({ cfg: loadConfig() }).app;
+    await request(app).post('/api/banks/link/start').set({ 'x-demo-user': 'demo1' }).send({ bankCode: 'VCB', accountNumber: '0123456789', holderName: 'NGUYEN MINH ANH' }).expect(200);
+  });
+  it('bắt đầu liên kết lần thứ 11 trong 10 phút bị 429', async () => {
+    process.env.BANK_START_LIMIT = 'on';
+    try {
+      const app = createApp({ cfg: loadConfig() }).app;
+      const start = () => request(app).post('/api/banks/link/start').set({ 'x-demo-user': 'demo2' }).send({ bankCode: 'VCB', accountNumber: '0123456789', holderName: 'QUANG HUY' });
+      for (let i = 0; i < 10; i++) expect((await start()).status).not.toBe(429);
+      expect((await start()).status).toBe(429);
+    } finally {
+      delete process.env.BANK_START_LIMIT;
+    }
+  });
+});
+
+describe('[R5-1030] CSV nhận số tiền viết kiểu Việt', () => {
+  it.each([
+    ['50k', 50_000],
+    ['1,5k', 1_500],
+    ['2tr', 2_000_000],
+    ['1tr2', 1_200_000],
+    ['1.5 triệu', 1_500_000],
+    ['45.000đ', 45_000],
+    ['45000', 45_000],
+  ])('%s → %d', async (raw, v) => {
+    const { parseCsvAmount } = await import('@app/shared');
+    expect(parseCsvAmount(raw)).toBe(v);
+  });
+  it.each(['abc', '-50k', '0k', '50k5', '2000tr'])('%s → null', async (raw) => {
+    const { parseCsvAmount } = await import('@app/shared');
+    expect(parseCsvAmount(raw)).toBeNull();
+  });
+});
