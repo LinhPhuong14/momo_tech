@@ -53,6 +53,10 @@ describe('suggestLabel: gợi ý nhãn chuyển khoản', () => {
     expect(r.alternatives.map((a) => a.label)).toContain('food');
   });
 
+  it('nội dung "quà sinh nhật" → Mua sắm (QC 01/12)', () => {
+    expect(s({ note: 'qua sinh nhat Lan', amount: 300_000, time: '20:00' }).label).toBe('shopping');
+  });
+
   it('khoản lặp lại hằng tháng quanh cùng ngày (tiền nhà) → Hóa đơn, kể cả người nhận mới', () => {
     const r = s({ amount: 2_500_000, today: '2026-11-04', name: 'LE THI LAN', counterpartyKey: 'LE THI LAN · BIDV •••• 9999' });
     expect(r.label).toBe('bills');

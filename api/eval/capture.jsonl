@@ -41,7 +41,7 @@
 {"text":"circle k 42k","items":[{"amount":42000,"category":"food","date":0}]}
 {"text":"sửa xe 250k","items":[{"amount":250000,"category":"transport","date":0}]}
 {"text":"bao hiem xe 66k","items":[{"amount":66000,"category":"bills","date":0}]}
-{"text":"quà sinh nhật mẹ 450k","items":[{"amount":450000,"category":"other","date":0}]}
+{"text":"quà sinh nhật mẹ 450k","items":[{"amount":450000,"category":"shopping","date":0}]}
 {"text":"giày 900k ngày 29/11","items":[{"amount":900000,"category":"shopping","date":-1}]}
 {"text":"hu tieu 40k + tra da 5k","items":[{"amount":40000,"category":"food","date":0},{"amount":5000,"category":"food","date":0}]}
 {"text":"mua sách 120k","items":[{"amount":120000,"category":"other","date":0}]}

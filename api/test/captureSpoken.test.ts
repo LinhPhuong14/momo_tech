@@ -63,6 +63,10 @@ describe('danh mục theo từ khoá mới', () => {
     ['đóng tiền điện thoại 100k', 'bills'],
     ['mua điện thoại 5 triệu', 'shopping'],
     ['mua tủ lạnh', 'shopping'],
+    ['quà sinh nhật 300k', 'shopping'],
+    ['quà tặng cô giáo', 'shopping'],
+    ['đi đám cưới 500k', 'other'],
+    ['hôm qua ăn phở', 'food'],
   ])('%s → %s', (t, c) => expect(ruleCategory(t)).toBe(c));
 });
 
