@@ -110,7 +110,7 @@ export function Transactions() {
             </p>
           )}
           {cats.length > 1 && (
-            <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Lọc theo danh mục">
+            <div className="scroll-fade-x no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Lọc theo danh mục">
               <Chip active={!filter} onClick={() => setFilter(null)}>
                 Tất cả
               </Chip>

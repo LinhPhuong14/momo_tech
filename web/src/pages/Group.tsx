@@ -333,10 +333,10 @@ function AskException({ g, run, busy, onDone }: { g: G; run: Run; busy: boolean;
   const left = g.exceptions_left_this_week;
   const alone = g.members.length < 2;
   return (
-    <Card title="Có lý do chính đáng?" id="ask-h" aside={<span className="text-[13px] font-semibold text-body">Còn {left}/2 lần tuần này</span>}>
+    <Card title="Có lý do chính đáng?" id="ask-h" aside={<span className="text-right text-[12.5px] font-semibold leading-tight text-body">1 lần mỗi ngày<br />Còn {left}/2 lần tuần này</span>}>
       {!open ? (
         <>
-          <p className="mt-1.5 text-[14px] leading-relaxed text-body">Mời bạn bè, việc gấp hay ốm đau: nhờ cả nhóm duyệt để hôm nay không làm đứt chuỗi chung.</p>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-body">Mời bạn bè, việc gấp hay ốm đau: nhờ cả nhóm duyệt để hôm nay không làm đứt chuỗi chung. Mỗi ngày xin được một lần, mỗi tuần tối đa 2 lần.</p>
           <button onClick={() => setOpen(true)} disabled={left === 0 || alone} className={`${ghostBtn} mt-2 -ml-3`}>
             {alone ? 'Cần ít nhất 2 người trong nhóm' : left === 0 ? 'Tuần này đã hết lượt' : 'Xin miễn hôm nay'}
           </button>
@@ -490,9 +490,11 @@ function Manage({ g, run, busy }: { g: G; run: Run; busy: boolean }) {
           >
             Chép
           </button>
-          <button disabled={busy} onClick={() => void run(() => api.newInvite(), 'Đã tạo mã mới')} className={ghostBtn} aria-label="Tạo mã mời mới">
-            <Icon name="refresh" size={16} />
-          </button>
+          {g.members.find((m) => m.me)?.owner && (
+            <button disabled={busy} onClick={() => void run(() => api.newInvite(), 'Đã tạo mã mới')} className={ghostBtn} aria-label="Tạo mã mời mới">
+              <Icon name="refresh" size={16} />
+            </button>
+          )}
         </div>
       )}
       <form

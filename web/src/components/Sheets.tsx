@@ -218,7 +218,7 @@ export function AddSheet({
                   className="sr-only"
                 />
                 <Icon name={c.icon} size={20} />
-                <span className="leading-tight">{c.label}</span>
+                <span className="text-balance leading-tight">{c.label}</span>
               </label>
             ))}
           </div>
@@ -248,7 +248,7 @@ export function AddSheet({
             </label>
             <label className="col-span-2 text-[13px] font-semibold text-body">
               Ghi chú <span className="font-normal">(tùy chọn)</span>
-              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Cơm trưa" autoComplete="off" className={field} />
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Cơm trưa" autoComplete="off" className={field} />
             </label>
           </div>
         )}

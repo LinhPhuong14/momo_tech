@@ -27,7 +27,7 @@ export function Journey() {
       <h2 id="journey-h" className="px-5 text-[15px] font-bold">
         Hành trình của bạn
       </h2>
-      <ol className="no-scrollbar mt-2 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1">
+      <ol className="scroll-fade-x no-scrollbar mt-2 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1">
         {steps.map((s) => (
           <li key={s.n} className="snap-start">
             <Link

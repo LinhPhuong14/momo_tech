@@ -86,6 +86,21 @@ export function AppShell({ path }: { path: string }) {
     void refresh();
   }, [refresh]);
 
+  // Tài khoản demo: dữ liệu chạy tiếp theo ngày thật. Mở app là bù các ngày đã qua (server tự bỏ qua khi đã đồng bộ).
+  useEffect(() => {
+    api
+      .timelineSync()
+      .then((r) => {
+        if (r.added > 0 && r.from && r.through) {
+          const days = Math.round((Date.parse(r.through) - Date.parse(r.from)) / 86_400_000) + 1;
+          toast(`Ví đã cập nhật ${r.added} khoản chi mô phỏng cho ${days} ngày qua, theo nhịp chi của bạn.`, 'ok');
+          void refresh();
+        }
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Lối tắt "Thêm khoản chi" của app cài trên màn hình chính (manifest): /dashboard?add=1 mở thẳng sheet thêm chi.
   useEffect(() => {
     if (path === '/dashboard' && query.get('add') === '1' && dash) {

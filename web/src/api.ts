@@ -51,6 +51,8 @@ import type {
   TransferCreateRequest,
   TransferCreateResponse,
   TransfersRecentResponse,
+  TimelineSyncResponse,
+  TimelineTickResponse,
   SplitsResponse,
   SplitParseResponse,
   SplitCreateRequest,
@@ -306,6 +308,10 @@ export const api = {
   transferSuggest: (b: TransferSuggestRequest) => call<TransferSuggestResponse>('/transfers/suggest', post(b)),
   transfer: (b: TransferCreateRequest) => money<TransferCreateResponse>('/transfers', b),
   transfersRecent: () => call<TransfersRecentResponse>('/transfers/recent'),
+  /** Tài khoản demo: bù giao dịch cho các ngày đã trôi qua theo nhịp chi của chính người dùng. */
+  timelineSync: () => call<TimelineSyncResponse>('/timeline/sync', post({})),
+  /** Tài khoản demo: một khoản chi "vừa xảy ra" lúc này. */
+  timelineTick: () => call<TimelineTickResponse>('/timeline/tick', post({})),
   splits: () => call<SplitsResponse>('/splits'),
   splitParse: (text: string) => call<SplitParseResponse>('/splits/parse', post({ text })),
   splitParseImage: (image: string) => call<SplitParseResponse>('/splits/parse-image', post({ image }), 30_000),

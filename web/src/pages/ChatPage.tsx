@@ -396,7 +396,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         <div ref={endRef} />
       </main>
 
-      <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 pb-2">
+      <div className="scroll-fade-x no-scrollbar flex gap-2 overflow-x-auto px-3 pb-2">
         {QUICK_REPLIES.map((q) => (
           <button
             key={q}

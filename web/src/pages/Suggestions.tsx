@@ -61,7 +61,7 @@ export function Suggestions() {
 
 function CategoryChips({ options, active }: { options: CategoryBudgetView[]; active: CategoryKey }) {
   return (
-    <div className="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Chọn danh mục">
+    <div className="scroll-fade-x no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Chọn danh mục">
       {options.map((c) => {
         const on = c.key === active;
         return (

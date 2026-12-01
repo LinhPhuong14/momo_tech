@@ -171,7 +171,7 @@ export function TodayShopping({ plan }: { plan: WeekPlanResponse }) {
       </div>
       <p className="mt-0.5 text-[13px] text-body">Gợi ý vừa phần còn lại của hôm nay để không làm đứt chuỗi.</p>
       {s.cards.length > 0 ? (
-        <div className="no-scrollbar -mx-5 mt-3 flex snap-x gap-2.5 overflow-x-auto px-5 pb-1">
+        <div className="scroll-fade-x no-scrollbar -mx-5 mt-3 flex snap-x gap-2.5 overflow-x-auto px-5 pb-1">
           {s.cards.map((c) => (
             <RecCard key={c.id} card={c} />
           ))}

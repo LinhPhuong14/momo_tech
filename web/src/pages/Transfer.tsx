@@ -301,7 +301,7 @@ export function Transfer() {
             <h2 id="rcp-h" className="px-1 text-[13px] font-bold text-body">
               Người nhận gần đây
             </h2>
-            <div className="no-scrollbar -mx-4 mt-1.5 flex gap-2 overflow-x-auto px-4 pb-1">
+            <div className="scroll-fade-x no-scrollbar -mx-4 mt-1.5 flex gap-2 overflow-x-auto px-4 pb-1">
               {recent.recipients.map((r) => (
                 <button
                   key={r.counterpartyKey}
@@ -447,8 +447,11 @@ export function Transfer() {
               {recent.recent.map((t) => (
                 <li key={t.id} className="flex items-center gap-3 px-4 py-2.5">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] font-semibold text-heading">{t.counterpartyKey}</span>
-                    <span className="num block text-[12px] text-body">
+                    {/* Tên một dòng, ngân hàng + số tài khoản xuống dòng dưới để không bị cắt cạnh số tiền */}
+                    <span className="block truncate text-[13.5px] font-semibold text-heading">{t.counterpartyKey.split(' · ')[0]}</span>
+                    <span className="num block truncate text-[12px] text-body">
+                      {t.counterpartyKey.split(' · ').slice(1).join(' · ').replace(/(?:\s*•){2,}\s*/g, ' ··')}
+                      {t.counterpartyKey.includes(' · ') ? ' · ' : ''}
                       {t.date.slice(8, 10)}/{t.date.slice(5, 7)} · {t.labelText}
                     </span>
                   </span>

@@ -39,9 +39,10 @@ export function CategoryRow({ c, onAction, actionLabel, index = 0 }: { c: Catego
         <Icon name={c.icon} size={20} />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="truncate text-[15px] font-semibold text-heading">{c.label}</p>
-          <p className="num shrink-0 text-[13px] text-body">
+        {/* Hẹp quá thì số tiền xuống dòng (căn phải) thay vì cắt tên danh mục */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <p className="min-w-0 max-w-full truncate text-[15px] font-semibold text-heading">{c.label}</p>
+          <p className="num ml-auto shrink-0 text-[13px] text-body">
             <span className="font-semibold text-heading">{formatVND(c.spent)}</span>
             {c.limit !== null && <span> / {formatVND(c.limit)}</span>}
           </p>

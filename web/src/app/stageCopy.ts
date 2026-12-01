@@ -25,6 +25,15 @@ export const STAGE_COPY: Record<string, StageCopy> = {
       { icon: 'edit', title: 'Đổi ngân sách', body: '"Tăng ngân sách giải trí thêm 200k": xem trước thay đổi, xác nhận rồi mới áp dụng.' },
     ],
   },
+  '/simulate': {
+    title: 'Thử trước khi chi, bằng một câu nói',
+    caption: 'Ví mô phỏng tới cuối kỳ theo nhịp chi của chính bạn: cuối tuần, ngày sau lương, ngày không chi. Nhắn "bớt ăn uống 20%" hay "mua tai nghe 2 triệu ngày 20" là thấy kết quả đổi ngay.',
+    tips: [
+      { icon: 'chat', title: 'Hỏi bằng lời hoặc chạm gợi ý', body: 'Mỗi lần thử, Ví trả thẻ trước và sau: dự kiến chi, còn dư hay vượt, khả năng giữ trong ngân sách.' },
+      { icon: 'calendar', title: 'Kỳ này và kỳ tới', body: 'Kỳ tới chưa đặt ngân sách thì Ví ước theo chi thực tế 3 kỳ gần nhất và nói rõ điều đó.' },
+      { icon: 'trend', title: 'Bật Trực tiếp', body: 'Tài khoản demo có khoản chi mới theo khung giờ, cứ 15 giây một lần; mô phỏng tính lại ngay.' },
+    ],
+  },
   '/streak': {
     title: 'Thử thách tuần: mỗi ngày một mức riêng',
     caption: 'Thử thách tuần và chuỗi ngày gộp làm một. Giữ được mức của ngày là thêm một ngày vào chuỗi; khoản chi sắp tới ghi ở màn Mô phỏng được cộng vào đúng ngày đó.',

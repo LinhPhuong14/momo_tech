@@ -49,6 +49,31 @@ textarea {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+/* Hàng chip cuộn ngang: mờ dần ở mép phải thay vì cắt cứng, báo là còn nội dung; cuộn tới cuối thì hết mờ (nơi hỗ trợ scroll timeline) */
+@property --fade-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 32px;
+}
+.scroll-fade-x {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--fade-r)), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--fade-r)), transparent);
+}
+@supports (animation-timeline: scroll()) {
+  .scroll-fade-x {
+    animation: scroll-fade-x linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+@keyframes scroll-fade-x {
+  0%,
+  85% {
+    --fade-r: 32px;
+  }
+  100% {
+    --fade-r: 0px;
+  }
+}
 /* Trong khung máy (app và /demo) không hiện thanh cuộn, như trên điện thoại thật; vẫn cuộn được bằng chuột, chạm và bàn phím */
 .device-screen,
 .device-screen * {
