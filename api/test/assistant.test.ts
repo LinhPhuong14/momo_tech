@@ -295,12 +295,17 @@ describe('đề xuất ngân sách kỳ sau và mục tiêu tiết kiệm', () =
     expect(shop.reason).toContain('lấy bù từ đây');
   });
 
-  it('đề xuất vượt tổng hiện tại → cắt danh mục ưu tiên thấp trước, tổng bằng hiện tại', () => {
+  // QC vòng 4 (R4-956..959): trước đây cắt Mua sắm xuống dưới mức đã chi để giữ tổng; giờ không đề xuất dưới mức chi thường.
+  it('đề xuất vượt tổng hiện tại → chỉ cắt phần đệm, không dưới mức chi thường; không cân được thì tổng tăng', () => {
     const current = [B('food', 1_000_000, 3), B('shopping', 1_000_000, 1)];
     const periods = [{ key: '2026-10', spent: new Map([['food', 1_500_000], ['shopping', 900_000]]), reallocs: [] }];
     const items = proposeBudget({ current, periods });
-    expect(items.reduce((s, i) => s + (i.proposed ?? 0), 0)).toBe(2_000_000);
-    expect(items.find((i) => i.key === 'shopping')!.proposed!).toBeLessThan(900_000);
+    const food = items.find((i) => i.key === 'food')!;
+    const shop = items.find((i) => i.key === 'shopping')!;
+    expect(shop.proposed!).toBeGreaterThanOrEqual(900_000);
+    expect(food.proposed!).toBeGreaterThanOrEqual(1_500_000);
+    expect(shop.reason).toMatch(/^Giảm 100\.000đ: .*900\.000đ, thấp hơn hạn mức 1\.000\.000đ/);
+    expect(food.reason).toMatch(/^Tăng .*thường chi khoảng 1\.500\.000đ, hạn mức đang 1\.000\.000đ/);
   });
 
   it('3 triệu trong 2 tháng: 1.500.000đ mỗi kỳ, 3 phương án', () => {
@@ -356,10 +361,13 @@ describe('API trợ lý', () => {
     expect(r.body.error.code).toBe('vision_disabled');
   });
 
-  it('GET /budget/proposal: tổng đề xuất không vượt tổng hiện tại', async () => {
+  // QC vòng 4: bỏ ràng buộc "tổng không vượt hiện tại" (ép đề xuất dưới mức chi thật); giờ khoá: không dưới mức chi thường, tổng khớp từng dòng.
+  it('GET /budget/proposal: không danh mục linh hoạt nào dưới mức chi thường, tổng khớp', async () => {
     const r = await request(app()).get('/api/budget/proposal').set(H).expect(200);
     expect(r.body.ready).toBe(true);
-    expect(r.body.totalProposed).toBeLessThanOrEqual(r.body.totalCurrent);
+    const items = r.body.items as { key: string; proposed: number | null; avgSpent: number }[];
+    for (const i of items) if (i.key !== 'bills' && i.proposed !== null && i.avgSpent > 0) expect(i.proposed, i.key).toBeGreaterThanOrEqual(i.avgSpent);
+    expect(r.body.totalProposed).toBe(items.reduce((s, i) => s + (i.proposed ?? 0), 0));
   });
 
   it('ghi khoản chi kèm suggested_category vẫn 201', async () => {
@@ -383,5 +391,40 @@ describe('tool agent mới', () => {
     }
     const plan = JSON.parse((await runTool('plan_savings_goal', { amount: 3_000_000, months: 2 }, env)).content);
     expect(plan.moi_ky_can_de_danh).toBe('1.500.000đ');
+  });
+});
+
+describe('[R4-956..962] đề xuất ngân sách không mâu thuẫn với mức đã chi (QC vòng 4)', () => {
+  const B = (key: string, limit: number, priority: 1 | 2 | 3) => ({ key: key as 'food', label: key, icon: 'tag', limit, priority });
+  // Số của demo1 trong báo cáo QC: 2 kỳ đã qua + kỳ đang chạy (đã ngoại suy)
+  const current = [B('food', 2_000_000, 3), B('transport', 800_000, 2), B('shopping', 1_500_000, 1), B('entertainment', 500_000, 1), B('bills', 1_200_000, 3), B('other', 300_000, 1)];
+  const p = (key: string, food: number, transport: number, shopping: number, ent: number, bills: number, other: number) => ({
+    key,
+    spent: new Map([['food', food], ['transport', transport], ['shopping', shopping], ['entertainment', ent], ['bills', bills], ['other', other]]),
+    reallocs: [],
+  });
+  const periods = [p('2026-10', 2_300_000, 700_000, 1_300_000, 450_000, 3_620_000, 100_000), p('2026-11', 2_150_000, 660_000, 1_200_000, 500_000, 1_150_000, 150_000), p('2026-12', 2_226_000, 681_000, 1_252_000, 475_000, 1_150_000, 120_000)];
+  const items = proposeBudget({ current, periods });
+  it('không danh mục linh hoạt nào được đề xuất thấp hơn mức chi thường', () => {
+    for (const i of items.filter((x) => x.key !== 'bills')) expect(i.proposed!, i.key).toBeGreaterThanOrEqual(i.avgSpent);
+  });
+  it('Hóa đơn dùng trung vị, một tháng đột biến không làm đề xuất tăng gấp đôi', () => {
+    const bills = items.find((i) => i.key === 'bills')!;
+    expect(bills.avgSpent).toBe(1_150_000);
+    expect(bills.proposed!).toBeLessThanOrEqual(1_200_000);
+  });
+  it('câu lý do đúng chiều: giảm chỉ khi chi thường thấp hơn hạn mức, tăng khi cao hơn', () => {
+    for (const i of items) {
+      if (!i.reason) continue;
+      if (i.reason.startsWith('Giảm')) expect(i.avgSpent, i.key).toBeLessThan(i.current!);
+      if (i.reason.startsWith('Tăng') && !i.reason.includes('lấy bù')) expect(i.avgSpent, i.key).toBeGreaterThan(i.current!);
+    }
+    expect(items.find((i) => i.key === 'food')!.reason).toMatch(/^Tăng/);
+  });
+  it('median: số chẵn lấy trung bình hai số giữa', async () => {
+    const { median } = await import('../src/services/planning');
+    expect(median([3_620_000, 1_150_000, 1_150_000])).toBe(1_150_000);
+    expect(median([1, 3])).toBe(2);
+    expect(median([])).toBe(0);
   });
 });

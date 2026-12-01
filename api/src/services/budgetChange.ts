@@ -5,6 +5,7 @@ import {
   DEFAULT_CATEGORY_KEYS,
   formatVND,
   isDefaultCategory,
+  isFixedCost,
   type BudgetChangeItem,
   type BudgetChangeProposal,
   type CategoryKey,
@@ -40,7 +41,9 @@ export class StaleProposalError extends Error {}
 
 export const PROPOSAL_TTL_MS = 15 * 60 * 1000;
 export const MAX_CHANGES = 6;
-const MAX_LIMIT = 10_000_000_000;
+/** Cùng khoảng với POST /budget (QC vòng 4). */
+const MIN_LIMIT = 10_000;
+const MAX_LIMIT = 1_000_000_000;
 
 /** Cách người dùng hay gọi danh mục mặc định (đã bỏ dấu); so khớp theo nguyên từ. */
 const ALIASES: Record<(typeof DEFAULT_CATEGORY_KEYS)[number], string[]> = {
@@ -129,6 +132,7 @@ export function planBudgetChange(ctx: FinanceContext, changes: BudgetChangeInput
       );
     }
     if (proposed > MAX_LIMIT) throw new BudgetChangeError(`Hạn mức tối đa là ${formatVND(MAX_LIMIT)}.`);
+    if (proposed < MIN_LIMIT) throw new BudgetChangeError(`Hạn mức mỗi danh mục tối thiểu ${formatVND(MIN_LIMIT)}.`);
     if (proposed === c.current) continue;
     const remaining = proposed - c.spent;
     items.push({
@@ -146,6 +150,7 @@ export function planBudgetChange(ctx: FinanceContext, changes: BudgetChangeInput
     const c = resolveBudgetCategory(ctx, changes[0]!.category);
     throw new BudgetChangeError(`Hạn mức ${c.label} đã là ${formatVND(c.current ?? 0)} rồi, không cần đổi.`);
   }
+  if (isTransfer(items)) checkTransferSource(ctx, items);
   const delta = items.reduce((s, i) => s + i.proposed - (i.current ?? 0), 0);
   return {
     id: '',
@@ -158,6 +163,37 @@ export function planBudgetChange(ctx: FinanceContext, changes: BudgetChangeInput
     transfer: isTransfer(items),
     expires_at: new Date(now.getTime() + PROPOSAL_TTL_MS).toISOString(),
   };
+}
+
+/**
+ * Chuyển hạn mức qua chat theo cùng quy tắc nguồn với /reallocation/apply (QC vòng 4, R4-279/281): không lấy từ chi cố
+ * định, và nguồn phải còn dư đủ (sau khi chuyển, hạn mức nguồn không thấp hơn số đã chi). Sai thì báo số tối đa chuyển
+ * được và gợi ý danh mục khác còn dư, thay vì tạo một đề xuất làm nguồn vượt ngay.
+ */
+function checkTransferSource(ctx: FinanceContext, items: BudgetChangeItem[]): void {
+  const from = items.find((i) => i.proposed < (i.current ?? 0))!;
+  const to = items.find((i) => i.proposed > (i.current ?? 0))!;
+  const amount = from.current! - from.proposed;
+  const others = () => {
+    const ok = candidates(ctx)
+      .filter((c) => c.key !== from.key && c.key !== to.key && !isFixedCost(c.key) && c.current !== null && c.current - c.spent >= 10_000)
+      .sort((a, b) => b.current! - b.spent - (a.current! - a.spent))
+      .slice(0, 2)
+      .map((c) => `${c.label} (còn dư ${formatVND(c.current! - c.spent)})`);
+    return ok.length ? ` Danh mục còn dư: ${ok.join(', ')}.` : '';
+  };
+  if (isFixedCost(from.key)) {
+    throw new BudgetChangeError(`Không lấy hạn mức từ ${from.label}: đây là chi cố định nên cần giữ nguyên.${others()}`);
+  }
+  const free = Math.max(0, from.current! - from.spent);
+  if (amount > free) {
+    const over = amount - free;
+    throw new BudgetChangeError(
+      free > 0
+        ? `${from.label} chỉ còn dư ${formatVND(free)} (đã chi ${formatVND(from.spent)} / ${formatVND(from.current!)}). Chuyển ${formatVND(amount)} sẽ làm ${from.label} vượt ${formatVND(over)} ngay. Bạn chuyển tối đa ${formatVND(free)} nhé.${others()}`
+        : `${from.label} đã dùng hết hạn mức (đã chi ${formatVND(from.spent)} / ${formatVND(from.current!)}) nên không còn gì để chuyển.${others()}`,
+    );
+  }
 }
 
 /** Câu trợ lý nói khi đưa đề xuất (cũng là câu được đọc thành tiếng ở chế độ giọng nói). */
@@ -251,14 +287,20 @@ export async function applyBudgetChange(repo: Repo, userId: string, change: Seal
     if (!isDefaultCategory(i.key)) throw new StaleProposalError('category_missing');
     return { key: i.key, label: CATEGORY_LABELS[i.key], icon: CATEGORY_ICONS[i.key], limit: i.proposed, priority: 2 };
   });
+  const spentNow = new Map<string, number>();
+  for (const t of txns) if (!t.isIncome) spentNow.set(t.category, (spentNow.get(t.category) ?? 0) + t.amount);
+  // Từ lúc đề xuất tới lúc xác nhận có thể đã chi thêm ở nguồn: kiểm lại để không làm nguồn vượt.
+  if (isTransfer(change.items)) {
+    const from = change.items.find((i) => i.proposed < i.current!)!;
+    if ((spentNow.get(from.key) ?? 0) > from.proposed) throw new StaleProposalError('source_short');
+  }
   await repo.upsertBudgets(userId, change.month, updates);
   if (isTransfer(change.items)) {
     const from = change.items.find((i) => i.proposed < i.current!)!;
     const to = change.items.find((i) => i.proposed > i.current!)!;
     await repo.addReallocation({ userId, month: change.month, fromCategory: from.key, toCategory: to.key, amount: from.current! - from.proposed, appliedAt: now.toISOString() });
   }
-  const spent = new Map<string, number>();
-  for (const t of txns) if (!t.isIncome) spent.set(t.category, (spent.get(t.category) ?? 0) + t.amount);
+  const spent = spentNow;
   for (const i of change.items) {
     if ((spent.get(i.key) ?? 0) <= i.proposed) await repo.setAlertStatus(userId, change.month, i.key, 'resolved');
   }
@@ -276,6 +318,8 @@ const DOWN_VERBS = 'giam bot|giam|ha|cat giam|cat|bot|tru';
 
 const ADJUST = new RegExp(`${LEAD}(${SET_VERBS}|${UP_VERBS}|${DOWN_VERBS})${HELP}\\s+(?:lai\\s+)?(?:ngan sach|han muc)\\b(.*)$`);
 const TRANSFER = new RegExp(`${LEAD}(?:chuyen|dieu chuyen|tai phan bo|chia lai)${HELP}\\b(.*)$`);
+/** "bù 150k cho ăn uống (từ giải trí)": bù là lấy từ chỗ còn dư, không phải tăng tổng (QC vòng 4, R4-290). */
+const COVER = new RegExp(`${LEAD}(?:bu dap|bu them|bu vao|bu)${HELP}\\b(.*)$`);
 /** "nếu/giả sử…", "…thì sao", "còn bao nhiêu": câu hỏi giả định, không phải lệnh. */
 export const HYPOTHETICAL = /^(neu|gia su|gia dinh|lo nhu)\b|\bthi sao\b|\bthi the nao\b|\bcon bao nhieu\b|\bra sao\b/;
 /** Đổi tổng hoặc mọi danh mục cùng lúc: để agent (hoặc màn Thiết lập) xử lý. */
@@ -283,7 +327,8 @@ const WHOLE = /\b(tong ngan sach|tong han muc|tat ca|moi danh muc|cac danh muc|t
 /** Nhắc kỳ khác ("tháng sau", "tháng 12"): chat chỉ đổi kỳ hiện tại nên không tự đọc. */
 const OTHER_PERIOD = /\b(thang sau|thang toi|ky sau|ky toi|nam sau|thang truoc|ky truoc)\b/;
 
-export type BudgetCommand = { ok: true; changes: BudgetChangeInput[] } | { ok: false };
+/** `reply`: câu hỏi lại (vd thiếu nguồn để bù) — trả thẳng cho người dùng, không đoán thay. */
+export type BudgetCommand = { ok: true; changes: BudgetChangeInput[] } | { ok: false; reply?: string };
 
 /**
  * Đọc lệnh đổi một danh mục hoặc chuyển giữa hai danh mục, với đúng một số tiền:
@@ -298,6 +343,18 @@ export function parseBudgetCommand(message: string, ctx: FinanceContext): Budget
   const amounts = extractMoneyAmounts(n);
   if (amounts.length !== 1) return { ok: false };
   const amount = amounts[0]!;
+
+  const cover = COVER.exec(n);
+  if (cover) {
+    const rest = cover[1]!;
+    const split = /^(.*)\b(?:cho|vao)\b(.*?)(?:\btu\b(.*))?$/.exec(rest);
+    if (!split) return { ok: false };
+    const to = categoriesIn(ctx, split[2]!);
+    if (to.length !== 1) return { ok: false };
+    const from = split[3] ? categoriesIn(ctx, split[3]) : [];
+    if (from.length === 1 && from[0] !== to[0]) return { ok: true, changes: [{ category: from[0]!, change: -amount }, { category: to[0]!, change: amount }] };
+    return { ok: false, reply: askCoverSource(ctx, to[0]!, amount) };
+  }
 
   const t = TRANSFER.exec(n);
   if (t) {
@@ -322,6 +379,21 @@ export function parseBudgetCommand(message: string, ctx: FinanceContext): Budget
   const kind = new RegExp(`^(${UP_VERBS})$`).test(verb) ? 'up' : new RegExp(`^(${DOWN_VERBS})$`).test(verb) ? 'down' : 'set';
   if (kind === 'set' || toLevel) return { ok: true, changes: [{ category, new_limit: amount }] };
   return { ok: true, changes: [{ category, change: kind === 'up' ? amount : -amount }] };
+}
+
+/** "Bù X cho Y" chưa nói lấy từ đâu: hỏi lại, kèm các danh mục còn dư (không lấy từ chi cố định), không tự tăng tổng. */
+function askCoverSource(ctx: FinanceContext, to: CategoryKey, amount: number): string {
+  const target = candidates(ctx).find((c) => c.key === to)!;
+  const free = candidates(ctx)
+    .filter((c) => c.key !== to && !isFixedCost(c.key) && c.current !== null && c.current - c.spent >= 10_000)
+    .sort((a, b) => b.current! - b.spent - (a.current! - a.spent))
+    .slice(0, 3);
+  if (!free.length) {
+    return `Không danh mục nào còn dư để bù ${formatVND(amount)} cho ${target.label}. Nếu muốn tăng tổng ngân sách, bạn nói "Tăng ngân sách ${target.label.toLowerCase()} thêm ${formatVND(amount)}" nhé.`;
+  }
+  const list = free.map((c) => `${c.label} (còn dư ${formatVND(c.current! - c.spent)})`).join(', ');
+  const first = free[0]!;
+  return `Bạn muốn lấy ${formatVND(amount)} từ danh mục nào để bù cho ${target.label}? Còn dư: ${list}. Ví dụ: "Chuyển ${formatVND(Math.min(amount, first.current! - first.spent))} từ ${first.label.toLowerCase()} sang ${target.label.toLowerCase()}". Muốn tăng tổng ngân sách thì nói "Tăng ngân sách ${target.label.toLowerCase()} thêm ${formatVND(amount)}".`;
 }
 
 /** Lệnh đổi ngân sách chưa đọc được: gợi ý cách nói để trợ lý soạn được bản xem trước. */

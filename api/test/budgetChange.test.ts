@@ -276,3 +276,58 @@ describe('agent: propose_budget_change chỉ soạn, không ghi', () => {
     expect(r.reply).toContain('xác nhận rồi mới áp dụng');
   });
 });
+
+describe('[R4-279/281] chuyển hạn mức qua chat dùng cùng quy tắc nguồn với /reallocation/apply (QC vòng 4)', () => {
+  it('chuyển quá phần dư: báo số tối đa và danh mục khác còn dư, không tạo đề xuất', () => {
+    const shop = cat('shopping');
+    const free = shop.limit! - shop.spent;
+    let msg = '';
+    try {
+      planBudgetChange(ctx, [{ category: 'shopping', change: -1_000_000 }, { category: 'food', change: 1_000_000 }]);
+    } catch (e) {
+      expect(e).toBeInstanceOf(BudgetChangeError);
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain(`chỉ còn dư ${free.toLocaleString('vi-VN')}đ`);
+    expect(msg).toContain('vượt');
+    expect(msg).toContain('tối đa');
+    expect(msg).toMatch(/Danh mục còn dư: /);
+    expect(msg).not.toContain('Hóa đơn');
+  });
+
+  it('biên: chuyển đúng bằng phần dư được, hơn 1.000đ thì bị chặn; không lấy từ Hóa đơn', () => {
+    const shop = cat('shopping');
+    const free = shop.limit! - shop.spent;
+    expect(planBudgetChange(ctx, [{ category: 'shopping', change: -free }, { category: 'food', change: free }]).transfer).toBe(true);
+    expect(() => planBudgetChange(ctx, [{ category: 'shopping', change: -(free + 1000) }, { category: 'food', change: free + 1000 }])).toThrow(BudgetChangeError);
+    expect(() => planBudgetChange(ctx, [{ category: 'bills', change: -10_000 }, { category: 'food', change: 10_000 }])).toThrow(/chi cố định/);
+  });
+
+  it('qua chat: "Chuyển 1 triệu từ mua sắm sang ăn uống" không có bảng xác nhận', async () => {
+    const app = createApp({ cfg: loadConfig() }).app;
+    const r = (await request(app).post('/api/chat').set(H).send({ message: 'Chuyển 1 triệu từ mua sắm sang ăn uống', session_id: 'r4' }).expect(200)).body as ChatResponse;
+    expect(r.budget_change ?? null).toBeNull();
+    expect(r.reply).toContain('Mua sắm chỉ còn dư');
+  });
+});
+
+describe('[R4-290] "bù X cho Y" không tự tăng tổng ngân sách (QC vòng 4)', () => {
+  it('thiếu nguồn: hỏi lại, kèm danh mục còn dư, không có bảng xác nhận', async () => {
+    const r = parseBudgetCommand('Bù 150k cho ăn uống', ctx);
+    expect(r.ok).toBe(false);
+    const reply = (r as { reply?: string }).reply!;
+    expect(reply).toContain('lấy 150.000đ từ danh mục nào');
+    expect(reply).toMatch(/Còn dư: /);
+    expect(reply).not.toContain('Hóa đơn');
+    const app = createApp({ cfg: loadConfig() }).app;
+    const chat = (await request(app).post('/api/chat').set(H).send({ message: 'Bù 150k cho ăn uống', session_id: 'bu' }).expect(200)).body as ChatResponse;
+    expect(chat.budget_change ?? null).toBeNull();
+    expect(chat.reply).toContain('từ danh mục nào');
+  });
+  it('có nguồn: thành chuyển hạn mức, tổng giữ nguyên', () => {
+    expect(parseBudgetCommand('bù 100k cho ăn uống từ giải trí', ctx)).toEqual({
+      ok: true,
+      changes: [{ category: 'entertainment', change: -100_000 }, { category: 'food', change: 100_000 }],
+    });
+  });
+});

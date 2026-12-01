@@ -50,6 +50,7 @@ const BYE = /^(bye|tam biet)\b/;
 const WRITE_RULES: { re: RegExp; action: keyof typeof APP_ACTION_REPLIES }[] = [
   { re: /^(hay |ban |tro ly |vi )?(nhap|import)\b.{0,30}\b(file|csv|excel|sao ke)\b/, action: 'import_csv' },
   { re: /^(hay |ban |tro ly |vi )?(chuyen|dieu chuyen|tai phan bo)\b.{0,40}\b(sang|qua|cho)\b/, action: 'reallocate' },
+  { re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?bu( dap| them| vao)?\b.{0,40}\b(cho|vao)\b/, action: 'reallocate' },
   { re: /^(hay |ban |tro ly |vi )?(xoa|sua|chinh sua|doi)\b.{0,20}\b(giao dich|khoan chi|khoan)\b/, action: 'edit_transaction' },
   {
     re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?(dat lai|doi|sua|tang|giam|chinh|nang|ha|cat|bot|dieu chinh|cap nhat)\b.{0,20}\b(ngan sach|han muc)\b/,
@@ -105,6 +106,7 @@ function smalltalkReply(n: string): string {
  */
 export function budgetChangeReply(message: string, ctx: FinanceContext, opts: FastReplyOptions = {}): FastReply | null {
   const cmd = parseBudgetCommand(message, ctx);
+  if (!cmd.ok && cmd.reply) return { kind: 'budget_change', reply: cmd.reply, intent: 'financial_query', cards: null };
   if (!cmd.ok) return opts.agent ? null : { kind: 'budget_change', reply: BUDGET_COMMAND_HINT, intent: 'financial_query', cards: null };
   try {
     const p = planBudgetChange(ctx, cmd.changes);

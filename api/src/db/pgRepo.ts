@@ -178,7 +178,8 @@ export class PgRepo implements Repo {
       .where(eq(s.reallocationHistory.userId, userId))
       .orderBy(desc(s.reallocationHistory.appliedAt))
       .limit(limit);
-    return rows.map((r) => ({ ...r, fromCategory: r.fromCategory as CategoryKey, toCategory: r.toCategory as CategoryKey }));
+    // Postgres trả "2026-12-01 03:57:29.182+00"; đổi về ISO 8601 giống phản hồi apply (QC vòng 4)
+    return rows.map((r) => ({ ...r, appliedAt: new Date(r.appliedAt).toISOString(), fromCategory: r.fromCategory as CategoryKey, toCategory: r.toCategory as CategoryKey }));
   }
 
   async getDailyGoal(userId: string): Promise<DailyGoal | null> {

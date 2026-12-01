@@ -26,7 +26,7 @@ export function wrappedRouter(repo: Repo, auth: RequestHandler, llm?: LlmGateway
     const current = currentMonthVN();
     const month = z
       .string()
-      .regex(/^\d{4}-\d{2}$/, 'Tháng không hợp lệ')
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Tháng không hợp lệ')
       .optional()
       .parse(req.query.month) ?? previousMonth(current);
     if (month > current || month < addMonths(current, -WRAPPED_MONTHS_BACK)) {

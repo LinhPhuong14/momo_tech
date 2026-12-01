@@ -77,7 +77,8 @@ export interface Deps {
   log?: pino.Logger;
 }
 
-const Month = z.string().regex(/^\d{4}-\d{2}$/);
+/** YYYY-MM với tháng 01 đến 12 ("2026-13", "2026-00" trả 400, không lọt xuống tầng tính ngày rồi 500). */
+const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Tháng không hợp lệ (định dạng YYYY-MM, tháng 01 đến 12)');
 const CategoryKeyZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+)$/);
 const Money = z.number().int().positive().max(1_000_000_000);
 const Email = z
@@ -86,6 +87,9 @@ const Email = z
   .toLowerCase()
   .max(254, 'Email không hợp lệ')
   .pipe(z.email('Email không hợp lệ'));
+
+const BUDGET_LIMIT_MIN = 10_000;
+const BUDGET_LIMIT_MAX = 1_000_000_000;
 
 /** Nhập CSV được giao dịch từ đầu tháng này lùi 12 tháng (bằng khoảng xem lại của Tổng quan) tới hôm nay. */
 const IMPORT_MONTHS_BACK = 12;
@@ -361,6 +365,7 @@ export function buildRouter(d: Deps): Router {
     key: CategoryKeyZ.max(64),
     label: z.string().trim().min(1, 'Vui lòng nhập tên danh mục').max(40, 'Tên danh mục tối đa 40 ký tự').optional(),
     icon: z.enum(CUSTOM_CATEGORY_ICONS).optional(),
+    // null = danh mục không theo dõi (màn Thiết lập cho để trống). Khoảng hợp lý kiểm trong route (QC vòng 4)
     limit: z.number('Vui lòng nhập số tiền hợp lệ.').int('Vui lòng nhập số tiền hợp lệ.').positive('Vui lòng nhập số tiền hợp lệ.').max(10_000_000_000, 'Vui lòng nhập số tiền hợp lệ.').nullable(),
     priority: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   });
@@ -377,6 +382,13 @@ export function buildRouter(d: Deps): Router {
     });
     const labels = rows.map((r) => r.label.toLocaleLowerCase('vi'));
     if (new Set(labels).size !== labels.length) throw new HttpError(400, 'duplicate_category', 'Đã có danh mục cùng tên');
+    // Hạn mức trong khoảng hợp lý (QC vòng 4, R4-859/866: 999đ và 10 tỷ từng được lưu)
+    const bad = rows.find((r) => r.limit !== null && (r.limit < BUDGET_LIMIT_MIN || r.limit > BUDGET_LIMIT_MAX));
+    if (bad) {
+      throw new HttpError(400, 'limit_out_of_range', `Hạn mức ${bad.label} phải từ ${formatVND(BUDGET_LIMIT_MIN)} đến ${formatVND(BUDGET_LIMIT_MAX)}.`, {
+        [`items.${rows.indexOf(bad)}.limit`]: `Từ ${formatVND(BUDGET_LIMIT_MIN)} đến ${formatVND(BUDGET_LIMIT_MAX)}`,
+      });
+    }
     await d.repo.upsertBudgets(userId, b.month, rows);
     res.json(await budgetView(userId, b.month));
   });

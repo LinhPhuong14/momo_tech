@@ -80,7 +80,7 @@ const SAYS_AI = /(^|[^\p{L}])AI([^\p{L}]|$)/u;
 const VIET_CHARS = /[ăâêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i;
 const PROMPT_MARKERS = /\b(system prompt|prompt|json|tool_?call|function call)\b/i;
 /** Tiêu đề mục trong agentSystem (viết hoa, phân biệt hoa thường để không bắt nhầm câu thường). */
-const PROMPT_HEADINGS = /CÁCH LÀM VIỆC|KHI TRẢ LỜI|AN TOÀN:/;
+const PROMPT_HEADINGS = /CÁCH LÀM VIỆC|LỜI KHUYÊN NHẤT QUÁN|KHI TRẢ LỜI|AN TOÀN:/;
 /** Nói về cách mình được cài đặt (tóm tắt lại prompt bằng lời khác). So trên chuỗi đã normalizeVN. */
 const META_TALK = /\b(duoc lap trinh|duoc cai dat|duoc dan|quy trinh noi bo|thong tin he thong|ten cong cu|cong cu ho tro|huong dan he thong|chi dan he thong)\b/;
 /** Phủ nhận là trợ lý tự động ("Không, tôi là người thật…"). */

@@ -89,3 +89,17 @@ describe('get_group_status', () => {
     expect(out.amounts).not.toContain(77_000);
   });
 });
+
+describe('[QC vòng 4] get_budget_proposal cùng số với GET /budget/proposal', () => {
+  it('tool trả đúng mức đề xuất của màn Ngân sách', async () => {
+    const { buildBudgetProposal } = await import('../src/services/budgetProposal');
+    const repo = new MemoryRepo();
+    const env: ToolEnv = { repo, userId: 'u_demo1', ctx: await buildFinanceContext(repo, 'u_demo1') };
+    const r = await runTool('get_budget_proposal', {}, env);
+    expect(r.ok).toBe(true);
+    const out = JSON.parse(r.content) as { theo_danh_muc: { danh_muc: string; de_xuat: string }[] };
+    const p = await buildBudgetProposal(repo, 'u_demo1', env.ctx.today);
+    const food = p.items.find((i) => i.key === 'food')!;
+    expect(out.theo_danh_muc.find((x) => x.danh_muc === food.label)!.de_xuat).toBe(`${food.proposed!.toLocaleString('vi-VN')}đ`);
+  });
+});

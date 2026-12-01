@@ -1,6 +1,6 @@
 import { formatVND, type CategoryKey, type Priority } from '@app/shared';
 import type { Repo } from '../data/types';
-import { buildCategoryViews } from '../services/budget';
+import { buildCategoryViews, spentTracked } from '../services/budget';
 import { cycleOf, todayVN, type Cycle } from '../lib/time';
 
 /**
@@ -58,7 +58,8 @@ export async function buildFinanceContext(repo: Repo, userId: string, now = new 
     perDayLeft: v.remaining === null ? null : Math.max(0, Math.floor(v.remaining / daysLeft / 1000) * 1000),
   }));
   const totalLimit = categories.reduce((s, c) => s + (c.limit ?? 0), 0);
-  const totalSpent = categories.reduce((s, c) => s + c.spent, 0);
+  // Cùng cách tính với Tổng quan: chỉ danh mục có hạn mức (QC vòng 4, R4-963)
+  const totalSpent = spentTracked(categories);
   const topCat = [...categories].sort((a, b) => b.spent - a.spent)[0];
   return {
     month,

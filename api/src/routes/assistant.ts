@@ -27,7 +27,7 @@ import { buildCategoryViews } from '../services/budget';
 import { MAX_RECEIPT_BYTES, parseCapture, parseReceipt, RECEIPT_IMAGE, type CaptureEnv } from '../services/capture';
 import { categorize } from '../services/categorize';
 import { forecastCategories, paceAlert, periodState, pickInsight } from '../services/insights';
-import { proposeBudget, spentMap, type PeriodData } from '../services/planning';
+import { buildBudgetProposal } from '../services/budgetProposal';
 import { simulateSpend } from '../services/simulate';
 import { buildSimModel, projectBudgets, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
 import { describeScenario, isEmptyScenario, parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
@@ -296,34 +296,7 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
 
   // ───── Đề xuất ngân sách kỳ sau ─────
   r.get('/budget/proposal', auth, async (_req, res) => {
-    const userId = userIdOf(res);
-    const { cycle, today, month, budgets, txns } = await current(userId);
-    const keys = [addMonths(month, -2), addMonths(month, -1)];
-    const [old, reallocs] = await Promise.all([d.repo.listTransactions(userId, cycle.start(keys[0]!), addDays(cycle.start(month), -1)), d.repo.listReallocations(userId, 50)]);
-    const periods: PeriodData[] = [];
-    for (const k of keys) {
-      const rows = old.filter((t) => cycle.of(t.date) === k);
-      if (rows.length === 0) continue;
-      periods.push({ key: k, spent: spentMap(rows), reallocs: reallocs.filter((x) => x.month === k) });
-    }
-    // Kỳ đang chạy: ngoại suy chi linh hoạt tới cuối kỳ (chi cố định giữ nguyên).
-    const elapsed = cycle.dayIndex(today);
-    const days = cycle.days(month);
-    if (txns.length > 0 && elapsed >= 7) {
-      const m = spentMap(txns);
-      for (const [k, v] of m) if (!isFixedCost(k)) m.set(k, Math.round((v / elapsed) * days));
-      periods.push({ key: month, spent: m, reallocs: reallocs.filter((x) => x.month === month) });
-    }
-    const items = proposeBudget({ current: budgets, periods });
-    const next = addMonths(month, 1);
-    const body: BudgetProposalResponse = {
-      month: next,
-      basedOn: periods.map((p) => p.key),
-      totalCurrent: budgets.reduce((s, b) => s + (b.limit ?? 0), 0),
-      totalProposed: items.reduce((s, x) => s + (x.proposed ?? 0), 0),
-      items: items.map((x) => ({ ...x, icon: x.icon || (isDefaultCategory(x.key) ? CATEGORY_ICONS[x.key] : 'tag') })),
-      ready: periods.length > 0 && budgets.some((b) => (b.limit ?? 0) > 0),
-    };
+    const body: BudgetProposalResponse = await buildBudgetProposal(d.repo, userIdOf(res));
     res.json(body);
   });
 

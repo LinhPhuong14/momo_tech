@@ -23,13 +23,26 @@ export interface ProposalInput {
   periods: PeriodData[];
 }
 
-const PRIORITY_FACTOR: Record<Priority, number> = { 1: 0.95, 2: 1, 3: 1.05 };
+/** Đệm trên mức chi thường theo ưu tiên. Không có hệ số dưới 1: đề xuất không bao giờ thấp hơn mức bạn thường chi (QC vòng 4). */
+const PRIORITY_FACTOR: Record<Priority, number> = { 1: 1, 2: 1, 3: 1.05 };
 export const PROPOSAL_STEP = 50_000;
 
+/** Trung vị: một kỳ đột biến (vd Hóa đơn 3.620.000đ một tháng) không kéo cả đề xuất lên. */
+export function median(v: number[]): number {
+  if (!v.length) return 0;
+  const s = [...v].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
 /**
- * Mục tiêu từng danh mục = trung bình đã chi các kỳ (danh mục ưu tiên cao được dư 5%, thấp bớt 5%); danh mục nhận tái phân
- * bổ ≥ 2 kỳ không thấp hơn hạn mức hiện tại + trung bình phần nhận. Chi cố định lấy mức cao nhất. Tổng KHÔNG VƯỢT tổng
- * hiện tại: vượt thì cắt danh mục ưu tiên thấp trước (không dưới 80% mức đã chi); thấp hơn thì giữ, phần chênh là khoản để dành.
+ * Mục tiêu từng danh mục dựa trên mức chi thường (trung vị các kỳ, làm tròn lên 10.000đ):
+ * - chi linh hoạt: không thấp hơn mức chi thường; ưu tiên cao được đệm 5%, làm tròn lên 50.000đ;
+ * - chi cố định: trung vị làm tròn lên 50.000đ (bỏ qua tháng đột biến);
+ * - danh mục nhận tái phân bổ ≥ 2 kỳ không thấp hơn hạn mức hiện tại + trung bình phần nhận.
+ * Tổng vượt tổng hiện tại thì chỉ cắt phần đệm dư (trên mức chi thường) ở danh mục ưu tiên thấp trước, và ghi rõ khoản đó
+ * bù cho danh mục nào. Không đủ để cân thì tổng đề xuất cao hơn hiện tại: nói thật là bạn đang chi nhiều hơn ngân sách,
+ * thay vì khuyên một mức chắc chắn vượt.
  */
 export function proposeBudget(i: ProposalInput): BudgetProposalItem[] {
   const n = i.periods.length;
@@ -37,36 +50,35 @@ export function proposeBudget(i: ProposalInput): BudgetProposalItem[] {
   const totalCurrent = rows.reduce((s, b) => s + b.limit!, 0);
   const info = rows.map((b) => {
     const spends = i.periods.map((p) => p.spent.get(b.key) ?? 0);
-    const avgSpent = n ? round(spends.reduce((s, v) => s + v, 0) / n, 1000) : 0;
+    const typical = ceilTo(median(spends), 10_000);
     const inPeriods = i.periods.filter((p) => p.reallocs.some((r) => r.toCategory === b.key)).length;
     const outPeriods = i.periods.filter((p) => p.reallocs.some((r) => r.fromCategory === b.key)).length;
     const reallocIn = i.periods.flatMap((p) => p.reallocs).filter((r) => r.toCategory === b.key).reduce((s, r) => s + r.amount, 0);
     const reallocOut = i.periods.flatMap((p) => p.reallocs).filter((r) => r.fromCategory === b.key).reduce((s, r) => s + r.amount, 0);
     let target: number;
-    if (isFixedCost(b.key)) target = ceilTo(Math.max(...spends, 0), PROPOSAL_STEP) || b.limit!;
-    else if (avgSpent === 0) target = b.limit!;
-    else target = round(avgSpent * PRIORITY_FACTOR[b.priority], PROPOSAL_STEP);
+    if (typical === 0) target = b.limit!;
+    else if (isFixedCost(b.key)) target = ceilTo(typical, PROPOSAL_STEP);
+    else target = ceilTo(typical * PRIORITY_FACTOR[b.priority], PROPOSAL_STEP);
     if (inPeriods >= 2) target = Math.max(target, ceilTo(b.limit! + reallocIn / Math.max(1, inPeriods), PROPOSAL_STEP));
-    return { b, avgSpent, inPeriods, outPeriods, reallocIn, reallocOut, target: Math.max(PROPOSAL_STEP, target), floor: isFixedCost(b.key) ? Math.max(PROPOSAL_STEP, target) : Math.max(PROPOSAL_STEP, round(avgSpent * 0.8, PROPOSAL_STEP)) };
+    // Sàn: mức chi thường (chưa có dữ liệu thì giữ hạn mức hiện tại không bị cắt).
+    const floor = typical === 0 ? target : Math.max(10_000, typical);
+    return { b, avgSpent: typical, inPeriods, outPeriods, reallocIn, reallocOut, target: Math.max(10_000, target), floor, cutFor: [] as string[] };
   });
 
-  // Cân tổng.
+  // Cân tổng: chỉ cắt phần đệm trên mức chi thường, ưu tiên thấp trước; ghi lại khoản cắt bù cho ai.
   let diff = info.reduce((s, x) => s + x.target, 0) - totalCurrent;
   if (diff > 0) {
-    for (const x of [...info].sort((a, b) => a.b.priority - b.b.priority || b.target - a.target)) {
+    const gainers = info.filter((x) => x.target > x.b.limit!).sort((a, b) => b.target - b.b.limit! - (a.target - a.b.limit!));
+    for (const x of [...info].sort((a, b) => a.b.priority - b.b.priority || b.target - b.floor - (a.target - a.floor))) {
       if (diff <= 0) break;
       const cut = Math.min(diff, x.target - x.floor);
       if (cut > 0) {
         x.target -= cut;
         diff -= cut;
+        x.cutFor = gainers.filter((g) => g !== x).map((g) => g.b.label).slice(0, 2);
       }
     }
   }
-  // Dư (đề xuất thấp hơn tổng hiện tại): giữ nguyên, phần chênh là khoản có thể để dành, không đẩy vào danh mục nào.
-  // Làm tròn 10.000đ, phần lẻ dồn vào danh mục lớn nhất để tổng khớp (khi cân được).
-  for (const x of info) x.target = round(x.target, 10_000);
-  const gap = totalCurrent - info.reduce((s, x) => s + x.target, 0);
-  if (diff > 0 && gap !== 0 && info.length) [...info].sort((a, b) => b.target - a.target)[0]!.target += gap;
 
   const items = i.current.map((b): BudgetProposalItem => {
     const x = info.find((y) => y.b.key === b.key);
@@ -87,17 +99,23 @@ export function proposeBudget(i: ProposalInput): BudgetProposalItem[] {
   return items;
 }
 
-function reasonFor(b: BudgetRow, x: { target: number; avgSpent: number; inPeriods: number; outPeriods: number; reallocIn: number }, n: number): string | null {
+function reasonFor(
+  b: BudgetRow,
+  x: { target: number; avgSpent: number; inPeriods: number; outPeriods: number; reallocIn: number; cutFor: string[] },
+  n: number,
+): string | null {
   const cur = b.limit ?? 0;
   const delta = x.target - cur;
   if (Math.abs(delta) < 10_000) return null;
   const ky = n === 1 ? 'kỳ gần nhất' : `${n} kỳ gần nhất`;
+  const usual = `${ky} bạn thường chi khoảng ${formatVND(x.avgSpent)}`;
   if (delta > 0) {
     if (x.inPeriods >= 2) return `Tăng ${formatVND(delta)} vì ${x.inPeriods} kỳ liền bạn đều phải lấy bù cho danh mục này.`;
-    return `Tăng ${formatVND(delta)} vì ${ky} bạn chi trung bình ${formatVND(x.avgSpent)}.`;
+    return `Tăng ${formatVND(delta)}: ${usual}, hạn mức đang ${formatVND(cur)} nên dễ vượt.`;
   }
-  if (x.outPeriods >= 2) return `Giảm ${formatVND(-delta)} vì ${x.outPeriods} kỳ liền bạn đều lấy bù từ đây.`;
-  return `Giảm ${formatVND(-delta)} vì ${ky} bạn chỉ chi trung bình ${formatVND(x.avgSpent)}.`;
+  const cut = x.cutFor.length ? ` Phần giảm dùng để bù cho ${x.cutFor.join(' và ')}.` : '';
+  if (x.outPeriods >= 2) return `Giảm ${formatVND(-delta)} vì ${x.outPeriods} kỳ liền bạn đều lấy bù từ đây.${cut}`;
+  return `Giảm ${formatVND(-delta)}: ${usual}, thấp hơn hạn mức ${formatVND(cur)}.${cut}`;
 }
 
 // ───────── Mô phỏng mục tiêu tiết kiệm ─────────

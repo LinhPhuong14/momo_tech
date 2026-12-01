@@ -83,7 +83,9 @@ export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
   const isFinance = has(s, W.finance);
 
   // "chuyển 200k từ giải trí sang ăn uống" (không bắt "kể chuyện")
-  const notRec = has(s, W.action) || has(s, W.remaining) || /(^|[^a-z])chuyen [^.?!]* sang /.test(s);
+  // "bù … cho ăn uống", "lấy tiền từ đâu bù": hỏi tái phân bổ, không phải xin gợi ý món (QC vòng 4)
+  const notRec =
+    has(s, W.action) || has(s, W.remaining) || /(^|[^a-z])chuyen [^.?!]* sang /.test(s) || /(^|[^a-z])(bu|bu dap|lay tien tu dau|lay tu dau)([^a-z]|$)/.test(s);
   if (!notRec && (isGrocery || isFood || (isProduct && (askRec || money !== null)))) {
     // "chi nhiều nhất cho ăn uống" là câu tài chính, không phải gợi ý
     if (isFinance && !askRec && money === null && !isFood) {

@@ -10,6 +10,7 @@ import {
   type RecommendationCard,
   type StreakProfile,
 } from '@app/shared';
+import { buildBudgetProposal } from '../services/budgetProposal';
 import { z } from 'zod';
 import type { FinanceContext } from '../chat/context';
 import { recommendationReply } from '../chat/recommendReply';
@@ -565,11 +566,47 @@ const planSavingsGoal: AgentTool<{ amount: number; months: number }> = {
 
 const monthSlash = (m: string) => `${m.slice(5, 7)}/${m.slice(0, 4)}`;
 
+/**
+ * Đề xuất ngân sách kỳ sau: cùng phép tính với màn Ngân sách (services/budgetProposal), để chat không khuyên một con số
+ * khác màn hình (QC vòng 4). Đề xuất không thấp hơn mức chi thường; tổng có thể cao hơn hiện tại.
+ */
+const getBudgetProposal: AgentTool<{ category?: string }> = {
+  name: 'get_budget_proposal',
+  kind: 'finance',
+  description:
+    'Đề xuất hạn mức KỲ SAU theo từng danh mục, cùng số với màn "Đề xuất ngân sách kỳ sau": mức chi thường (trung vị các kỳ), hạn mức hiện tại, mức đề xuất và lý do. Dùng cho "tháng sau nên đặt ngân sách bao nhiêu", "nên tăng hay giảm hạn mức X", "đặt bao nhiêu cho hợp lý".',
+  schema: z.object({ category: optionalCategoryArg }).strict(),
+  async run({ category }, { repo, userId, ctx }) {
+    const key = category ? resolveCategory(ctx, category).key : null;
+    const p = await buildBudgetProposal(repo, userId, ctx.today);
+    if (!p.ready) return { amounts: [], content: json({ ket_qua: 'Chưa đủ dữ liệu chi tiêu (cần ít nhất một kỳ) để đề xuất.' }) };
+    const rows = p.items.filter((i) => !key || i.key === key);
+    const amounts = [p.totalCurrent, p.totalProposed, Math.abs(p.totalProposed - p.totalCurrent)];
+    for (const i of rows) amounts.push(i.current ?? 0, i.proposed ?? 0, i.avgSpent, Math.abs((i.proposed ?? 0) - (i.current ?? 0)));
+    return {
+      amounts,
+      content: json({
+        ky_sau: monthSlash(p.month),
+        cach_tinh: 'Mức chi thường = trung vị các kỳ gần nhất. Không đề xuất thấp hơn mức chi thường; chi cố định theo trung vị.',
+        tong_hien_tai: money(p.totalCurrent),
+        tong_de_xuat: money(p.totalProposed),
+        theo_danh_muc: rows.map((i) => ({
+          danh_muc: i.label,
+          han_muc_hien_tai: i.current === null ? 'chưa đặt' : money(i.current),
+          chi_thuong: money(i.avgSpent),
+          de_xuat: i.proposed === null ? 'giữ nguyên' : money(i.proposed),
+          ly_do: i.reason ?? 'Giữ gần như cũ.',
+        })),
+      }),
+    };
+  },
+};
+
 const getSpendingTrend: AgentTool<{ category?: string }> = {
   name: 'get_spending_trend',
   kind: 'finance',
   description:
-    'Xu hướng chi tiêu của người dùng: tổng chi 3 tháng gần nhất theo từng danh mục, trung bình 3 tháng, dự kiến tháng này theo nhịp hiện tại và đang tăng hay giảm. Dùng cho câu "chi tiêu dạo này tăng không", "danh mục nào đang tăng", "tháng sau nên đặt ngân sách bao nhiêu".',
+    'Xu hướng chi tiêu của người dùng: tổng chi 3 tháng gần nhất theo từng danh mục, trung bình 3 tháng, dự kiến tháng này theo nhịp hiện tại và đang tăng hay giảm. Dùng cho câu "chi tiêu dạo này tăng không", "danh mục nào đang tăng". Hỏi "tháng sau nên đặt ngân sách bao nhiêu" thì dùng get_budget_proposal.',
   schema: z.object({ category: optionalCategoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
@@ -975,6 +1012,7 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   getChallenge,
   getGroupStatus,
   getSpendingTrend,
+  getBudgetProposal,
   getExchangeRate,
   webSearch,
   findRecommendations,

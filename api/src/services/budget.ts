@@ -66,6 +66,15 @@ export function buildCategoryViews(
   return views.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || (b.pct ?? 0) - (a.pct ?? 0));
 }
 
+/**
+ * Tổng đã chi để so với tổng hạn mức: chỉ danh mục có hạn mức (danh mục để trống vẫn hiện số đã chi trong danh sách).
+ * Kỳ chưa đặt hạn mức nào thì cộng tất cả, để Tổng quan kỳ cũ vẫn có số.
+ */
+export function spentTracked(categories: { limit: number | null; spent: number }[]): number {
+  const tracked = categories.filter((c) => c.limit !== null);
+  return (tracked.length ? tracked : categories).reduce((s, c) => s + c.spent, 0);
+}
+
 export function buildDashboard(
   month: string,
   budgets: BudgetRow[],
@@ -76,7 +85,9 @@ export function buildDashboard(
   return {
     month,
     totalLimit: budgets.reduce((s, b) => s + (b.limit ?? 0), 0),
-    totalSpent: categories.reduce((s, c) => s + c.spent, 0),
+    // Chỉ cộng danh mục có hạn mức: danh mục chưa đặt (hạn mức null) vẫn hiện số đã chi trong danh sách nhưng không làm
+    // "còn chi được" âm khi không danh mục nào vượt (QC vòng 4, R4-963)
+    totalSpent: spentTracked(categories),
     categories,
   };
 }
