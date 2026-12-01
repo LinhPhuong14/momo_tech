@@ -6,6 +6,7 @@ import {
   type BudgetChangeProposal,
   type CategoryKey,
   type ChatResponse,
+  type MemoryChangeProposal,
   type Mood,
   type RecommendationCard,
   type TxChangeEdit,
@@ -14,6 +15,7 @@ import {
 import { api, ApiRequestError } from '../api';
 import { BudgetChangeCard, type ProposalState } from '../components/BudgetChangeCard';
 import { RecCarousel } from '../components/RecCards';
+import { MemoryChangeCard } from '../components/MemoryChangeCard';
 import { TxChangeCard } from '../components/TxChangeCard';
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
@@ -51,16 +53,26 @@ interface Msg {
   txNote?: string | null;
   /** Cảnh báo sau khi lưu (chạm 90% / vượt). */
   txAlerts?: BudgetAlert[];
+  /** Thẻ ghi nhớ ("nhớ giúp mình…", "quên chuyện…"): chờ người dùng bấm Lưu / Xoá. */
+  memo?: MemoryChangeProposal | null;
+  memoState?: ProposalState;
+  memoNote?: string | null;
 }
 
 const isOpen = (m: Msg) => !!m.proposal && (m.proposalState === 'pending' || m.proposalState === 'applying');
 const isTxOpen = (m: Msg) => !!m.tx && (m.txState === 'pending' || m.txState === 'applying');
+const isMemoOpen = (m: Msg) => !!m.memo && (m.memoState === 'pending' || m.memoState === 'applying');
 
 /** Cập nhật các thẻ đề xuất theo câu trả lời mới: đã xác nhận/huỷ bằng lời, hoặc bị thay bằng đề xuất mới. */
 function settleProposals(ms: Msg[], r: ChatResponse): Msg[] {
   const res = r.budget_change_result;
   const tx = r.tx_change_result;
+  const memo = r.memory_change_result;
   return ms.map((m) => {
+    if (isMemoOpen(m)) {
+      if (memo && m.memo!.id === memo.proposal_id) m = { ...m, memoState: memo.status, memoNote: memo.status === 'expired' ? r.reply : null };
+      else if (r.memory_change && m.memo!.id !== r.memory_change.id) m = { ...m, memoState: 'expired', memoNote: 'Đã thay bằng thẻ mới bên dưới' };
+    }
     if (isOpen(m)) {
       if (res && m.proposal!.id === res.proposal_id) m = { ...m, proposalState: res.status, proposalNote: res.status === 'expired' ? r.reply : null };
       else if (r.budget_change && m.proposal!.id !== r.budget_change.id) m = { ...m, proposalState: 'expired', proposalNote: 'Đã thay bằng đề xuất mới bên dưới' };
@@ -170,7 +182,13 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     // Đề xuất còn mở ở tin trả lời cuối: gửi kèm để "đồng ý"/"thôi" xác nhận hoặc huỷ đúng nó.
     const lastReply = [...msgs].reverse().find((x) => x.role === 'bot' && !x.failed);
     const pendingId =
-      lastReply && lastReply.proposalState === 'pending' ? lastReply.proposal?.id : lastReply && lastReply.txState === 'pending' ? lastReply.tx?.id : undefined;
+      lastReply && lastReply.proposalState === 'pending'
+        ? lastReply.proposal?.id
+        : lastReply && lastReply.txState === 'pending'
+          ? lastReply.tx?.id
+          : lastReply && lastReply.memoState === 'pending'
+            ? lastReply.memo?.id
+            : undefined;
     setMsgs((m) => (retry ? m.filter((x) => x.failed !== t) : m).concat({ role: 'user', text: t }));
     setBusy(true);
     // Tin trả lời đang dựng (stream): cập nhật tin cuối cùng của bot.
@@ -185,6 +203,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
       const proposal = (r: ChatResponse): Partial<Msg> => ({
         ...(r.budget_change ? { proposal: r.budget_change, proposalState: 'pending' as const, proposalNote: null } : {}),
         ...(r.tx_change ? { tx: r.tx_change, txState: 'pending' as const, txNote: null } : {}),
+        ...(r.memory_change ? { memo: r.memory_change, memoState: 'pending' as const, memoNote: null } : {}),
       });
       if (send) {
         r = await send(t, sessionId, pendingId);
@@ -307,6 +326,38 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     }
   }
 
+  const patchMemo = (id: string, patch: Partial<Msg>) => setMsgs((ms) => ms.map((m) => (m.memo?.id === id ? { ...m, ...patch } : m)));
+
+  /** Nút trên thẻ ghi nhớ: chỉ khi người dùng bấm thì API mới lưu hoặc xoá. */
+  async function actOnMemo(p: MemoryChangeProposal, action: 'confirm' | 'cancel') {
+    patchMemo(p.id, { memoState: 'applying', memoNote: null });
+    try {
+      const r = await api.memoryChange(action, sessionId, p.id);
+      patchMemo(p.id, { memoState: r.status });
+      setMsgs((m) => [...m, { role: 'bot', text: r.reply }]);
+      if (avatarRef.current || readAloud) speak(r.reply, afterSpeak);
+    } catch (e) {
+      if (e instanceof ApiRequestError && (e.status === 409 || e.status === 410)) {
+        patchMemo(p.id, { memoState: 'expired', memoNote: e.message });
+      } else {
+        patchMemo(p.id, { memoState: 'pending' });
+        setMsgs((m) => [...m, { role: 'bot', text: `Chưa lưu được: ${(e as Error).message}. Bạn thử bấm lại nhé.` }]);
+      }
+    }
+  }
+
+  const memoCard = (m: Msg) =>
+    m.memo ? (
+      <MemoryChangeCard
+        proposal={m.memo}
+        state={m.memoState ?? 'pending'}
+        note={m.memoNote}
+        canReply={m === lastBot}
+        onConfirm={() => void actOnMemo(m.memo!, 'confirm')}
+        onCancel={() => void actOnMemo(m.memo!, 'cancel')}
+      />
+    ) : null;
+
   const txCard = (m: Msg) =>
     m.tx ? (
       <TxChangeCard
@@ -411,6 +462,10 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             const m = [...msgs].reverse().find((x) => x.tx);
             return m && (isTxOpen(m) || m === lastBot) ? <div className="flex justify-center px-3 pb-2">{txCard(m)}</div> : null;
           })()}
+          {(() => {
+            const m = [...msgs].reverse().find((x) => x.memo);
+            return m && (isMemoOpen(m) || m === lastBot) ? <div className="flex justify-center px-3 pb-2">{memoCard(m)}</div> : null;
+          })()}
           {(listen.error || (!canSpeakVi && listen.supported)) && (
             <p role="status" className="mx-4 mb-3 rounded-well bg-well px-3 py-2 text-center text-[12.5px] text-body">
               {listen.error ?? 'Máy này chưa có giọng đọc tiếng Việt, Ví sẽ trả lời bằng chữ.'}
@@ -462,6 +517,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             {m.cards && <RecCarousel cards={m.cards} />}
             {proposalCard(m)}
             {txCard(m)}
+            {memoCard(m)}
             </div>
           </div>
         ))}

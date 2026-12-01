@@ -29,11 +29,13 @@ export interface AppOptions {
 
 export function createApp({ cfg, repo, llm, logger, tts }: AppOptions) {
   const log = logger ?? pino({ level: process.env.VITEST ? 'silent' : 'info', redact: REDACT });
+  const store = repo ?? new MemoryRepo();
   const deps = {
     cfg,
-    repo: repo ?? new MemoryRepo(),
+    repo: store,
     llm: llm ?? new LlmGateway(cfg, log),
-    sessions: new SessionStore(),
+    // Phiên chat lưu cùng chỗ với dữ liệu (Postgres trên bản thật), không chỉ trong RAM của instance.
+    sessions: new SessionStore(store),
     ext: buildExternal(cfg),
     tts: tts === undefined ? buildTts(cfg) : tts,
     log,

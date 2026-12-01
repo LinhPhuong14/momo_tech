@@ -167,3 +167,31 @@ export const idempotencyKeys = pgTable(
   },
   (t) => [uniqueIndex('idempotency_user_key').on(t.userId, t.key), index('idempotency_created').on(t.createdAt)],
 );
+
+/**
+ * Phiên chat: lịch sử ngắn và số lượt, để lượt nối tiếp vẫn có ngữ cảnh khi tin rơi vào instance serverless khác.
+ * Hết hạn sau 6 giờ không dùng (CHAT_SESSION_TTL_MS), dọn khi ghi.
+ */
+export const chatSessions = pgTable(
+  'chat_sessions',
+  {
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    sessionId: varchar('session_id', { length: 100 }).notNull(),
+    turns: smallint('turns').notNull().default(0),
+    history: jsonb('history').notNull().default(sql`'[]'::jsonb`),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('chat_session_user_session').on(t.userId, t.sessionId), index('chat_session_updated').on(t.updatedAt)],
+);
+
+/** Điều người dùng nhờ trợ lý nhớ qua các phiên (thêm khi người dùng bấm Lưu; xem và xoá ở Cài đặt). */
+export const memoryNotes = pgTable(
+  'memory_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    text: varchar('text', { length: 200 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('memory_note_user_text').on(t.userId, t.text)],
+);

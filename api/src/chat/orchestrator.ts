@@ -1,6 +1,8 @@
-import { CHAT_MAX_TURNS, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
+import { CHAT_MAX_TURNS, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type MemoryChangeStatus, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
 import { adviceFast, fastReply, routeMessage } from '../agent/router';
+import { availableTools } from '../agent/tools';
+import { selectTools } from '../agent/toolSelect';
 import { addressFromHistory, addressOf, isAdvice, isWhy, whyReply, withAddress } from './everyday';
 import { detectSimAsk, simReply } from './simReply';
 import { detectTimeAsk, timeReply } from './timeReply';
@@ -41,6 +43,18 @@ import {
   TxChangeError,
   type TxStaleReason,
 } from '../services/txChange';
+import {
+  applyMemoryChange,
+  isMemoryProposalId,
+  MEMORY_EXPIRED_REPLY,
+  MEMORY_STALE_REPLY,
+  memoryCancelledReply,
+  openMemory,
+  parseMemoryCommand,
+  planMemoryCommand,
+  sealMemory,
+  StaleMemoryError,
+} from '../services/memory';
 import { recommendationReply } from './recommendReply';
 import type { SessionStore } from './session';
 
@@ -48,8 +62,11 @@ export interface ChatDeps {
   repo: Repo;
   llm: LlmGateway;
   sessions: SessionStore;
-  /** Bật chế độ agent có tool (CHAT_AGENT=true). Không có → chỉ dùng pipeline. */
-  agent?: { deadlineMs: number; maxSteps: number };
+  /**
+   * Bật chế độ agent có tool (CHAT_AGENT=true). Không có → chỉ dùng pipeline.
+   * toolSubset (AGENT_TOOL_SUBSET): chỉ gửi các tool hợp với câu hỏi; bỏ trống = cả bộ.
+   */
+  agent?: { deadlineMs: number; maxSteps: number; toolSubset?: boolean };
   /** Nguồn bên ngoài (tỷ giá, tìm kiếm web) cho agent. */
   ext?: ExternalSources;
   /** Ghi 1 dòng `chat_turn` mỗi lượt (pino của request). Không ghi nội dung tin nhắn. */
@@ -69,7 +86,10 @@ export interface ChatLog {
 /** Gateway mock: pipeline chạy bằng heuristic + câu mẫu, không gọi mạng. Dùng làm đường lui của agent. */
 const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock', LLM_MODEL_SMART: 'mock', LLM_TIMEOUT_MS: 1 });
 
-type ChatResult = Pick<ChatResponse, 'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result'> & {
+type ChatResult = Pick<
+  ChatResponse,
+  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result'
+> & {
   debug: Record<string, unknown>;
 };
 
@@ -135,6 +155,31 @@ export async function resolveTxChange(
   }
 }
 
+export interface MemoryChangeOutcome {
+  status: MemoryChangeStatus;
+  /** expired: mã sai / hết hạn / của user khác; stale: đã nhớ / đã quên rồi, hoặc đã đủ số ghi nhớ. */
+  reason: 'expired' | 'stale' | null;
+  reply: string;
+}
+
+/** Lưu hoặc huỷ thẻ ghi nhớ (nút trên thẻ, hoặc trả lời "đồng ý"/"thôi"). Mã đề xuất là token ký, không cần phiên trong RAM. */
+export async function resolveMemoryChange(
+  deps: Pick<ChatDeps, 'repo' | 'secret'>,
+  userId: string,
+  proposalId: string,
+  action: 'confirm' | 'cancel',
+): Promise<MemoryChangeOutcome> {
+  const sealed = openMemory(proposalSecret(deps), userId, proposalId);
+  if (!sealed) return { status: 'expired', reason: 'expired', reply: MEMORY_EXPIRED_REPLY };
+  if (action === 'cancel') return { status: 'cancelled', reason: null, reply: memoryCancelledReply(sealed.kind) };
+  try {
+    return { status: 'applied', reason: null, reply: await applyMemoryChange(deps.repo, userId, sealed) };
+  } catch (err) {
+    if (err instanceof StaleMemoryError) return { status: 'expired', reason: 'stale', reply: MEMORY_STALE_REPLY[err.reason] };
+    throw err;
+  }
+}
+
 export interface ChatOptions {
   /** Mã đề xuất đang mở ở tin trả lời ngay trước (web gửi kèm): câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
   pendingProposalId?: string;
@@ -158,6 +203,7 @@ const FAST_STEPS: Partial<Record<string, string[]>> = {
   budget_change: ['Ví đang đọc câu hỏi…', 'Đang xem ngân sách các danh mục…', 'Đang soạn đề xuất đổi ngân sách…'],
   capture: ['Ví đang đọc khoản chi…', 'Đang xếp vào danh mục…', 'Đang soạn bảng để bạn xem lại…'],
   tx_edit: ['Ví đang đọc yêu cầu…', 'Đang tìm khoản chi…', 'Đang soạn bản xem trước…'],
+  memory: ['Ví đang đọc yêu cầu…', 'Đang xem những điều Ví đang nhớ…'],
   out_of_scope: ['Ví đang đọc câu hỏi…'],
 };
 
@@ -170,7 +216,7 @@ export async function handleChat(
   onEvent?: (e: AgentEvent) => void,
   opts: ChatOptions = {},
 ): Promise<ChatResponse & { debug?: Record<string, unknown> }> {
-  const session = deps.sessions.get(userId, sessionId);
+  const session = await deps.sessions.get(userId, sessionId);
   if (deps.sessions.isFull(session)) {
     return { reply: LIMIT_REPLY, turn_count: session.turns, max_turns: CHAT_MAX_TURNS, intent: 'limit_reached', recommendation_cards: null };
   }
@@ -183,7 +229,17 @@ export async function handleChat(
   const pendingId = opts.pendingProposalId;
   const answer = pendingId ? confirmationOf(message) : null;
   const status = (text: string) => onEvent?.({ type: 'status', text });
-  if (pendingId && answer && isTxProposalId(pendingId)) {
+  if (pendingId && answer && isMemoryProposalId(pendingId)) {
+    status(answer === 'yes' ? 'Đang ghi nhớ…' : 'Đang huỷ…');
+    const r = await resolveMemoryChange(deps, userId, pendingId, answer === 'yes' ? 'confirm' : 'cancel');
+    out = {
+      reply: r.reply,
+      intent: 'financial_query',
+      recommendation_cards: null,
+      memory_change_result: { proposal_id: pendingId, status: r.status },
+      debug: { mode: 'fast', route: 'memory_confirm', usedLlm: false, status: r.status },
+    };
+  } else if (pendingId && answer && isTxProposalId(pendingId)) {
     status(answer === 'yes' ? 'Đang lưu khoản chi…' : 'Đang huỷ…');
     const r = await resolveTxChange(deps, userId, pendingId, answer === 'yes' ? 'confirm' : 'cancel');
     out = {
@@ -213,7 +269,10 @@ export async function handleChat(
     // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
     const simAsk = fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message);
     // Câu hỏi chi tiêu theo mốc thời gian (hôm qua, tuần này, thứ 7 này…): đường code khi không có agent hoặc agent lỗi
-    const timeAsk = fast || simAsk || asksCoins || isQuickReply(message) || routeKind === 'budget_change' || routeKind === 'capture' || routeKind === 'tx_edit' ? null : detectTimeAsk(message, ctx);
+    const timeAsk =
+      fast || simAsk || asksCoins || isQuickReply(message) || routeKind === 'budget_change' || routeKind === 'capture' || routeKind === 'tx_edit' || routeKind === 'memory'
+        ? null
+        : detectTimeAsk(message, ctx);
     const byTime = async (): Promise<ChatResult> => {
       const t = await timeReply(deps.repo, userId, ctx, message, timeAsk!);
       return { reply: t.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: `time_${timeAsk!.ask}`, usedLlm: false } };
@@ -238,7 +297,18 @@ export async function handleChat(
       }
       return runPipeline(llm, ctx, message, session.history);
     };
-    if (routeKind === 'capture' || routeKind === 'tx_edit') {
+    if (routeKind === 'memory') {
+      // Nhờ nhớ / quên / hỏi Ví đang nhớ gì: code soạn thẻ; chỉ lưu khi người dùng bấm Lưu hoặc trả lời đồng ý.
+      for (const t of FAST_STEPS.memory ?? []) status(t);
+      const plan = await planMemoryCommand(deps.repo, userId, parseMemoryCommand(message)!);
+      out = {
+        reply: plan.reply,
+        intent: 'financial_query',
+        recommendation_cards: null,
+        memory_change: plan.proposal ?? null,
+        debug: { mode: 'fast', route: 'memory', usedLlm: false },
+      };
+    } else if (routeKind === 'capture' || routeKind === 'tx_edit') {
       // Ghi / sửa / xoá khoản chi: code đọc câu và soạn thẻ xem trước; chỉ ghi khi người dùng bấm hoặc trả lời đồng ý.
       for (const t of FAST_STEPS[routeKind] ?? []) status(t);
       let plan: { reply: string; proposal: ChatResult['tx_change'] };
@@ -286,15 +356,26 @@ export async function handleChat(
       };
     } else if (useAgent) {
       const t0 = Date.now();
+      const { toolSubset, ...agentOpts } = deps.agent!;
+      const picked = toolSubset ? selectTools(message, session.history, availableTools(deps.ext)) : null;
+      // Ghi lại bộ tool đã gửi: 'all' hoặc các nhóm (để so tỉ lệ lui về dự phòng giữa hai cách).
+      const toolSet = picked?.groups ? picked.groups.join('+') || 'core' : 'all';
       try {
-        const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext, llm: deps.llm }, message, session.history, { ...deps.agent!, onEvent });
+        // Điều người dùng nhờ Ví nhớ: agent đọc như dữ liệu (pipeline dự phòng không dùng)
+        const notes = (await deps.repo.listMemoryNotes(userId)).map((x) => x.text);
+        const a = await runAgent(deps.llm, { repo: deps.repo, userId, ctx, ext: deps.ext, llm: deps.llm, notes }, message, session.history, {
+          ...agentOpts,
+          ...(picked?.groups ? { tools: picked.tools } : {}),
+          onEvent,
+        });
         out = {
           reply: a.reply,
           intent: a.intent,
           recommendation_cards: a.cards,
           budget_change: a.budgetChange ?? null,
           tx_change: a.txChange ?? null,
-          debug: { mode: 'agent', toolsUsed: a.toolsUsed, steps: a.steps, usedLlm: true, ms: Date.now() - t0 },
+          memory_change: a.memoryChange ?? null,
+          debug: { mode: 'agent', toolsUsed: a.toolsUsed, steps: a.steps, usedLlm: true, toolSet, notes: notes.length, ms: Date.now() - t0 },
         };
       } catch (err) {
         if (!(err instanceof AgentFailure)) throw err;
@@ -304,7 +385,7 @@ export async function handleChat(
           routeKind === 'budget_change'
             ? { reply: BUDGET_COMMAND_HINT, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'budget_change', usedLlm: false } }
             : await offline(OFFLINE_LLM);
-        out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, ms: Date.now() - t0 } };
+        out = { ...p, debug: { ...p.debug, mode: 'agent_fallback', fallbackReason: err.reason, toolsUsed: err.toolsUsed, toolSet, ms: Date.now() - t0 } };
         fallbackDetail = logDetail(err.detail);
       }
     } else {
@@ -319,8 +400,9 @@ export async function handleChat(
   if ((out.debug as { mode?: string }).mode !== 'agent') out.reply = withAddress(out.reply, addressOf(message) ?? addressFromHistory(session.history));
   if (out.budget_change) out.budget_change = sealProposal(proposalSecret(deps), userId, out.budget_change);
   if (out.tx_change) out.tx_change = sealTx(proposalSecret(deps), userId, out.tx_change);
-  deps.sessions.record(session, message, out.reply);
-  const d = out.debug as { mode?: string; toolsUsed?: string[]; steps?: number; fallbackReason?: string; usedLlm?: boolean };
+  if (out.memory_change) out.memory_change = sealMemory(proposalSecret(deps), userId, out.memory_change);
+  await deps.sessions.record(session, message, out.reply);
+  const d = out.debug as { mode?: string; toolsUsed?: string[]; toolSet?: string; steps?: number; fallbackReason?: string; usedLlm?: boolean };
   deps.log?.info(
     {
       chat: {
@@ -328,6 +410,7 @@ export async function handleChat(
         route: (out.debug as { route?: string }).route ?? null,
         intent: out.intent,
         tools: d.toolsUsed ?? [],
+        toolSet: d.toolSet ?? null,
         steps: d.steps ?? null,
         fallbackReason: d.fallbackReason ?? null,
         fallbackDetail: fallbackDetail ?? null,
@@ -335,6 +418,7 @@ export async function handleChat(
         cards: out.recommendation_cards?.length ?? 0,
         budgetChange: out.budget_change ? 'proposed' : (out.budget_change_result?.status ?? null),
         txChange: out.tx_change ? `proposed_${out.tx_change.kind}` : (out.tx_change_result?.status ?? null),
+        memoryChange: out.memory_change ? `proposed_${out.memory_change.kind}` : (out.memory_change_result?.status ?? null),
         turn: session.turns,
         provider: deps.llm.providerName,
         ms: Date.now() - started,
@@ -352,6 +436,8 @@ export async function handleChat(
     ...(out.budget_change_result ? { budget_change_result: out.budget_change_result } : {}),
     ...(out.tx_change ? { tx_change: out.tx_change } : {}),
     ...(out.tx_change_result ? { tx_change_result: out.tx_change_result } : {}),
+    ...(out.memory_change ? { memory_change: out.memory_change } : {}),
+    ...(out.memory_change_result ? { memory_change_result: out.memory_change_result } : {}),
     debug: out.debug,
   };
 }

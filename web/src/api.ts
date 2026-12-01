@@ -1,4 +1,6 @@
 import type {
+  MemoryChangeActionResponse,
+  MemoryListResponse,
   ChallengeResponse,
   WeekPlanRequest,
   WeekPlanResponse,
@@ -376,6 +378,12 @@ export const api = {
    */
   txChange: (action: 'confirm' | 'cancel', session_id: string, proposal_id: string, edits?: TxChangeEdit[]) =>
     call<TxChangeActionResponse>(`/chat/tx-change/${action}`, post({ session_id, proposal_id, ...(edits?.length ? { edits } : {}) } satisfies TxChangeActionRequest)),
+  /** Thẻ ghi nhớ trong chat ("nhớ giúp mình…", "quên chuyện…"). 410: hết hạn; 409: đã nhớ / đã quên rồi, hoặc đã đủ số ghi nhớ. */
+  memoryChange: (action: 'confirm' | 'cancel', session_id: string, proposal_id: string) =>
+    call<MemoryChangeActionResponse>(`/chat/memory/${action}`, post({ session_id, proposal_id })),
+  /** Ví ghi nhớ ở Cài đặt: xem và xoá (thêm chỉ qua thẻ trong chat). */
+  memoryNotes: () => call<MemoryListResponse>('/memory'),
+  deleteMemoryNote: (id: string) => call<void>(`/memory/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** Bản stream (SSE): caption tiến trình và câu trả lời theo từng câu; trả về ChatResponse cuối (bản chuẩn). */
   chatStream: (message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void, pending_proposal_id?: string) =>
     chatStream(message, session_id, onEvent, pending_proposal_id),

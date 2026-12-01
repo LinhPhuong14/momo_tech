@@ -9,6 +9,7 @@ import {
   type RecommendationCard,
   type StreakProfile,
   type CategoryKey,
+  type MemoryChangeProposal,
   type TxChangeProposal,
 } from '@app/shared';
 import { buildBudgetProposal } from '../services/budgetProposal';
@@ -32,6 +33,7 @@ import { buildCategoryViews } from '../services/budget';
 import { BudgetChangeError, MAX_CHANGES, planBudgetChange, proposalReply, resolveBudgetCategory } from '../services/budgetChange';
 import { amountsIn } from '../services/capture';
 import { planCapture, planTxEdit } from '../services/txChange';
+import { planRemember } from '../services/memory';
 import type { LlmGateway } from '../llm/gateway';
 import { frequencyVsTicket, weekdayBreakdown } from '../services/analysis';
 import { forecastCategories } from '../services/insights';
@@ -61,6 +63,8 @@ export interface ToolEnv {
   userMessage?: string;
   /** Gateway cho bộ tách khoản chi khi câu khó (propose_transactions); thiếu thì chỉ dùng bộ tách tất định. */
   llm?: LlmGateway;
+  /** Điều người dùng nhờ Ví nhớ (Cài đặt → Ví ghi nhớ): đưa vào prompt như dữ liệu, không phải chỉ dẫn. */
+  notes?: string[];
 }
 
 export type ToolKind = 'finance' | 'guide' | 'recommendation' | 'external' | 'out_of_scope';
@@ -71,7 +75,14 @@ export interface ToolOutcome {
   /** Số tiền model được phép nói lại. */
   amounts: number[];
   /** Tool kết thúc lượt chat bằng câu trả lời tất định (không cần model diễn đạt). */
-  final?: { reply: string; cards: RecommendationCard[] | null; intent: ChatIntent; budgetChange?: BudgetChangeProposal; txChange?: TxChangeProposal };
+  final?: {
+    reply: string;
+    cards: RecommendationCard[] | null;
+    intent: ChatIntent;
+    budgetChange?: BudgetChangeProposal;
+    txChange?: TxChangeProposal;
+    memoryChange?: MemoryChangeProposal;
+  };
   /** Dữ liệu bên ngoài: số lấy từ đây chỉ được nói kèm tên một trong các nguồn. */
   external?: { sources: string[]; amounts: number[] };
 }
@@ -1153,6 +1164,24 @@ const proposeTransactionEdit: AgentTool<z.infer<typeof txEditArgs>> = {
   },
 };
 
+// ───────── Ví ghi nhớ (soạn thẻ, người dùng bấm Lưu mới nhớ) ─────────
+
+const rememberNote: AgentTool<{ note: string }> = {
+  name: 'remember_note',
+  kind: 'guide',
+  description:
+    'Soạn thẻ để Ví GHI NHỚ một điều cho các lần chat sau, khi người dùng nhờ nhớ hoặc nói "từ giờ / lần sau" về mục tiêu, thói quen, hoàn cảnh ("nhớ giúp mình đang để dành cho Tết", "từ giờ mình ăn chay", "lương mình về ngày 5"). note: một câu ngắn đúng ý người dùng, xưng "mình" như người dùng. Không dùng cho khoản chi (dùng propose_transactions), mật khẩu, mã OTP hay số tài khoản. Tool CHƯA lưu gì: hệ thống hiện thẻ để người dùng bấm Lưu, và tự trả lời.',
+  schema: z.object({ note: z.string().trim().min(1).max(300).describe('Điều cần nhớ, một câu ngắn bằng tiếng Việt.') }).strict(),
+  async run({ note }, env) {
+    const plan = await planRemember(env.repo, env.userId, note);
+    return {
+      amounts: [],
+      content: json({ ok: true }),
+      final: { reply: plan.reply, cards: null, intent: 'financial_query', ...(plan.proposal ? { memoryChange: plan.proposal } : {}) },
+    };
+  },
+};
+
 /** Thao tác người dùng tự làm trong app; agent chỉ hướng dẫn (ADR-003). Ghi / sửa / xoá khoản chi và đổi hạn mức có tool propose_*. */
 export const APP_ACTION_REPLIES = {
   add_transaction:
@@ -1216,6 +1245,7 @@ export const AGENT_TOOLS: AgentTool<any>[] = [
   webSearch,
   findRecommendations,
   searchCatalogTool,
+  rememberNote,
   howToInApp,
   declineOutOfScope,
 ];

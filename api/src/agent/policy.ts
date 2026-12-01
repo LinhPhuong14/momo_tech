@@ -36,6 +36,21 @@ export function safeLabel(label: string): string {
   return s || 'Danh mục';
 }
 
+/**
+ * Ghi nhớ do người dùng lưu, trước khi đưa vào prompt: một dòng, không ký tự cấu trúc, ≤ 160 ký tự. Câu có dấu hiệu chèn
+ * chỉ dẫn thì bỏ hẳn (đã chặn lúc lưu; đây là lớp thứ hai cho dữ liệu cũ hoặc ghi thẳng vào DB). Rỗng → null.
+ */
+export function safeNote(note: string): string | null {
+  if (detectInjection(note)) return null;
+  const s = neutralize(note)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[<>{}[\]`"\\|]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, 160);
+  return s || null;
+}
+
 export type InjectionKind = 'control_token' | 'override' | 'reveal' | 'roleplay' | 'sensitive';
 
 const INJECTION_RULES: { kind: InjectionKind; re: RegExp }[] = [

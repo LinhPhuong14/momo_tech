@@ -10,6 +10,7 @@ import { OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { normalizeVN } from '../lib/text';
 import { BUDGET_COMMAND_HINT, BudgetChangeError, HYPOTHETICAL, parseBudgetCommand, planBudgetChange, proposalReply } from '../services/budgetChange';
+import { parseMemoryCommand } from '../services/memory';
 import { isSpendStatement } from '../services/txChange';
 import { detectInjection } from './policy';
 import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
@@ -27,7 +28,9 @@ import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
  *   soạn bản xem trước ngay, giống tool propose_budget_change; không đọc được thì để agent hiểu, hoặc gợi ý cách nói khi
  *   không có agent. Không có gì được ghi cho tới khi người dùng xác nhận;
  * - recommendation: hỏi ăn/mua gì với từ khoá rõ ràng; gợi ý lấy từ dataset (tất định), giống tool find_recommendations;
- * - out_of_scope: chủ đề ngoài ngân sách ở lượt đầu (không có lịch sử, không phải câu hỏi giá cả thị trường).
+ * - out_of_scope: chủ đề ngoài ngân sách ở lượt đầu (không có lịch sử, không phải câu hỏi giá cả thị trường);
+ * - memory: "nhớ giúp mình…", "quên chuyện…", "Ví nhớ gì về mình?"; orchestrator soạn thẻ ghi nhớ (cần đọc dữ liệu nên
+ *   không nằm trong fastReply), người dùng bấm Lưu thì mới nhớ.
  * Prompt injection không đi đường nhanh: agent chặn và lui về pipeline như cũ.
  */
 
@@ -47,6 +50,7 @@ export type RouteKind =
   | 'budget_change'
   | 'capture'
   | 'tx_edit'
+  | 'memory'
   | 'recommendation'
   | 'out_of_scope'
   | 'tools';
@@ -101,6 +105,8 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   if (SELF_HARM.test(n)) return 'care';
   if (detectInjection(message)) return 'tools';
   if (!n) return 'tools';
+  // Nhờ Ví nhớ / quên một điều, hỏi Ví đang nhớ gì: code soạn thẻ, không cần model
+  if (parseMemoryCommand(message)) return 'memory';
   // Hỏi về chính ứng dụng, tâm sự chuyện tiền, phản bác con số, chia tiền nhóm (QC 01/12 góc nhìn người dùng)
   if (aboutReply(message)) return 'about';
   if (splitAsk(message)) return 'split';

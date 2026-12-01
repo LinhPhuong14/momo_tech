@@ -597,6 +597,43 @@ export interface ChatResponse {
   tx_change?: TxChangeProposal | null;
   /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho thẻ khoản chi ngay trước đó. */
   tx_change_result?: { proposal_id: string; status: TxChangeStatus; alerts?: BudgetAlert[] } | null;
+  /** Có khi người dùng nhờ Ví nhớ (hoặc quên) một điều: web hiện thẻ xem trước, chưa lưu cho tới khi người dùng bấm. */
+  memory_change?: MemoryChangeProposal | null;
+  /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho thẻ ghi nhớ ngay trước đó. */
+  memory_change_result?: { proposal_id: string; status: MemoryChangeStatus } | null;
+}
+
+// ───────── Ví ghi nhớ: điều người dùng nhờ trợ lý nhớ qua các phiên chat ─────────
+/** Số ghi nhớ tối đa mỗi người dùng và độ dài tối đa một ghi nhớ. */
+export const MEMORY_MAX_NOTES = 10;
+export const MEMORY_NOTE_MAX_CHARS = 160;
+export interface MemoryNote {
+  id: string;
+  text: string;
+  created_at: string; // ISO
+}
+/** GET /api/memory: cũ nhất trước. DELETE /api/memory/:id xoá một ghi nhớ (404 nếu không có). */
+export interface MemoryListResponse {
+  notes: MemoryNote[];
+  max: number;
+}
+/** add: nhớ một điều mới; delete: quên một điều đang nhớ. */
+export type MemoryChangeKind = 'add' | 'delete';
+export interface MemoryChangeProposal {
+  /** Token ký (tự chứa thay đổi và hạn dùng, chỉ hợp lệ với user này), bắt đầu bằng "mem.". */
+  id: string;
+  kind: MemoryChangeKind;
+  text: string;
+  /** delete: mã ghi nhớ sẽ xoá. */
+  note_id: string | null;
+  expires_at: string;
+}
+export type MemoryChangeStatus = 'applied' | 'cancelled' | 'expired';
+/** POST /api/chat/memory/{confirm,cancel}: body như BudgetChangeActionRequest. 410 `proposal_expired`; 409 `stale_proposal` (đã nhớ / đã quên rồi, hoặc đã đủ số ghi nhớ). */
+export interface MemoryChangeActionResponse {
+  proposal_id: string;
+  status: Exclude<MemoryChangeStatus, 'expired'>;
+  reply: string;
 }
 
 // ───────── Ghi / sửa / xoá khoản chi từ chat ─────────

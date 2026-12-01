@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { formatVND, type BudgetResponse, type PaidTodayResponse } from '@app/shared';
+import { useEffect, useState, type ReactNode } from 'react';
+import { formatVND, MEMORY_MAX_NOTES, type BudgetResponse, type MemoryNote, type PaidTodayResponse } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { APP_NAME } from '../components/Budget';
@@ -30,6 +30,7 @@ export function Settings() {
     .join('');
 
   const [paid, setPaid] = useState(false);
+  const [memory, setMemory] = useState(false);
   const openCsv = async () => {
     setCsv({ budget: null, error: null });
     try {
@@ -38,6 +39,8 @@ export function Settings() {
       setCsv({ budget: null, error: (e as Error).message });
     }
   };
+
+  if (memory) return <MemoryNotes onBack={() => setMemory(false)} onError={(m) => toast(m, 'warn')} />;
 
   if (csv) {
     return (
@@ -127,6 +130,7 @@ export function Settings() {
             hint="4 gợi ý ngắn trên màn Tổng quan"
           />
           <Item href="/chat" icon="chat" tone="mint" label="Hỏi trợ lý Ví" hint="Hỏi về ngân sách bằng tiếng Việt" />
+          <Item onClick={() => setMemory(true)} icon="book" tone="blush" label="Ví ghi nhớ" hint="Những điều bạn nhờ Ví nhớ khi trò chuyện" />
         </Group>
 
         <section className="rounded-panel bg-well p-4" aria-labelledby="privacy-h">
@@ -134,7 +138,7 @@ export function Settings() {
             <Icon name="shield" size={18} /> Dữ liệu của bạn
           </h2>
           <p className="mt-1.5 text-[13.5px] leading-relaxed text-body">
-            {APP_NAME} chỉ ghi chép và tính toán ngân sách, không giữ hay chuyển tiền thật. Trợ lý không nhận tên, email hay tên nơi bạn chi.
+            {APP_NAME} chỉ ghi chép và tính toán ngân sách, không giữ hay chuyển tiền thật. Trợ lý không nhận tên, email hay tên nơi bạn chi; trợ lý chỉ đọc thêm những điều bạn tự nhờ Ví ghi nhớ.
           </p>
         </section>
 
@@ -161,6 +165,73 @@ export function Settings() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Ví ghi nhớ: những điều người dùng nhờ trợ lý nhớ trong chat ("nhớ giúp mình là mình đang để dành cho Tết"). Chỉ xem và
+ * xoá ở đây; thêm mới qua thẻ trong chat để người dùng thấy đúng câu sẽ được nhớ trước khi lưu.
+ */
+function MemoryNotes({ onBack, onError }: { onBack: () => void; onError: (message: string) => void }) {
+  const [notes, setNotes] = useState<MemoryNote[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = async () => {
+    setError(null);
+    try {
+      setNotes((await api.memoryNotes()).notes);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+  const remove = async (n: MemoryNote) => {
+    setBusy(n.id);
+    try {
+      await api.deleteMemoryNote(n.id);
+      setNotes((xs) => xs?.filter((x) => x.id !== n.id) ?? null);
+    } catch (e) {
+      onError((e as Error).message);
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="flex h-full flex-col">
+      <PageHeader title="Ví ghi nhớ" onBack={onBack} />
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-8 pt-4">
+        <p className="text-[13.5px] leading-relaxed text-body">
+          Khi bạn nhắn kiểu "nhớ giúp mình là mình đang để dành cho Tết", Ví hỏi lại rồi mới lưu. Ví dùng những điều này khi trả lời ở các lần chat sau. Tối đa {MEMORY_MAX_NOTES} điều.
+        </p>
+        {notes === null ? (
+          <LoadState error={error} onRetry={() => void load()} what="những điều Ví đang nhớ" />
+        ) : notes.length === 0 ? (
+          <p className="rounded-panel bg-well p-4 text-[14px] text-body">Ví chưa nhớ điều gì. Bạn thử nhắn cho Ví: "nhớ giúp mình là lương về ngày 5".</p>
+        ) : (
+          <ul className="divide-y divide-line rounded-panel bg-white shadow-panel">
+            {notes.map((n) => (
+              <li key={n.id} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5">
+                <span className="tile-soft grid h-10 w-10 shrink-0 place-items-center rounded-well bg-blush text-primary">
+                  <Icon name="book" size={20} />
+                </span>
+                <span className="min-w-0 flex-1 text-[15px] text-heading">{n.text}</span>
+                <button
+                  onClick={() => void remove(n)}
+                  disabled={busy === n.id}
+                  aria-label={`Xoá ghi nhớ: ${n.text}`}
+                  className="press grid h-11 w-11 shrink-0 place-items-center rounded-full text-body hover:bg-danger/5 hover:text-danger disabled:opacity-40"
+                >
+                  <Icon name="x" size={18} duo={false} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

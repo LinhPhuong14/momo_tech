@@ -14,6 +14,9 @@ import {
   parseTransactionsCsv,
   isDefaultCategory,
   type BudgetChangeActionResponse,
+  MEMORY_MAX_NOTES,
+  type MemoryChangeActionResponse,
+  type MemoryListResponse,
   type TxChangeActionResponse,
   type TxChangeEdit,
   type BudgetResponse,
@@ -43,7 +46,7 @@ import { ttsRouter } from './tts';
 import type { TtsService } from '../external/tts';
 import type pino from 'pino';
 import type { ExternalSources } from '../external';
-import { handleChat, resolveBudgetChange, resolveTxChange } from '../chat/orchestrator';
+import { handleChat, resolveBudgetChange, resolveMemoryChange, resolveTxChange } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
 import { EmailTakenError, type BudgetRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
@@ -848,8 +851,8 @@ export function buildRouter(d: Deps): Router {
     skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
     message: { error: { code: 'rate_limited', message: 'Bạn hỏi hơi nhiều, thử lại sau ít phút nhé.' } },
   });
-  /** Mã đề xuất: token ký (base64url.chữ ký); thẻ khoản chi có thêm tiền tố "tx." và dài hơn (chứa tối đa 10 khoản). */
-  const ProposalId = z.string().min(1).max(8000).regex(/^(?:tx\.)?[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  /** Mã đề xuất: token ký (base64url.chữ ký); thẻ khoản chi có thêm tiền tố "tx." và dài hơn (chứa tối đa 10 khoản), thẻ ghi nhớ có "mem.". */
+  const ProposalId = z.string().min(1).max(8000).regex(/^(?:tx\.|mem\.)?[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
   const ChatBody = z.object({
     message: z.string().trim().min(1).max(500),
     session_id: z.string().min(1).max(100),
@@ -859,7 +862,7 @@ export function buildRouter(d: Deps): Router {
     repo: d.repo,
     llm: d.llm,
     sessions: d.sessions,
-    agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS } : undefined,
+    agent: d.cfg.CHAT_AGENT ? { deadlineMs: d.cfg.AGENT_DEADLINE_MS, maxSteps: d.cfg.AGENT_MAX_STEPS, toolSubset: d.cfg.AGENT_TOOL_SUBSET } : undefined,
     log: req.log,
     ext: d.ext,
     secret: d.cfg.JWT_SECRET,
@@ -912,8 +915,8 @@ export function buildRouter(d: Deps): Router {
       req.log?.info({ budgetChange: { action, status: out.status, reason: out.reason } }, 'budget_change');
       if (out.reason === 'expired') throw new HttpError(410, 'proposal_expired', out.reply);
       if (out.reason === 'stale') throw new HttpError(409, 'stale_proposal', out.reply);
-      // Lịch sử chat trong RAM (có thể đã mất trên serverless): ghi để lượt sau trợ lý biết đã áp dụng.
-      d.sessions.note(d.sessions.get(userId, b.session_id), action === 'confirm' ? 'Xác nhận thay đổi ngân sách' : 'Huỷ thay đổi ngân sách', out.reply);
+      // Ghi vào lịch sử phiên để lượt sau trợ lý biết đã áp dụng.
+      await d.sessions.note(await d.sessions.get(userId, b.session_id), action === 'confirm' ? 'Xác nhận thay đổi ngân sách' : 'Huỷ thay đổi ngân sách', out.reply);
       const body: BudgetChangeActionResponse = { proposal_id: b.proposal_id, status: out.status as BudgetChangeActionResponse['status'], reply: out.reply };
       res.json(body);
     });
@@ -941,7 +944,7 @@ export function buildRouter(d: Deps): Router {
       if (out.reason === 'expired') throw new HttpError(410, 'proposal_expired', out.reply);
       if (out.reason === 'stale') throw new HttpError(409, 'stale_proposal', out.reply);
       if (out.reason === 'invalid') throw new HttpError(400, 'invalid_edits', out.reply);
-      d.sessions.note(d.sessions.get(userId, b.session_id), action === 'confirm' ? 'Lưu khoản chi' : 'Huỷ khoản chi', out.reply);
+      await d.sessions.note(await d.sessions.get(userId, b.session_id), action === 'confirm' ? 'Lưu khoản chi' : 'Huỷ khoản chi', out.reply);
       const body: TxChangeActionResponse = {
         proposal_id: b.proposal_id,
         status: out.status as TxChangeActionResponse['status'],
@@ -952,6 +955,36 @@ export function buildRouter(d: Deps): Router {
       res.json(body);
     });
   }
+
+  /**
+   * Thẻ ghi nhớ trong chat: nút "Lưu" / "Xoá" và "Huỷ". 410 khi hết hạn; 409 khi đã nhớ (hoặc đã quên) rồi, hoặc đã đủ
+   * MEMORY_MAX_NOTES điều.
+   */
+  for (const action of ['confirm', 'cancel'] as const) {
+    r.post(`/chat/memory/${action}`, auth, async (req, res) => {
+      const b = BudgetChangeBody.parse(req.body);
+      const userId = userIdOf(res);
+      const out = await resolveMemoryChange({ repo: d.repo, secret: d.cfg.JWT_SECRET }, userId, b.proposal_id, action);
+      req.log?.info({ memoryChange: { action, status: out.status, reason: out.reason } }, 'memory_change');
+      if (out.reason === 'expired') throw new HttpError(410, 'proposal_expired', out.reply);
+      if (out.reason === 'stale') throw new HttpError(409, 'stale_proposal', out.reply);
+      await d.sessions.note(await d.sessions.get(userId, b.session_id), action === 'confirm' ? 'Lưu ghi nhớ' : 'Huỷ ghi nhớ', out.reply);
+      const body: MemoryChangeActionResponse = { proposal_id: b.proposal_id, status: out.status as MemoryChangeActionResponse['status'], reply: out.reply };
+      res.json(body);
+    });
+  }
+
+  /** Ví ghi nhớ ở Cài đặt: xem và xoá từng điều (thêm chỉ qua thẻ trong chat). */
+  r.get('/memory', auth, async (_req, res) => {
+    const notes = await d.repo.listMemoryNotes(userIdOf(res));
+    const body: MemoryListResponse = { notes: notes.map((n) => ({ id: n.id, text: n.text, created_at: n.createdAt })), max: MEMORY_MAX_NOTES };
+    res.json(body);
+  });
+  r.delete('/memory/:id', auth, async (req, res) => {
+    const id = z.string().min(1).max(64).parse(req.params.id);
+    if (!(await d.repo.deleteMemoryNote(userIdOf(res), id))) throw new HttpError(404, 'not_found', 'Ghi nhớ này không còn nữa.');
+    res.status(204).end();
+  });
 
   r.use(challengeRouter(d.repo, auth));
   r.use(wrappedRouter(d.repo, auth, d.llm));

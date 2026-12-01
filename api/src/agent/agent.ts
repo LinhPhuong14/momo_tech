@@ -1,4 +1,4 @@
-import type { BudgetChangeProposal, ChatIntent, RecommendationCard, TxChangeProposal } from '@app/shared';
+import type { BudgetChangeProposal, ChatIntent, MemoryChangeProposal, RecommendationCard, TxChangeProposal } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
 import { MAX_WORDS } from '../llm/answer';
 import type { LlmGateway } from '../llm/gateway';
@@ -8,7 +8,7 @@ import { agentSystem } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { extractMoneyAmounts, parseMoney } from '../lib/money';
 import { normalizeVN, truncateWords } from '../lib/text';
-import { detectInjection, MAX_HISTORY_CHARS, neutralize, outputViolation, safeLabel } from './policy';
+import { detectInjection, MAX_HISTORY_CHARS, neutralize, outputViolation, safeLabel, safeNote } from './policy';
 import { availableTools, runTool, toolSpecs, type AgentTool, type ToolEnv, type ToolKind } from './tools';
 import { GuardedStreamer, toolCaption, type AgentEvent } from './stream';
 
@@ -37,6 +37,8 @@ export interface AgentOutcome {
   budgetChange?: BudgetChangeProposal | null;
   /** Thẻ ghi / sửa / xoá khoản chi (propose_transactions, propose_transaction_edit): chưa ghi, chờ người dùng bấm. */
   txChange?: TxChangeProposal | null;
+  /** Thẻ ghi nhớ (remember_note): chưa lưu, chờ người dùng bấm. */
+  memoryChange?: MemoryChangeProposal | null;
 }
 
 export type AgentFailureReason =
@@ -103,16 +105,18 @@ export async function runAgent(
   const specs = toolSpecs(tools);
   const env: ToolEnv = { ...rawEnv, ctx: sanitizeContext(rawEnv.ctx), userMessage: rawEnv.userMessage ?? rawMessage };
   const message = neutralize(rawMessage);
+  const notes = (rawEnv.notes ?? []).flatMap((n) => safeNote(n) ?? []);
   const system = agentSystem(
     safeLabel(opts.appName ?? 'trợ lý ngân sách'),
     env.ctx.today,
     env.ctx.daysLeft,
     env.ctx.categories.map((c) => c.label),
-    { fx: tools.some((t) => t.name === 'get_exchange_rate'), search: tools.some((t) => t.name === 'web_search') },
+    { fx: tools.some((t) => t.name === 'get_exchange_rate'), search: tools.some((t) => t.name === 'web_search'), tools: toolNames, notes },
   );
 
   const userAmount = parseMoney(message);
-  const allowed: number[] = userAmount ? [userAmount] : [];
+  // Số người dùng tự nói: trong câu này, hoặc trong điều họ nhờ Ví nhớ ("để dành 5 triệu cho Tết")
+  const allowed: number[] = [...(userAmount ? [userAmount] : []), ...notes.flatMap((n) => extractMoneyAmounts(n))];
   /** Số và tên nguồn từ dữ liệu bên ngoài (tỷ giá, web): nói số này thì phải nêu nguồn. */
   const external = { amounts: [] as number[], sources: new Set<string>() };
   const kinds = new Set<ToolKind>();
@@ -199,6 +203,7 @@ export async function runAgent(
             steps: step,
             budgetChange: out.final.budgetChange ?? null,
             txChange: out.final.txChange ?? null,
+            memoryChange: out.final.memoryChange ?? null,
           };
         }
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.content });

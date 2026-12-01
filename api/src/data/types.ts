@@ -225,3 +225,45 @@ export interface IdempotencyRepo {
   releaseIdempotency(userId: string, key: string): Promise<void>;
 }
 export interface Repo extends IdempotencyRepo {}
+
+/**
+ * Phiên chat (lịch sử ngắn + số lượt) lưu theo (userId, sessionId). Trên serverless mỗi tin có thể rơi vào một instance
+ * khác, nên phiên không được chỉ nằm trong RAM: lượt nối tiếp ("tại sao?", "còn giải trí thì sao?") cần lịch sử trước.
+ * Phiên quá CHAT_SESSION_TTL_MS kể từ lần cuối coi như hết (đọc ra null) và được dọn dần khi ghi.
+ */
+export interface ChatSessionRow {
+  userId: string;
+  sessionId: string;
+  turns: number;
+  /** Tối đa vài lượt gần nhất, chỉ vai user / assistant. */
+  history: { role: 'user' | 'assistant'; content: string }[];
+  updatedAt: string; // ISO
+}
+export const CHAT_SESSION_TTL_MS = 6 * 60 * 60 * 1000;
+export interface ChatSessionRepo {
+  /** null nếu chưa có hoặc đã quá hạn. */
+  getChatSession(userId: string, sessionId: string): Promise<ChatSessionRow | null>;
+  /** Tạo hoặc ghi đè theo (userId, sessionId). */
+  saveChatSession(row: ChatSessionRow): Promise<void>;
+}
+export interface Repo extends ChatSessionRepo {}
+
+/**
+ * Điều người dùng nhờ trợ lý nhớ qua các phiên chat ("mình đang để dành cho Tết", "mình ăn chay"). Chỉ thêm khi người
+ * dùng bấm Lưu trên thẻ xem trước; xem và xoá ở Cài đặt. Trùng nội dung với một ghi nhớ đang có thì không thêm.
+ */
+export interface MemoryNoteRow {
+  id: string;
+  userId: string;
+  text: string;
+  createdAt: string; // ISO
+}
+export interface MemoryNoteRepo {
+  /** Cũ nhất trước. */
+  listMemoryNotes(userId: string): Promise<MemoryNoteRow[]>;
+  /** null nếu đã có ghi nhớ cùng nội dung (bấm Lưu hai lần, hai tab). */
+  addMemoryNote(userId: string, text: string): Promise<MemoryNoteRow | null>;
+  /** true nếu đã xoá; false nếu không có (hoặc của user khác). */
+  deleteMemoryNote(userId: string, id: string): Promise<boolean>;
+}
+export interface Repo extends MemoryNoteRepo {}

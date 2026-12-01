@@ -3,7 +3,7 @@ import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
 import { MemoryGroupRepo } from './memoryGroupRepo';
 import { buildSeed } from './seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type IdempotencyClaim, type IdempotencyRow, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
+import { CHAT_SESSION_TTL_MS, EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type ChatSessionRow, type IdempotencyClaim, type IdempotencyRow, type MemoryNoteRow, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from './types';
 
 /** Repo trong RAM: dev, test, và fallback khi chưa có Postgres. Mất dữ liệu khi restart. */
 export class MemoryRepo implements Repo {
@@ -20,6 +20,8 @@ export class MemoryRepo implements Repo {
   private splits: SplitRow[] = [];
   private splitMembers: SplitMemberRow[] = [];
   private idem = new Map<string, IdempotencyRow>(); // `${userId}|${key}`
+  private chatSessions = new Map<string, ChatSessionRow>(); // `${userId}|${sessionId}`
+  private notes: MemoryNoteRow[] = [];
   readonly groups = new MemoryGroupRepo();
 
   constructor(seedDemo = true) {
@@ -55,6 +57,8 @@ export class MemoryRepo implements Repo {
     const gone = new Set(this.splits.filter((x) => x.userId === userId).map((x) => x.id));
     this.splits = this.splits.filter((x) => x.userId !== userId);
     this.splitMembers = this.splitMembers.filter((m) => !gone.has(m.splitId));
+    for (const k of [...this.chatSessions.keys()]) if (k.startsWith(`${userId}|`)) this.chatSessions.delete(k);
+    this.notes = this.notes.filter((n) => n.userId !== userId);
   }
 
   async getUser(id: string) {
@@ -312,5 +316,34 @@ export class MemoryRepo implements Repo {
 
   async releaseIdempotency(userId: string, key: string) {
     this.idem.delete(`${userId}|${key}`);
+  }
+
+  async getChatSession(userId: string, sessionId: string) {
+    const r = this.chatSessions.get(`${userId}|${sessionId}`);
+    if (!r || Date.parse(r.updatedAt) <= Date.now() - CHAT_SESSION_TTL_MS) return null;
+    return { ...r, history: r.history.map((m) => ({ ...m })) };
+  }
+
+  async saveChatSession(row: ChatSessionRow) {
+    const cutoff = Date.now() - CHAT_SESSION_TTL_MS;
+    for (const [k, v] of this.chatSessions) if (Date.parse(v.updatedAt) <= cutoff) this.chatSessions.delete(k);
+    this.chatSessions.set(`${row.userId}|${row.sessionId}`, { ...row, history: row.history.map((m) => ({ ...m })) });
+  }
+
+  async listMemoryNotes(userId: string) {
+    return this.notes.filter((n) => n.userId === userId).map((n) => ({ ...n }));
+  }
+
+  async addMemoryNote(userId: string, text: string) {
+    if (this.notes.some((n) => n.userId === userId && n.text === text)) return null;
+    const row: MemoryNoteRow = { id: randomUUID(), userId, text, createdAt: new Date().toISOString() };
+    this.notes.push(row);
+    return { ...row };
+  }
+
+  async deleteMemoryNote(userId: string, id: string) {
+    const before = this.notes.length;
+    this.notes = this.notes.filter((n) => !(n.userId === userId && n.id === id));
+    return this.notes.length !== before;
   }
 }

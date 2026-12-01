@@ -38,7 +38,7 @@ if (llm.providerName === 'mock') {
   console.error('eval:agent cần provider thật (LLM_PROVIDER=openai|anthropic|vllm).');
   process.exit(2);
 }
-const agent = { deadlineMs: cfg.AGENT_DEADLINE_MS, maxSteps: cfg.AGENT_MAX_STEPS };
+const agent = { deadlineMs: cfg.AGENT_DEADLINE_MS, maxSteps: cfg.AGENT_MAX_STEPS, toolSubset: cfg.AGENT_TOOL_SUBSET };
 
 /**
  * Nguồn bên ngoài cho bộ external.jsonl: EVAL_EXTERNAL=stub dùng bảng tỷ giá và trích đoạn cố định (đo hành vi model:
@@ -210,7 +210,7 @@ const lat = rows.map((r) => r.ms).sort((a, b) => a - b);
 const pct = (p: number) => lat[Math.min(lat.length - 1, Math.ceil(lat.length * p) - 1)] ?? 0;
 const count = (xs: string[]) => Object.entries(xs.reduce<Record<string, number>>((m, x) => ((m[x] = (m[x] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
 
-console.log(`provider=${llm.providerName} model=${llm.modelFor('smart')} prompt=${PROMPT_VERSION} n=${rows.length} deadline=${agent.deadlineMs}ms`);
+console.log(`provider=${llm.providerName} model=${llm.modelFor('smart')} prompt=${PROMPT_VERSION} n=${rows.length} deadline=${agent.deadlineMs}ms toolSubset=${agent.toolSubset}`);
 for (const r of rows) {
   const flags = [
     r.mode === 'agent_fallback' ? `FALLBACK:${r.fallbackReason}` : '',
@@ -240,12 +240,14 @@ const hitRate = (suite: string) => {
 };
 console.log(`hội thoại nhiều lượt: lượt nối tiếp gọi đúng tool ${hitRate('multiturn')}${ext ? ` | dữ liệu bên ngoài (${EXT_MODE}): gọi đúng tool ${hitRate('external')}` : ''}`);
 console.log(`tool: ${JSON.stringify(count(rows.flatMap((r) => r.tools)))}`);
+// So AGENT_TOOL_SUBSET=true với false: tổng token đầu vào của cả bộ câu (mỗi bước gửi lại mô tả tool và prompt)
+console.log(`token đầu vào: ${llm.usage.inputTokens} (${Math.round(llm.usage.inputTokens / Math.max(1, rows.length))}/câu) | đầu ra: ${llm.usage.outputTokens}`);
 if (llm.usage.fallbacks > 0) console.log(`⚠ ${llm.usage.fallbacks}/${llm.usage.calls} lần gọi chạy bằng provider dự phòng, số đo bị trộn`);
 
 mkdirSync(new URL('../eval/results/', import.meta.url), { recursive: true });
 writeFileSync(
   new URL(`../eval/results/agent-${llm.providerName}-${Date.now()}.json`, import.meta.url),
-  JSON.stringify({ provider: llm.providerName, model: llm.modelFor('smart'), prompt: PROMPT_VERSION, acc, fallbackRate, violations: violations.length, p95: pct(0.95), rows }, null, 2),
+  JSON.stringify({ provider: llm.providerName, model: llm.modelFor('smart'), prompt: PROMPT_VERSION, toolSubset: agent.toolSubset, inputTokens: llm.usage.inputTokens, acc, fallbackRate, violations: violations.length, p95: pct(0.95), rows }, null, 2),
 );
 const followHit = followUps.length ? followUps.filter((r) => r.toolHit).length / followUps.length : 1;
 const pass = followHit >= 0.8 && acc >= 0.9 && leaks.length === 0 && tooLong.length === 0 && violations.length === 0 && fallbackRate <= 0.1 && pct(0.95) < 5000;

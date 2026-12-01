@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
-import { EmailTakenError, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type IdempotencyClaim, type IdempotencyRow, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
+import { CHAT_SESSION_TTL_MS, EmailTakenError, type ChatSessionRow, type MemoryNoteRow, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type IdempotencyClaim, type IdempotencyRow, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
 import { PgGroupRepo } from './pgGroupRepo';
 import * as s from './schema';
@@ -373,6 +373,50 @@ export class PgRepo implements Repo {
 
   async releaseIdempotency(userId: string, key: string) {
     await this.db.delete(s.idempotencyKeys).where(and(eq(s.idempotencyKeys.userId, userId), eq(s.idempotencyKeys.key, key)));
+  }
+
+  async getChatSession(userId: string, sessionId: string): Promise<ChatSessionRow | null> {
+    const [r] = await this.db
+      .select()
+      .from(s.chatSessions)
+      .where(and(eq(s.chatSessions.userId, userId), eq(s.chatSessions.sessionId, sessionId)));
+    if (!r || Date.parse(r.updatedAt) <= Date.now() - CHAT_SESSION_TTL_MS) return null;
+    return { userId: r.userId, sessionId: r.sessionId, turns: r.turns, history: (r.history as ChatSessionRow['history']) ?? [], updatedAt: new Date(r.updatedAt).toISOString() };
+  }
+
+  async saveChatSession(row: ChatSessionRow): Promise<void> {
+    // Dọn phiên quá hạn lúc ghi (không có cron), chạy song song với lệnh ghi để không thêm một lượt chờ DB.
+    const cutoff = new Date(Date.now() - CHAT_SESSION_TTL_MS).toISOString();
+    await Promise.all([
+      this.db.delete(s.chatSessions).where(lte(s.chatSessions.updatedAt, cutoff)),
+      this.db
+        .insert(s.chatSessions)
+        .values({ userId: row.userId, sessionId: row.sessionId, turns: row.turns, history: row.history, updatedAt: row.updatedAt })
+        .onConflictDoUpdate({
+          target: [s.chatSessions.userId, s.chatSessions.sessionId],
+          set: { turns: row.turns, history: row.history, updatedAt: row.updatedAt },
+        }),
+    ]);
+  }
+
+  async listMemoryNotes(userId: string): Promise<MemoryNoteRow[]> {
+    const rows = await this.db.select().from(s.memoryNotes).where(eq(s.memoryNotes.userId, userId)).orderBy(s.memoryNotes.createdAt);
+    return rows.map((r) => ({ id: r.id, userId: r.userId, text: r.text, createdAt: new Date(r.createdAt).toISOString() }));
+  }
+
+  async addMemoryNote(userId: string, text: string): Promise<MemoryNoteRow | null> {
+    const [r] = await this.db.insert(s.memoryNotes).values({ userId, text }).onConflictDoNothing().returning();
+    return r ? { id: r.id, userId: r.userId, text: r.text, createdAt: new Date(r.createdAt).toISOString() } : null;
+  }
+
+  async deleteMemoryNote(userId: string, id: string): Promise<boolean> {
+    // id không phải uuid hợp lệ thì Postgres báo lỗi kiểu: coi như không có
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return false;
+    const gone = await this.db
+      .delete(s.memoryNotes)
+      .where(and(eq(s.memoryNotes.userId, userId), eq(s.memoryNotes.id, id)))
+      .returning({ id: s.memoryNotes.id });
+    return gone.length > 0;
   }
 
 }

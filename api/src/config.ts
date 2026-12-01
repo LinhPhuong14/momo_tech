@@ -35,6 +35,14 @@ const EnvSchema = z.object({
   AGENT_DEADLINE_MS: z.coerce.number().int().min(500).default(4000),
   /** Số lượt gọi model tối đa trong một tin nhắn. */
   AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(8).default(4),
+  /**
+   * true = chỉ gửi cho model các tool hợp với câu hỏi (agent/toolSelect.ts), câu chưa rõ thì vẫn gửi cả bộ.
+   * false = luôn gửi cả bộ như trước. Đặt false nếu eval:agent cho thấy chọn tool kém đi.
+   */
+  AGENT_TOOL_SUBSET: z
+    .string()
+    .default('true')
+    .transform((v) => v === 'true'),
   /** Tool get_exchange_rate (tỷ giá Vietcombank, dự phòng currency-api; cache 3 giờ). Cần mạng ra ngoài. */
   FX_ENABLED: z
     .string()
