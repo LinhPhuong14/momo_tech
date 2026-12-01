@@ -516,7 +516,7 @@ export interface ParsedTransaction {
 export interface ParseTransactionsResponse {
   items: ParsedTransaction[];
   source: 'parser' | 'llm' | 'vision';
-  /** Câu báo khi không tách được gì. */
+  /** Câu báo khi không tách được gì, hoặc giải thích kèm theo kết quả (khoản thu hay nợ bị bỏ qua, ngày kỳ trước đổi về hôm nay). */
   message: string | null;
 }
 export interface ParseTransactionsRequest {

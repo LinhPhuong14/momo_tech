@@ -154,7 +154,8 @@ describe('QC vòng 3: chặn ở lệnh chuyển', () => {
   it('lệnh giống hệt trong 60 giây: hỏi lại (409), xác nhận thì ghi', async () => {
     const app = mk();
     await send(app, {}).expect(201);
-    const dup = await send(app, {}).expect(409);
+    // Web gửi khoá riêng cho mỗi lần bấm Chuyển: lần bấm sau là lệnh mới, nên route hỏi lại.
+    const dup = await send(app, {}).set('Idempotency-Key', 'transfer-second-submit').expect(409);
     expect(dup.body.error.code).toBe('possible_duplicate');
     expect(dup.body.error.message).toMatch(/20\.000đ/);
     await send(app, { confirm_duplicate: true }).expect(201);
@@ -164,8 +165,11 @@ describe('QC vòng 3: chặn ở lệnh chuyển', () => {
 
   it('5 lệnh giống hệt đồng thời (không có Idempotency-Key): chỉ 1 lệnh được ghi', async () => {
     const app = mk();
-    const codes = (await Promise.all(Array.from({ length: 5 }, () => send(app, {})))).map((r) => r.status).sort();
-    expect(codes).toEqual([201, 409, 409, 409, 409]);
+    const rs = await Promise.all(Array.from({ length: 5 }, () => send(app, {})));
+    // Các request trùng chờ lần đầu xong rồi nhận lại đúng kết quả đó (cùng id), hoặc bị chặn trùng; chỉ 1 lệnh được ghi.
+    const written = new Set(rs.filter((r) => r.status === 201).map((r) => r.body.transfer.id));
+    expect(written.size).toBe(1);
+    expect(rs.every((r) => r.status === 201 || r.status === 409)).toBe(true);
   });
 
   it('hạn mức chuyển theo ngày 100.000.000đ', async () => {
@@ -178,6 +182,14 @@ describe('QC vòng 3: chặn ở lệnh chuyển', () => {
     expect((await send(app, { amount: 1_000 }).expect(400)).body.error.message).toMatch(/hết hạn mức/);
     // khoản nhận không bị hạn mức chuyển
     await send(app, { direction: 'in', amount: 300_000_000, label: 'income_gift' }).expect(201);
+  });
+
+  it('gửi lại liên tục cùng một lệnh: lệnh bị chặn trùng cũng tính vào giới hạn, tới lượt 11 là 429', async () => {
+    const app = mk();
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++) codes.push((await send(app, {}).set('Idempotency-Key', `repeat-submit-${i}`)).status);
+    expect(codes.slice(0, 10)).toEqual([201, 409, 409, 409, 409, 409, 409, 409, 409, 409]);
+    expect(codes.slice(10)).toEqual([429, 429]);
   });
 
   it('quá 10 lệnh trong một phút: 429', async () => {

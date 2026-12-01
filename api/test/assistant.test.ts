@@ -97,7 +97,7 @@ describe('nhận định mỗi ngày', () => {
     const forecast = forecastCategories(views, txns, today, CALENDAR);
     const i = pickInsight({ state: periodState(views, today, CALENDAR), pace: null, forecast, views, recentTxns: txns, today })!;
     expect(i.kind).toBe('forecast_over');
-    expect(i.fallback).toBe('Theo nhịp này, food sẽ vượt khoảng 500.000đ vào ngày 26/11.');
+    expect(i.fallback).toBe('Nếu cứ chi như mấy ngày qua, food sẽ hết tiền vào ngày 26/11.');
     expect(i.action).toMatchObject({ kind: 'simulate', category: 'food' });
     expect(i.amounts).toContain(500_000);
   });
@@ -113,7 +113,7 @@ describe('nhận định mỗi ngày', () => {
     const views = [view('food', 3_000_000, 100_000)];
     const i = pickInsight({ state: periodState(views, '2026-11-25', CALENDAR), pace: null, forecast: [], views, recentTxns: [], today: '2026-11-25' })!;
     expect(i.kind).toBe('per_day');
-    expect(i.fallback).toBe('Còn 6 ngày tới hết kỳ: chi mỗi ngày không quá 483.000đ là vừa ngân sách.');
+    expect(i.fallback).toBe('Còn 6 ngày nữa là hết kỳ lương này. Mỗi ngày chi không quá 483.000đ là vừa đủ.');
   });
 
   it('ngày cuối kỳ: không nói "mỗi ngày" (UAT 30/11)', () => {

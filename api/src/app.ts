@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import pino from 'pino';
 import { ZodError } from 'zod';
+import { friendlyIssue, friendlyMessage } from './lib/zodMessage';
 import type { Config } from './config';
 import { SessionStore } from './chat/session';
 import { MemoryRepo } from './data/memoryRepo';
@@ -63,8 +64,8 @@ export function createApp({ cfg, repo, llm, logger, tts }: AppOptions) {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ZodError) {
       const fields: Record<string, string> = {};
-      for (const i of err.issues) fields[i.path.join('.') || '_'] ??= i.message;
-      return res.status(400).json({ error: { code: 'invalid_input', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), fields } });
+      for (const i of err.issues) fields[i.path.join('.') || '_'] ??= friendlyIssue(i);
+      return res.status(400).json({ error: { code: 'invalid_input', message: friendlyMessage(err), fields } });
     }
     // Lỗi của body-parser: quá lớn, JSON hỏng, bảng mã lạ → 4xx rõ ràng thay vì 500
     const parser = err as { type?: string; status?: number };

@@ -96,10 +96,10 @@ export function buildWeekPlan({ streak: input, planned }: WeekPlanInput, dayShar
             momo_txns: saved.count,
             line:
               yRec.spent === 0
-                ? 'Hôm qua bạn không chi khoản linh hoạt nào, chuỗi vẫn giữ.'
+                ? 'Hôm qua bạn không chi khoản nào ngoài hóa đơn, chuỗi ngày vẫn giữ.'
                 : yRec.spent <= yBudget
                   ? `Hôm qua bạn chi ${formatVND(yRec.spent)}, trong mức ${formatVND(yBudget)}: giữ được chuỗi.`
-                  : `Hôm qua bạn chi ${formatVND(yRec.spent)}, vượt mức ${formatVND(yBudget)} ${formatVND(yRec.spent - yBudget)}.`,
+                  : `Hôm qua bạn chi ${formatVND(yRec.spent)}, quá mức ${formatVND(yBudget)} là ${formatVND(yRec.spent - yBudget)}.`,
           },
     planned: planned.filter((p) => p.date >= weekStart && p.date <= dates[6]!),
   };

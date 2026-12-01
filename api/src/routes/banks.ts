@@ -56,7 +56,7 @@ export function banksRouter(repo: Repo, auth: RequestHandler, secret: string): R
     const last4 = b.accountNumber.slice(-4);
     if (links.some((l) => l.bankCode === b.bankCode && l.last4 === last4)) throw new HttpError(409, 'already_linked', 'Tài khoản này đã được liên kết.');
     if (!holderMatches(b.holderName, user.name)) {
-      throw new HttpError(400, 'name_mismatch', 'Tên chủ tài khoản phải trùng với tên tài khoản của bạn.');
+      throw new HttpError(400, 'name_mismatch', 'Tên chủ tài khoản phải giống tên bạn dùng trong Ví. Bạn có thể đổi tên ở Cài đặt, mục Tài khoản.');
     }
     const body: BankLinkStartResponse = startPending(secret, userId, b.bankCode, last4);
     res.json(body);
@@ -72,19 +72,19 @@ export function banksRouter(repo: Repo, auth: RequestHandler, secret: string): R
     for (const [k, v] of otpFails) if (now - v.at > 30 * 60_000) otpFails.delete(k);
     const fk = `${userId}|${b.pendingId.split('.')[1] ?? b.pendingId}`;
     if ((otpFails.get(fk)?.n ?? 0) >= MAX_OTP_FAILS) {
-      throw new HttpError(429, 'otp_locked', `Bạn đã nhập sai OTP ${MAX_OTP_FAILS} lần nên phiên liên kết này đã bị huỷ. Bắt đầu liên kết lại để nhận mã mới.`);
+      throw new HttpError(429, 'otp_locked', `Bạn đã nhập sai mã xác nhận ${MAX_OTP_FAILS} lần nên lượt liên kết này đã bị huỷ. Bạn bấm liên kết lại để nhận mã mới.`);
     }
     const out = confirmPending(secret, userId, b.pendingId, b.otp);
     if (!out.ok && out.code === 'wrong_otp') {
       const n = (otpFails.get(fk)?.n ?? 0) + 1;
       otpFails.set(fk, { n, at: now });
       if (n >= MAX_OTP_FAILS) {
-        throw new HttpError(429, 'otp_locked', `Bạn đã nhập sai OTP ${MAX_OTP_FAILS} lần nên phiên liên kết này đã bị huỷ. Bắt đầu liên kết lại để nhận mã mới.`);
+        throw new HttpError(429, 'otp_locked', `Bạn đã nhập sai mã xác nhận ${MAX_OTP_FAILS} lần nên lượt liên kết này đã bị huỷ. Bạn bấm liên kết lại để nhận mã mới.`);
       }
-      throw new HttpError(400, 'wrong_otp', `Mã OTP chưa đúng. Còn ${MAX_OTP_FAILS - n} lần thử.`);
+      throw new HttpError(400, 'wrong_otp', `Mã xác nhận chưa đúng. Còn ${MAX_OTP_FAILS - n} lần thử.`);
     }
     if (!out.ok) {
-      const msg = { invalid_pending: 'Phiên liên kết không hợp lệ, làm lại từ đầu nhé.', expired: 'Mã OTP đã hết hạn, làm lại từ đầu nhé.', wrong_otp: 'Mã OTP chưa đúng.' }[out.code];
+      const msg = { invalid_pending: 'Lượt liên kết này không còn dùng được. Bạn bấm liên kết lại từ đầu nhé.', expired: 'Mã xác nhận đã hết hạn, bạn làm lại từ đầu nhé.', wrong_otp: 'Mã xác nhận chưa đúng.' }[out.code];
       throw new HttpError(400, out.code, msg);
     }
     const links = await repo.listBankLinks(userId);

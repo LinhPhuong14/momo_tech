@@ -7,6 +7,7 @@ import { extractMoneyAmounts } from '../lib/money';
 import { normalizeVN } from '../lib/text';
 import { addDays, weekdayOf } from '../lib/time';
 import { categorize } from './categorize';
+import { normalizeSpokenMoney } from './spokenAmount';
 
 /**
  * Ghi chi bằng lời: "cà phê 45k sáng nay, trà sữa 30k chiều" → 2 khoản đề xuất. Không ghi gì: người dùng xem bảng xác nhận
@@ -70,6 +71,9 @@ export function parseDate(n: string, today: string): string | null {
 export function segmentAmount(seg: string): number | null {
   const found = extractMoneyAmounts(seg).filter((v) => v >= 1000 && v <= MAX_AMOUNT);
   if (found.length) return found[0]!;
+  // "500đ kẹo": có chữ đồng thì là đúng số đó, không nhân nghìn
+  const small = /(?<![\d.,])(\d{1,3})\s*(?:đ|đồng|dong|vnd)(?![\p{L}\d])/iu.exec(seg);
+  if (small && Number(small[1]) > 0) return Number(small[1]);
   const n = normalizeVN(seg).replace(/\b\d{1,2}[/-]\d{1,2}\b/g, ' ').replace(/\bthu \d\b|\bt\d\b/g, ' ');
   const bare = /(?<![\d.,])(\d{1,3})(?![\d.,]|\s*(?:%|gio|h\b|phut|ngay|thang|lan|cai|ly|coc|suat|nguoi))/.exec(n);
   return bare ? Number(bare[1]) * 1000 : null;
@@ -81,6 +85,8 @@ export function amountsIn(text: string): Set<number> {
   for (const seg of splitSegments(text)) {
     const a = segmentAmount(seg);
     if (a) out.add(a);
+    const q = a ? quantityOf(seg) : null;
+    if (a && q && q > 1) out.add(a * q);
   }
   return out;
 }
@@ -143,19 +149,57 @@ const labelOf = (env: CaptureEnv, key: CategoryKey) => env.categories.find((c) =
 const fallbackCategory = (env: CaptureEnv): CategoryKey => (env.categories.some((c) => c.key === 'other') ? 'other' : env.categories[0]!.key);
 const inRange = (env: CaptureEnv, d: string | null) => (d && d >= env.periodStart && d <= env.today ? d : env.today);
 
-/** Bộ tách tất định. */
-export async function parseDeterministic(text: string, env: CaptureEnv): Promise<ParsedTransaction[]> {
+const PIECE = 'ly|cốc|coc|cái|cai|suất|suat|phần|phan|hộp|hop|chai|lon|gói|goi|vé|ve|tô|to|bát|bat|đôi|doi|chiếc|chiec|cuốn|cuon|quyển|quyen|ổ|miếng|mieng|người|nguoi|kg|cân|can';
+/** Số lượng khi câu nói đơn giá: "2 ly trà sữa mỗi ly 35k", "35k x 2", "2 x 35k". null = không nói đơn giá. */
+export function quantityOf(seg: string): number | null {
+  const n = normalizeVN(seg);
+  const before = /(?<![\d.,])(\d{1,2})\s*[x×*]\s*\d/.exec(n);
+  if (before) return Number(before[1]);
+  const after = /\d\s*(?:k|nghin|ngan|d)?\s*[x×*]\s*(\d{1,2})(?!\d)/.exec(n);
+  if (after) return Number(after[1]);
+  if (!/(?<![\p{L}])(?:mỗi|moi)(?![\p{L}])/iu.test(seg)) return null;
+  const q = new RegExp(`(?<![\\d.,])(\\d{1,2})\\s*(?:${PIECE})(?![\\p{L}])`, 'iu').exec(seg);
+  return q ? Number(q[1]) : null;
+}
+
+/** Khoản nhận tiền (lương, thưởng, được cho) hay cho mượn / nợ: không phải khoản chi, không đưa vào bảng ghi chi. */
+const INCOME_RE = /(?<![a-z])(nhan luong|luong ve|duoc tra luong|nhan thuong|duoc thuong|nhan tien|duoc cho|duoc tang|duoc li xi|nhan li xi|hoan tien|duoc hoan|thu nhap|ban duoc)(?![a-z])/;
+export function nonExpenseKind(seg: string): 'income' | 'debt' | null {
+  const n = normalizeVN(seg);
+  if (INCOME_RE.test(n)) return 'income';
+  const accented = /[à-ỹđ]/i.test(seg);
+  if (accented ? /(?<![\p{L}])(nợ|cho(?:\s+\S+){0,3}\s+(?:mượn|vay)|mượn tiền|vay tiền)(?![\p{L}])/iu.test(seg) : /(?<![a-z])(no (minh|toi|tao|em|anh|chi)|(minh|toi|tao|em) no|cho(?: \S+){0,3} (?:muon|vay)|muon tien|vay tien)(?![a-z])/.test(n)) return 'debt';
+  return null;
+}
+
+const ddmm = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+const quote = (seg: string) => `"${seg.length > 40 ? `${seg.slice(0, 40)}…` : seg}"`;
+
+/** Bộ tách tất định. `notes` (nếu truyền) nhận các câu giải thích: khoản bị bỏ qua, ngày bị đổi. */
+export async function parseDeterministic(text: string, env: CaptureEnv, notes: string[] = []): Promise<ParsedTransaction[]> {
   const items: ParsedTransaction[] = [];
   let lastDate: string | null = null;
   for (const seg of splitSegments(text).slice(0, MAX_ITEMS * 2)) {
-    const amount = segmentAmount(seg);
+    const unit = segmentAmount(seg);
     const n = normalizeVN(seg);
     const date: string | null = parseDate(n, env.today) ?? lastDate;
-    if (!amount) {
+    if (!unit) {
       lastDate = date;
       continue;
     }
     lastDate = date;
+    const kind = nonExpenseKind(seg);
+    if (kind === 'income') {
+      notes.push(`${quote(seg)} là tiền bạn nhận nên mình không ghi thành khoản chi. Muốn ghi lương hay tiền được cho, bạn vào Cài đặt, mục Chuyển tiền, chọn Nhận tiền.`);
+      continue;
+    }
+    if (kind === 'debt') {
+      notes.push(`${quote(seg)} là khoản nợ hoặc cho mượn, chưa phải khoản chi nên mình chưa ghi. Bạn ghi ở Cài đặt, mục Chia tiền nhóm, để Ví nhắc giúp.`);
+      continue;
+    }
+    const qty = quantityOf(seg);
+    const amount = qty && qty > 1 && unit * qty <= MAX_AMOUNT ? unit * qty : unit;
+    if (date && date < env.periodStart) notes.push(`Ngày ${ddmm(date)} thuộc kỳ trước, kỳ đó đã chốt sổ nên mình ghi ${quote(seg)} vào hôm nay.`);
     const { description, merchant } = describe(seg);
     const cat = await categorize({ merchant: merchant ?? undefined, description: seg.replace(/\d+/g, ' '), categories: env.categories, history: env.history });
     const category = cat.category ?? fallbackCategory(env);
@@ -203,13 +247,14 @@ async function toItems(raw: z.infer<typeof LlmItems>['items'], env: CaptureEnv, 
   return out;
 }
 
-export async function parseCapture(rawText: string, env: CaptureEnv): Promise<{ items: ParsedTransaction[]; source: 'parser' | 'llm' }> {
-  const text = neutralize(rawText).slice(0, MAX_CAPTURE_CHARS);
-  const det = await parseDeterministic(text, env);
+export async function parseCapture(rawText: string, env: CaptureEnv): Promise<{ items: ParsedTransaction[]; source: 'parser' | 'llm'; notes: string[] }> {
+  const text = normalizeSpokenMoney(neutralize(rawText).slice(0, MAX_CAPTURE_CHARS));
+  const notes: string[] = [];
+  const det = await parseDeterministic(text, env, notes);
   const allowed = amountsIn(text);
-  // Bộ tách đã ra đủ khoản (mỗi số tiền trong câu một khoản) → không cần LLM.
-  const enough = det.length > 0 && det.length >= extractMoneyAmounts(text).length;
-  if (enough || !env.llm || env.llm.providerName === 'mock' || allowed.size === 0 || detectInjection(text)) return { items: det, source: 'parser' };
+  // Bộ tách đã ra đủ khoản (mỗi số tiền trong câu một khoản), hoặc đã nhận ra khoản thu/nợ → không cần LLM.
+  const enough = (det.length > 0 && det.length >= extractMoneyAmounts(text).length) || notes.length > 0;
+  if (enough || !env.llm || env.llm.providerName === 'mock' || allowed.size === 0 || detectInjection(text)) return { items: det, source: 'parser', notes };
   try {
     const { data } = await withTimeout(
       env.llm.completeJson({
@@ -224,11 +269,11 @@ export async function parseCapture(rawText: string, env: CaptureEnv): Promise<{ 
       2500,
     );
     const parsed = LlmItems.safeParse(data);
-    if (!parsed.success || parsed.data.items.length === 0) return { items: det, source: 'parser' };
+    if (!parsed.success || parsed.data.items.length === 0) return { items: det, source: 'parser', notes };
     const items = await toItems(parsed.data.items, env, allowed, () => text);
-    return items && items.length >= det.length ? { items, source: 'llm' } : { items: det, source: 'parser' };
+    return items && items.length >= det.length ? { items, source: 'llm', notes } : { items: det, source: 'parser', notes };
   } catch {
-    return { items: det, source: 'parser' };
+    return { items: det, source: 'parser', notes };
   }
 }
 

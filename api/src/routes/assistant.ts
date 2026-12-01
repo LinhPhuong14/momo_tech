@@ -268,7 +268,7 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
     const body: ParseTransactionsResponse = {
       items: out.items,
       source: out.source,
-      message: out.items.length ? null : 'Chưa thấy số tiền nào. Thử như "cà phê 45k, grab 30k hôm qua".',
+      message: out.notes.length ? out.notes.join(' ') : out.items.length ? null : 'Chưa thấy số tiền nào. Thử như "cà phê 45k, grab 30k hôm qua".',
     };
     res.json(body);
   });

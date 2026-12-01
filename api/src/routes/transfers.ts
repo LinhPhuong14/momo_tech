@@ -64,7 +64,7 @@ const Body = z.object({
 const KEY_RE = /^(.*) · (.+) •••• (\d{4})$/;
 
 /** Lệnh tạo gần đây của một người dùng (bộ nhớ tiến trình, theo từng app): đủ cho giới hạn tốc độ và cảnh báo trùng của bản demo. */
-type Recent = { at: number; sig: string; time: string };
+type Recent = { at: number; sig: string; time: string; blocked?: boolean };
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
 
 function nowHHMM(): string {
@@ -74,9 +74,13 @@ function nowHHMM(): string {
 export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGateway): Router {
   const r = Router();
   const recentByUser = new Map<string, Recent[]>();
+  // Sửa mảng tại chỗ (không thay mảng mới): các request đồng thời của cùng người dùng phải thấy chung một danh sách,
+  // nếu không lệnh trùng gửi cùng lúc sẽ lọt qua bước chặn trùng.
   const recentOf = (userId: string, now: number): Recent[] => {
-    const list = (recentByUser.get(userId) ?? []).filter((x) => now - x.at < Math.max(60_000, DUPLICATE_WINDOW_MS));
-    recentByUser.set(userId, list);
+    let list = recentByUser.get(userId);
+    if (!list) recentByUser.set(userId, (list = []));
+    const keep = list.filter((x) => now - x.at < Math.max(60_000, DUPLICATE_WINDOW_MS));
+    list.splice(0, list.length, ...keep);
     return list;
   };
   const limiter = rateLimit({
@@ -176,16 +180,19 @@ export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGatew
     if (!income && !c.categories.some((x) => x.key === b.label)) throw new HttpError(400, 'invalid_label', 'Danh mục không tồn tại.');
     const now = Date.now();
     const recent = recentOf(userId, now);
+    // Đếm mọi lần thử (kể cả lệnh bị chặn trùng) để gửi dồn liên tục cũng chạm giới hạn tốc độ.
     if (recent.filter((x) => now - x.at < 60_000).length >= MAX_PER_MINUTE)
       throw new HttpError(429, 'too_many_transfers', `Bạn vừa tạo ${MAX_PER_MINUTE} lệnh trong một phút. Đợi một chút rồi thử lại nhé.`);
     const sig = `${b.direction}|${c.counterpartyKey}|${b.amount}|${b.note}`;
-    const dup = recent.find((x) => x.sig === sig && now - x.at < DUPLICATE_WINDOW_MS);
-    if (dup && !b.confirm_duplicate)
+    const dup = recent.find((x) => x.sig === sig && !x.blocked && now - x.at < DUPLICATE_WINDOW_MS);
+    if (dup && !b.confirm_duplicate) {
+      recent.push({ at: now, sig, time: nowHHMM(), blocked: true });
       throw new HttpError(
         409,
         'possible_duplicate',
         `Bạn vừa ${income ? 'ghi khoản nhận' : 'chuyển'} ${vnd(b.amount)} ${income ? 'từ' : 'cho'} ${c.name} lúc ${dup.time}. Có chắc muốn ghi thêm lệnh nữa không?`,
       );
+    }
     if (!income) {
       const sentToday = c.history
         .filter((t) => !t.isIncome && t.date === c.today && t.merchant && KEY_RE.test(t.merchant))

@@ -56,6 +56,9 @@ function nameOf(raw: string): { name: string; rest: string } | null {
     const take = cap(words[1]) && !amountsIn(normalizeVN(words[1]!)).length ? 2 : 1;
     return { name: words.slice(0, take).join(' '), rest: words.slice(take).join(' ') };
   }
+  // Số tiền trước, tên sau: "35k Bình", "35k - Bình", "trà sữa 35k cho Bình" (QC 01/12)
+  const tail = line.match(new RegExp(`^(.*?\\d.*?)\\s*(?:[:\\-–=]\\s*)?(?:cho\\s+)?(${CAP_WORD}(?:\\s+${CAP_WORD})?)\\s*$`, 'u'));
+  if (tail && amountsIn(normalizeVN(tail[1]!)).length) return { name: tail[2]!.trim(), rest: tail[1]! };
   return null;
 }
 
@@ -77,11 +80,20 @@ const MONEY_SRC = '\\d{1,3}(?:[.,]\\d{3})+\\s*(?:đ|vnd|VND)?|\\d+(?:[.,]\\d+)?\
  *   "Tiền trà sữa 120k: An, Bình, Chi"                → chia đều cho các tên sau dấu ":"
  */
 function groupLine(line: string, n: string): { members: SplitMemberInput[]; total: number | null } | null {
-  const pairs = [...line.matchAll(new RegExp(`(${CAP_WORD}(?:\\s+${CAP_WORD})?)\\s*:?\\s*(${MONEY_SRC})`, 'gu'))];
+  let pairs = [...line.matchAll(new RegExp(`(${CAP_WORD}(?:\\s+${CAP_WORD})?)\\s*:?\\s*(${MONEY_SRC})`, 'gu'))];
+  // Số trước tên: "35k Bình, 40k An"
+  let reversed = false;
+  if (pairs.length < 2) {
+    const rev = [...line.matchAll(new RegExp(`(${MONEY_SRC})\\s*(?:[:\\-–]\\s*)?(${CAP_WORD}(?:\\s+${CAP_WORD})?)`, 'gu'))];
+    if (rev.length >= 2) {
+      pairs = rev;
+      reversed = true;
+    }
+  }
   if (pairs.length >= 2) {
     const members = pairs.map((m) => {
-      const [a] = amountsIn(normalizeVN(m[2]!));
-      return { name: titleCase(m[1]!), amount: a?.value ?? 0 };
+      const [a] = amountsIn(normalizeVN(reversed ? m[1]! : m[2]!));
+      return { name: titleCase(reversed ? m[2]! : m[1]!), amount: a?.value ?? 0 };
     });
     if (members.every((m) => m.amount > 0)) {
       const lead = amountsIn(normalizeVN(line.slice(0, pairs[0]!.index!)));

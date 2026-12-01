@@ -72,7 +72,7 @@ export function paceAlert(p: PeriodState): PaceAlert | null {
     days: p.days,
     spent: p.flexibleSpent,
     budget: p.flexibleBudget,
-    message: `Đã tiêu ${pct}% ngân sách sau ${p.dayIndex}/${p.days} ngày của kỳ. Chậm lại một chút để không hụt trước kỳ lương.`,
+    message: `Mới qua ${p.dayIndex}/${p.days} ngày của kỳ lương mà bạn đã dùng ${pct}% ngân sách. Chi chậm lại một chút để đủ tiền tới lần nhận lương sau.`,
   };
 }
 
@@ -224,7 +224,7 @@ export function pickInsight(i: InsightInput): (Omit<DailyInsight, 'text' | 'sour
     cands.push({
       kind: 'forecast_over',
       score: 70 + Math.min(25, (over.overBy / over.limit) * 100),
-      text: `Theo nhịp này, ${over.label} sẽ vượt khoảng ${formatVND(round1k(over.overBy))} vào ngày ${shortDate(over.date100)}.`,
+      text: `Nếu cứ chi như mấy ngày qua, ${over.label} sẽ hết tiền vào ngày ${shortDate(over.date100)}.`,
       category: over.key,
       action: act('simulate', 'Tính thử', over.key),
       amounts: [round1k(over.overBy)],
@@ -260,7 +260,7 @@ export function pickInsight(i: InsightInput): (Omit<DailyInsight, 'text' | 'sour
       text:
         daysLeft <= 1
           ? `Hôm nay là ngày cuối kỳ: bạn còn chi được tối đa ${formatVND(perDayLeft)} mà vẫn trong ngân sách.`
-          : `Còn ${daysLeft} ngày tới hết kỳ: chi mỗi ngày không quá ${formatVND(perDayLeft)} là vừa ngân sách.`,
+          : `Còn ${daysLeft} ngày nữa là hết kỳ lương này. Mỗi ngày chi không quá ${formatVND(perDayLeft)} là vừa đủ.`,
       category: null,
       action: act('simulate', 'Tính thử'),
       amounts: [perDayLeft],

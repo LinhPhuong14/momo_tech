@@ -160,4 +160,12 @@ describe('[SPLIT-PARSE] nhiều người trên một dòng (QC 30/11)', () => {
     expect(pick('cơm 90k chia 99 người')).toEqual([]);
     expect(pick('Mai - trà sữa 45k\nNam: 2 ly lục trà 70k')).toEqual([['Mai', 45_000], ['Nam', 70_000]]);
   });
+
+  it('số tiền đứng trước tên (QC 01/12): "35k Bình"', () => {
+    const pick = (t: string) => parseOrderText(t).members.map((m) => [m.name, m.amount]);
+    expect(pick('35k Bình')).toEqual([['Bình', 35_000]]);
+    expect(pick('35k Bình\n40k - An')).toEqual([['Bình', 35_000], ['An', 40_000]]);
+    expect(pick('35k Bình, 40k An, 50k Chi')).toEqual([['Bình', 35_000], ['An', 40_000], ['Chi', 50_000]]);
+    expect(pick('trà sữa 35k cho Bình')).toEqual([['Bình', 35_000]]);
+  });
 });

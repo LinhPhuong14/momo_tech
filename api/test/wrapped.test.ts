@@ -80,7 +80,7 @@ describe('buildWrapped', () => {
     const r = buildWrapped(input({ txns }));
     // 1.000.000 vs 1.400.000 → −29%; Mua sắm 800k → 500k giảm 38%, Ăn uống 600k → 500k giảm 17%
     expect(card(r, 'vs_prev')).toMatchObject({ value: '-29%', title: 'So với tháng 10' });
-    expect(card(r, 'vs_prev')!.line).toBe('Tổng chi giảm 29% so với tháng 10. Mua sắm giảm nhiều nhất: 38%.');
+    expect(card(r, 'vs_prev')!.line).toBe('Chi tiêu hằng ngày (không tính hóa đơn cố định) giảm 29% so với tháng 10. Trong đó Mua sắm giảm nhiều nhất: 38%.');
     expect(r.share.change_pct).toBe(-29);
   });
 

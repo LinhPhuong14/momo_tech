@@ -152,13 +152,13 @@ export function buildWrapped(input: WrappedInput): WrappedResult {
       if (drop > 0 && (!best || drop > best.drop)) best = { key, drop };
     }
     const dir = change < 0 ? `giảm ${-change}%` : change > 0 ? `tăng ${change}%` : 'không đổi';
-    const improved = best ? ` ${input.label(best.key).label} giảm nhiều nhất: ${best.drop}%.` : '';
+    const improved = best ? ` Trong đó ${input.label(best.key).label} giảm nhiều nhất: ${best.drop}%.` : '';
     cards.push({
       kind: 'vs_prev',
       title: `So với tháng ${mm(prevMonth)}`,
       value: change > 0 ? `+${change}%` : `${change}%`,
-      detail: change < 0 ? 'Tổng chi giảm' : change > 0 ? 'Tổng chi tăng' : 'Tổng chi giữ nguyên',
-      line: `Tổng chi ${dir} so với tháng ${mm(prevMonth)}.${improved}`,
+      detail: change < 0 ? 'Chi hằng ngày giảm' : change > 0 ? 'Chi hằng ngày tăng' : 'Chi hằng ngày giữ nguyên',
+      line: `Chi tiêu hằng ngày (không tính hóa đơn cố định) ${dir} so với tháng ${mm(prevMonth)}.${improved}`,
       icon: change <= 0 ? 'check' : 'refresh',
     });
   }

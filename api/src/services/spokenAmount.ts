@@ -1,0 +1,117 @@
+import { normalizeVN } from '../lib/text';
+
+/**
+ * Chuẩn hoá cách nói số tiền trước khi bộ tách số (lib/money) đọc:
+ * - Số bằng chữ: "năm chục" → "50", "một trăm nghìn" → "100 nghìn", "hai mươi lăm k" → "25 k", "một trăm hai" → "120".
+ * - "rưỡi": "2 triệu rưỡi" → "2,5 triệu", "nghìn rưỡi" → "1,5 nghìn", "hai trăm rưỡi" → "250".
+ * - Giọng nói tách chữ số: "cafe 4 5k" → "cafe 45k" (hai chữ số đơn liền nhau ngay trước đơn vị).
+ * Chỉ đổi cụm chữ số khi chắc là tiền: có "mươi/chục/trăm" hoặc đứng ngay trước đơn vị tiền. Nhờ vậy "thứ hai", "năm nay",
+ * "máy bay" không bị đổi. Câu có dấu thì so theo chữ có dấu ("bay" khác "bảy"); câu gõ không dấu thì so theo không dấu.
+ */
+
+type Kind = { d: number } | 'muoi' | 'chuc' | 'tram' | 'linh' | 'ruoi';
+
+const ACCENTED: Record<string, Kind> = {
+  không: { d: 0 }, một: { d: 1 }, mốt: { d: 1 }, hai: { d: 2 }, ba: { d: 3 }, bốn: { d: 4 }, tư: { d: 4 }, năm: { d: 5 }, lăm: { d: 5 },
+  nhăm: { d: 5 }, sáu: { d: 6 }, bảy: { d: 7 }, bẩy: { d: 7 }, tám: { d: 8 }, chín: { d: 9 }, mười: { d: 10 }, mươi: 'muoi', chục: 'chuc',
+  trăm: 'tram', linh: 'linh', lẻ: 'linh', rưỡi: 'ruoi',
+};
+const PLAIN: Record<string, Kind> = {
+  khong: { d: 0 }, mot: { d: 1 }, hai: { d: 2 }, ba: { d: 3 }, bon: { d: 4 }, nam: { d: 5 }, lam: { d: 5 }, sau: { d: 6 }, bay: { d: 7 },
+  tam: { d: 8 }, chin: { d: 9 }, muoi: 'muoi', chuc: 'chuc', tram: 'tram', linh: 'linh', ruoi: 'ruoi',
+};
+const UNIT = /^(nghìn|ngàn|nghin|ngan|k|triệu|trieu|tr|củ|cu|tỷ|tỉ|ty|ti|đồng|dong|đ|d|vnd)$/i;
+const HAS_DIACRITIC = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+const bare = (tok: string) => tok.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '');
+
+function kindOf(tok: string, accented: boolean): Kind | null {
+  const w = bare(tok).toLocaleLowerCase('vi');
+  if (!w) return null;
+  if (accented) return ACCENTED[w] ?? null;
+  return PLAIN[normalizeVN(w)] ?? null;
+}
+
+/** Giá trị một cụm chữ số; null nếu không đọc được. */
+function valueOf(kinds: Kind[]): number | null {
+  let total = 0;
+  let cur = 0;
+  let afterTram = false;
+  let afterTens = false;
+  for (let i = 0; i < kinds.length; i++) {
+    const k = kinds[i]!;
+    if (k === 'linh') {
+      afterTram = false;
+      continue;
+    }
+    if (k === 'muoi' || k === 'chuc') {
+      cur = (cur || 1) * 10;
+      afterTens = true;
+      afterTram = false;
+      continue;
+    }
+    if (k === 'tram') {
+      total += (cur || 1) * 100;
+      cur = 0;
+      afterTram = true;
+      afterTens = false;
+      continue;
+    }
+    if (k === 'ruoi') {
+      // "trăm rưỡi" = +50; "mươi rưỡi" không có nghĩa
+      if (!afterTram) return null;
+      total += 50;
+      afterTram = false;
+      continue;
+    }
+    // "một trăm hai" (hết cụm ngay sau) = 120
+    if (afterTram && k.d < 10 && i === kinds.length - 1) {
+      total += k.d * 10;
+      afterTram = false;
+      continue;
+    }
+    if (afterTens && k.d >= 10) return null;
+    cur += k.d;
+    afterTram = false;
+  }
+  const v = total + cur;
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+export function normalizeSpokenMoney(text: string): string {
+  const accented = HAS_DIACRITIC.test(text);
+  const parts = text.split(/(\s+)/);
+  const toks = parts.filter((_, i) => i % 2 === 0);
+  const seps = parts.filter((_, i) => i % 2 === 1);
+  let s = '';
+  for (let i = 0; i < toks.length; ) {
+    // Cụm chữ số dài nhất bắt đầu ở i
+    let j = i;
+    const kinds: Kind[] = [];
+    while (j < toks.length) {
+      const k = kindOf(toks[j]!, accented);
+      if (!k || (k === 'ruoi' && kinds.length === 0)) break;
+      kinds.push(k);
+      j++;
+      if (/[^\p{L}\d]$/u.test(toks[j - 1]!)) break; // dấu câu cắt cụm
+    }
+    const nextUnit = j < toks.length && UNIT.test(bare(toks[j]!));
+    const hasMultiplier = kinds.some((k) => k === 'muoi' || k === 'chuc' || k === 'tram' || (typeof k === 'object' && k.d === 10));
+    const prev = i > 0 ? normalizeVN(bare(toks[i - 1]!)) : '';
+    const value = kinds.length > 0 && (nextUnit || hasMultiplier) && prev !== 'thu' && prev !== 'ngay' ? valueOf(kinds) : null;
+    if (value !== null) {
+      const tail = toks[j - 1]!.match(/[^\p{L}\d]+$/u)?.[0] ?? '';
+      s += `${value}${tail}${seps[j - 1] ?? ''}`;
+      i = j;
+    } else {
+      s += `${toks[i]!}${seps[i] ?? ''}`;
+      i++;
+    }
+  }
+  // "2 triệu rưỡi", "2tr rưỡi", "nghìn rưỡi", "1k rưỡi"
+  s = s.replace(/(\d+)\s*(triệu|trieu|tr|nghìn|ngàn|nghin|ngan|k|củ|cu)\s+(?:rưỡi|ruoi)(?![\p{L}\d])/giu, '$1,5 $2');
+  s = s.replace(/(?<![\p{L}\d])(nghìn|ngàn|nghin|ngan|triệu|trieu)\s+(?:rưỡi|ruoi)(?![\p{L}\d])/giu, '1,5 $1');
+  // Giọng nói: "4 5k" → "45k"
+  s = s.replace(/(?<![\d.,])(\d) (\d)(\s*(?:k|nghìn|ngàn|nghin|ngan)(?![\p{L}\d]))/giu, '$1$2$3');
+  return s;
+}

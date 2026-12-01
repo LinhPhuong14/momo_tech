@@ -209,7 +209,7 @@ export function groupRouter(repo: Repo, auth: RequestHandler, joinGuard: JoinGua
         pending,
         members: memberViews,
         exceptions: exViews,
-        nudges: nudges.filter((n) => n.toUser === userId && !n.seen).map((n) => ({ from_name: nameOf(n.fromUser), date: n.date, text: `${nameOf(n.fromUser)} nhắc bạn giữ hạn mức hôm nay để cả nhóm giữ chuỗi.` })),
+        nudges: nudges.filter((n) => n.toUser === userId && !n.seen).map((n) => ({ from_name: nameOf(n.fromUser), date: n.date, text: `${nameOf(n.fromUser)} nhắc bạn chi trong mức hôm nay để cả nhóm giữ chuỗi ngày chung.` })),
         days: daysDesc.slice(0, 14).reverse().map(({ date, status }) => ({ date, status })),
         pet: {
           stage: st.stage,
