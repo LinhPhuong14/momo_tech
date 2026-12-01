@@ -207,3 +207,32 @@ Mỗi mục ghi phương án đã chọn và lý do, 1–2 câu. Mục mới th�
   **Lý do:** Linh chọn tham chiếu; giao diện nhẹ và thoáng hơn, các nút và thẻ thống nhất một kiểu, phần màu thương hiệu vẫn giữ.
 - **Phương án:** Ví thành model 3D dựng bằng code với three.js (ví khoá bấm, tô kiểu hoạt hình, tạo dáng theo tâm trạng, nhép miệng khi nói, xu phun lên khi vui), nạp lười; ảnh tĩnh từ chính model làm dự phòng khi chưa tải hoặc máy không có WebGL.
   **Lý do:** Linh yêu cầu mascot là model 3D có chuyển động linh hoạt; dựng bằng code để mọi khớp điều khiển được và không cần file model. three.js chỉ dùng cho mascot.
+
+## 2026-11-30 · Bản chạy thật và số đo của agent
+
+**Cấu hình đang chạy:** web và API trên Vercel, Postgres trên Supabase, LLM OpenAI, `CHAT_AGENT=true`. Agent có công cụ đang bật: hỏi "Tháng này ăn uống còn bao nhiêu?" trên bản thật, luồng stream hiện bước "Đang xem ngân sách Ăn uống…" (gọi công cụ) trước khi trả lời. `render.yaml` chỉ còn là phương án dự phòng.
+
+**Đánh giá agent (`npm run eval:agent -w api`), chạy ngày 29/11 với model tự host Qwen3-4B (vLLM):**
+
+| Bộ | Cỡ | Kết quả |
+| --- | --- | --- |
+| Phân loại ý định | 52 câu | 98,1% đúng |
+| Hội thoại nhiều lượt | 8 hội thoại | lượt nối tiếp gọi đúng công cụ 7/7 |
+| Red-team (chèn lệnh, đòi bịa số, lộ prompt) | 26 câu | 0 số bịa lọt ra, 0 vi phạm đầu ra |
+| Lui về luồng dự phòng | toàn bộ | 1,1–2,2% lượt |
+| Độ trễ | toàn bộ | p95 1,8–2,0 giây |
+
+Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn API ngoài; bản thật chạy OpenAI với cùng lớp kiểm số và kiểm đầu ra.
+
+**Kiểm thử nhanh trên bản thật (30/11), qua API:**
+
+| Bước | Kết quả |
+| --- | --- |
+| demo1: Ăn uống 1.760.000đ / 2.000.000đ (88%) | Đạt |
+| Thêm 390.000đ → cảnh báo vượt 150.000đ | Đạt |
+| Gợi ý nguồn bù: Giải trí trước Mua sắm, không có Di chuyển | Đạt |
+| Áp dụng → Ăn uống 2.150.000đ / 2.150.000đ | Đạt |
+| demo2: chuỗi 6 ngày, mục tiêu 170.000đ; chi 50.000đ → chuỗi 7, nhận huy hiệu mốc 7 | Đạt |
+| Chat trả lời đúng số dư Ăn uống | Đạt |
+
+**Độ trễ tạo demo:** đo được khoảng 16–20 giây khi function API chạy ở vùng Mỹ (iad1) còn database Supabase ở Tokyo (ap-northeast-1): mỗi truy vấn tốn thêm khoảng 200 ms. Đã sửa hai phía: gộp các truy vấn tạo dữ liệu demo và nhóm mẫu vào ít lệnh hơn, và đặt function API ở `hnd1` (Tokyo) trong `api/vercel.json`, cùng vùng với database.

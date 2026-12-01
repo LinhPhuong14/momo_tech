@@ -1,4 +1,4 @@
-# Render Blueprint cho API. Web deploy lên Vercel (root: web, build: npm run build -w web, output: web/dist).
+# Phương án dự phòng: chạy API trên Render. Bản chạy thật dùng Vercel serverless + Supabase (xem README, mục Deploy).
 services:
   - type: web
     name: budget-assistant-api
@@ -14,7 +14,7 @@ services:
       - key: DATA_SOURCE
         value: postgres
       - key: DATABASE_URL
-        sync: false # dán chuỗi Neon
+        sync: false # chuỗi Postgres (Supabase Transaction pooler hoặc Neon)
       - key: LLM_PROVIDER
         sync: false
       - key: LLM_FALLBACK
@@ -28,7 +28,7 @@ services:
       - key: LLM_MODEL_SMART
         sync: false
       - key: CHAT_AGENT
-        value: 'false' # bật sau khi eval:agent đạt với provider prod
+        value: 'true' # agent có công cụ; số đo eval ở docs/DECISIONS.md. 'false' = luồng phân loại ý định + diễn đạt
       - key: FX_ENABLED
         value: 'false' # true = agent có tool tỷ giá (Vietcombank, dự phòng currency-api)
       - key: WEB_SEARCH_PROVIDER

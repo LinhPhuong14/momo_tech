@@ -6,6 +6,7 @@ import { APP_NAME } from './components/Budget';
 import { DemoApp } from './demo/DemoApp';
 import { AuthPage } from './pages/AuthPage';
 import { Landing } from './pages/Landing';
+import { HowItWorks } from './pages/HowItWorks';
 import { NotFound } from './pages/NotFound';
 import { Redirect, useLocation } from './router';
 import { getSession } from './session';
@@ -29,6 +30,8 @@ function App() {
           ? 'Demo | Ví Nhỏ'
           : path === '/' || path === ''
             ? 'Ví Nhỏ | Trợ lý ngân sách theo danh mục'
+            : path === '/vi-va-momo'
+              ? `Ví và MoMo | ${APP_NAME}`
             : `Không tìm thấy trang | ${APP_NAME}`;
   }, [path, route]);
 
@@ -39,6 +42,7 @@ function App() {
   }
   if (path === '/demo' || path.startsWith('/demo/')) return <DemoApp />;
   if (path === '/' || path === '') return <Landing />;
+  if (path === '/vi-va-momo') return <HowItWorks />;
   return <NotFound />;
 }
 

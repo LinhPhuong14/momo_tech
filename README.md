@@ -132,11 +132,20 @@ docs/DECISIONS.md        quyết định sản phẩm và lý do
 | POST | `/api/chat` | US-04 + US-06. Lệnh đổi hạn mức ("Đặt ngân sách ăn uống 3 triệu", "Chuyển 200k từ mua sắm sang ăn uống") trả kèm `budget_change` (bản xem trước, chưa ghi). Gửi lại `pending_proposal_id` cùng câu "đồng ý"/"thôi" ở tin kế tiếp thì xác nhận/huỷ, kèm `budget_change_result` |
 | POST | `/api/chat/budget-change/confirm` · `/cancel` | `{session_id, proposal_id}` → `{status, reply}`. `proposal_id` là token ký HMAC tự chứa thay đổi, chỉ hợp lệ với user đã nhận nó (không lưu ở máy chủ, chạy được trên serverless). 410 `proposal_expired` (mã sai / quá 15 phút), 409 `stale_proposal` (hạn mức đã đổi ở nơi khác hoặc đã xác nhận rồi) |
 
-Chưa có, thuộc phần của Thắng: `GET /api/transactions`, push notification 20:00.
+Chưa có: push notification 20:00 (cần hạ tầng gửi thông báo nền).
 
 ## Deploy
 
-- API: Render, dùng `render.yaml`. Free tier ngủ sau 15 phút, nên trong kỳ chấm chuyển sang gói starter.
-- Web: Vercel, Root Directory `web`. `web/vercel.json` đã đặt sẵn lệnh cài và build từ gốc monorepo (`npm ci`, `npm run build -w web`), output `dist`, SPA rewrite và cache font. Env: `VITE_API_URL=https://<api>.onrender.com` (nhúng lúc build, đổi xong phải redeploy).
-  - Deploy bằng CLI: `npm i -g vercel`, `vercel login`, `vercel link` ở gốc repo (chọn Root Directory `web`), rồi `npm run deploy:web` (preview) hoặc `npm run deploy:web:prod`.
-- Đặt `CORS_ORIGIN` của API bằng URL Vercel.
+Bản chạy thật (dùng trong kỳ chấm):
+
+| Phần | Nơi chạy | Ghi chú |
+| --- | --- | --- |
+| Web | Vercel (`momo-tech-fe`) | Root Directory `web`, `web/vercel.json` dựng từ gốc monorepo. Env: `VITE_API_URL` = URL API |
+| API | Vercel serverless (`momo-tech-api`) | Root Directory `api`, `api/vercel.json`: gói `dist/app.js` bằng tsup; khi `DATA_SOURCE=postgres`, bước build tự `db:migrate` rồi `db:seed --if-missing`. Không ngủ như gói miễn phí của Render |
+| Database | Supabase Postgres | `DATABASE_URL` dùng Transaction pooler (cổng 6543, `?sslmode=no-verify`); kết nối trực tiếp chỉ có IPv6, Vercel không gọi được |
+| LLM | OpenAI | `LLM_PROVIDER=openai`, `CHAT_AGENT=true` (agent có công cụ đang bật), `TTS_PROVIDER=openai` cho giọng đọc |
+
+- Đặt `CORS_ORIGIN` của API bằng URL web.
+- Function API chạy ở `hnd1` (Tokyo), cùng vùng với Supabase (ap-northeast-1), khai báo bằng `regions` trong `api/vercel.json`. Đổi vùng database thì đổi dòng này theo: mỗi truy vấn đi khác châu lục tốn thêm khoảng 200 ms.
+- Phương án dự phòng: `render.yaml` chạy API như server thường trên Render (gói starter để không ngủ).
+- Deploy web bằng CLI: `npm i -g vercel`, `vercel login`, `vercel link` ở gốc repo (Root Directory `web`), rồi `npm run deploy:web` hoặc `npm run deploy:web:prod`.

@@ -218,9 +218,11 @@ export class PgRepo implements Repo {
     await this.db.transaction(async (tx) => {
       await tx.delete(s.users).where(eq(s.users.id, userId)); // cascade xóa hết dữ liệu con
       await tx.insert(s.users).values({ id: userId, name: seed.user.name, email: seed.user.email, passwordHash: null, demoTemplate: template });
-      for (const [month, rows] of Object.entries(seed.budgets)) {
-        await tx.insert(s.budgetCategories).values(rows.map((b) => ({ userId, month, key: b.key, label: b.label, icon: b.icon, monthlyLimit: b.limit, priority: b.priority })));
-      }
+      // Mọi tháng trong một lệnh: mỗi lượt truy vấn tới DB khác vùng tốn ~200 ms.
+      const budgetRows = Object.entries(seed.budgets).flatMap(([month, rows]) =>
+        rows.map((b) => ({ userId, month, key: b.key, label: b.label, icon: b.icon, monthlyLimit: b.limit, priority: b.priority })),
+      );
+      if (budgetRows.length > 0) await tx.insert(s.budgetCategories).values(budgetRows);
       if (seed.transactions.length > 0) {
         await tx.insert(s.transactions).values(
           seed.transactions.map((t) => ({ userId, amount: t.amount, category: t.category, merchant: t.merchant, transactionDate: t.date, description: t.description, isIncome: t.isIncome })),

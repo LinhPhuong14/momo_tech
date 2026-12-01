@@ -58,6 +58,7 @@ const NAV = [
   { href: '#cach-hoat-dong', label: 'Cách hoạt động' },
   { href: '#tro-ly', label: 'Agent' },
   { href: '#hoi-dap', label: 'FAQ' },
+  { href: '/vi-va-momo', label: 'Ví và MoMo' },
 ];
 
 export function Landing() {
