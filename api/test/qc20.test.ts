@@ -109,3 +109,24 @@ describe('S19, S5: đọc tin nhắn chia tiền, xếp danh mục đi chợ', (
     expect(ruleCategory(text)).toBe(cat);
   });
 });
+
+describe('S3: "Tôi vừa nhận lương" bắt đầu kỳ mới từ hôm nay', () => {
+  it('đặt ngày lương là hôm nay, kỳ mới bắt đầu hôm nay, giữ các mức ngân sách; bấm lại không đổi gì', async () => {
+    const { app, H } = await fresh();
+    const today = todayVN();
+    const day = Number(today.slice(8, 10));
+    const other = day === 15 ? 16 : 15;
+    await request(app).patch('/api/me').set(H).send({ payday: other }).expect(200);
+    const oldMonth = (await request(app).get('/api/budget').set(H).expect(200)).body.month as string;
+    await request(app).post('/api/budget').set(H).send({ month: oldMonth, items: [{ key: 'food', limit: 2_000_000, priority: 2 }] }).expect(200);
+
+    const r = (await request(app).post('/api/me/paid-today').set(H).expect(200)).body;
+    expect(r).toMatchObject({ changed: true, period_start: today });
+    const dash = (await request(app).get('/api/dashboard').set(H).expect(200)).body;
+    expect(dash.period.start).toBe(today);
+    expect(dash.categories.find((c: { key: string }) => c.key === 'food').limit).toBe(2_000_000);
+
+    const again = (await request(app).post('/api/me/paid-today').set(H).expect(200)).body;
+    expect(again).toMatchObject({ changed: false, period_start: today, budget_copied: false });
+  });
+});

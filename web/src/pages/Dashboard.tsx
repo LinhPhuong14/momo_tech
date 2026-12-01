@@ -3,7 +3,7 @@ import { formatVND, isFixedCost, MOOD_LABELS, type CategoryBudgetView, type Dash
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { dashboardHref, MONTHS_BACK, shiftMonth, viewMonthOf } from '../app/month';
-import { CategoryRow, QuickAction } from '../components/Budget';
+import { CategoryRow } from '../components/Budget';
 import { Journey } from '../components/Journey';
 import { GroupCard } from '../components/GroupCard';
 import { FEATURES } from '../app/features';
@@ -117,7 +117,7 @@ export function Dashboard() {
         <div data-tour="summary" className="rise-in rounded-panel bg-white p-5 shadow-panel">
           <MonthSwitch month={month} current={current} onChange={go} payday={dash.period?.payday} />
           {view ? (
-            <Summary view={view} isPast={isPast} onAdd={openAdd} onBack={() => go(current)} />
+            <Summary view={view} isPast={isPast} onBack={() => go(current)} />
           ) : (
             <div className="py-6 text-center" aria-busy={!pastError}>
               {pastError ? (
@@ -222,7 +222,7 @@ export function periodLabel(month: string, payday = 1): string {
   return `Kỳ ${f(start)} – ${f(end)}`;
 }
 
-function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isPast: boolean; onAdd: () => void; onBack: () => void }) {
+function Summary({ view, isPast, onBack }: { view: DashboardResponse; isPast: boolean; onBack: () => void }) {
   const noBudget = view.categories.every((c) => c.limit === null);
   const left = view.totalLimit - view.totalSpent;
   const shownLeft = useCountUp(left, `left-${view.month}`);
@@ -269,15 +269,28 @@ function Summary({ view, isPast, onAdd, onBack }: { view: DashboardResponse; isP
       {isPast ? (
         <BackToNow onClick={onBack} />
       ) : (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {/* Xuống dòng thay vì cuộn ngang: chữ phóng to 200% vẫn thấy đủ các nút (QC 20 kịch bản, S4). */}
-          <QuickAction icon="plus" label="Thêm chi tiêu" onClick={onAdd} strong />
-          <QuickAction icon="chat" label="Hỏi trợ lý" tone="mint" onClick={() => navigate('/chat')} />
-          <QuickAction icon="tag" label="Gợi ý chi tiêu" tone="gold" onClick={() => navigate('/suggestions')} />
-          <QuickAction icon="settings" label="Ngân sách" tone="blush" onClick={() => navigate('/budget/setup')} />
-        </div>
+        // Một hàng ba lối tắt gọn thay cho bốn nút viên thuốc; thêm chi tiêu đã có nút + ở giữa thanh dưới.
+        // Icon trên, nhãn dưới: chữ phóng to 200% chỉ làm nhãn xuống dòng, không đẩy nút ra khỏi màn (QC 20 kịch bản, S4).
+        <nav aria-label="Lối tắt" className="mt-4 grid grid-cols-3 gap-1 border-t border-line pt-2">
+          <Shortcut icon="chat" label="Hỏi trợ lý" tone="text-mintink" onClick={() => navigate('/chat')} />
+          <Shortcut icon="tag" label="Gợi ý chi tiêu" tone="text-goldink" onClick={() => navigate('/suggestions')} />
+          <Shortcut icon="settings" label="Ngân sách" tone="text-primary" onClick={() => navigate('/budget/setup')} />
+        </nav>
       )}
     </>
+  );
+}
+
+function Shortcut({ icon, label, tone, onClick }: { icon: string; label: string; tone: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="press flex min-h-[60px] min-w-0 flex-col items-center justify-center gap-1 rounded-well px-1 py-2 text-center transition-colors hover:bg-well"
+    >
+      <Icon name={icon} size={20} className={tone} />
+      <span className="text-[12.5px] font-semibold leading-tight text-heading">{label}</span>
+    </button>
   );
 }
 

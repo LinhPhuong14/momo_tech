@@ -74,6 +74,17 @@ export interface MeResponse {
   /** Ngày lương 1..31: kỳ ngân sách bắt đầu từ ngày này (1 = tháng dương lịch). Tháng ngắn hơn thì bắt đầu ngày cuối tháng; 31 = "Cuối tháng" (ADR-024). */
   payday: number;
 }
+/** POST /api/me/paid-today → bắt đầu kỳ ngân sách mới từ hôm nay ("Tôi vừa nhận lương"). */
+export interface PaidTodayResponse {
+  /** Ngày lương mới (31 = cuối tháng). */
+  payday: number;
+  period_start: string;
+  period_end: string;
+  /** Kỳ mới chưa có ngân sách nên đã chép các mức của kỳ trước. */
+  budget_copied: boolean;
+  /** false: kỳ hiện tại vốn đã bắt đầu hôm nay, không đổi gì. */
+  changed: boolean;
+}
 /** PATCH /api/me { name?, payday? } → MeResponse. POST /api/me/password { current_password, new_password } → 204. DELETE /api/me { password } → 204. */
 export interface UpdateMeRequest {
   name?: string;

@@ -20,6 +20,7 @@ import {
   type CreateTransactionResponse,
   type ImportTransactionsResponse,
   type MeResponse,
+  type PaidTodayResponse,
   type ReallocationSuggestResponse,
   type SeedDemoResponse,
   type StreakBadgeCode,
@@ -47,7 +48,7 @@ import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
 import { EmailTakenError, type BudgetRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
-import { addDays, addMonths, cycleOf, previousMonth, todayVN, type Cycle } from '../lib/time';
+import { addDays, addMonths, cycleOf, END_OF_MONTH_PAYDAY, previousMonth, todayVN, type Cycle } from '../lib/time';
 import { hashPassword, MAX_PASSWORD_BYTES, safeEqual, verifyPassword } from '../lib/password';
 import { LoginBackoff } from '../lib/loginBackoff';
 
@@ -349,6 +350,37 @@ export function buildRouter(d: Deps): Router {
     if (b.name !== undefined) user = (await d.repo.updateUser(u.id, { name: b.name })) ?? u;
     if (b.payday !== undefined) await d.repo.setPayday(u.id, b.payday);
     res.json(await me(user));
+  });
+
+  /**
+   * "Tôi vừa nhận lương" (QC 01/12 S3: người nhận lương cuối tháng hoặc thu nhập không đều): bắt đầu kỳ ngân sách mới từ
+   * hôm nay bằng cách đặt ngày lương là hôm nay (ngày cuối tháng → "Cuối tháng"). Khoản chi trước hôm nay thuộc kỳ trước.
+   * Kỳ mới chưa có ngân sách thì chép các mức của kỳ đang dùng, để không phải đặt lại từ đầu.
+   */
+  r.post('/me/paid-today', auth, async (_req, res) => {
+    const u = await currentUser(res);
+    const today = todayVN();
+    const before = await cycleFor(u.id);
+    const oldKey = before.current();
+    if (before.start(oldKey) === today) {
+      const body: PaidTodayResponse = { payday: before.payday, period_start: today, period_end: before.end(oldKey), budget_copied: false, changed: false };
+      return res.json(body);
+    }
+    const day = Number(today.slice(8, 10));
+    const payday = addDays(today, 1).slice(8, 10) === '01' ? END_OF_MONTH_PAYDAY : day;
+    await d.repo.setPayday(u.id, payday);
+    const after = cycleOf(payday);
+    const key = after.current();
+    let copied = false;
+    if ((await d.repo.listBudgets(u.id, key)).length === 0) {
+      const rows = await d.repo.listBudgets(u.id, oldKey);
+      if (rows.length > 0) {
+        await d.repo.upsertBudgets(u.id, key, rows);
+        copied = true;
+      }
+    }
+    const body: PaidTodayResponse = { payday, period_start: after.start(key), period_end: after.end(key), budget_copied: copied, changed: true };
+    res.json(body);
   });
 
   r.post('/me/password', auth, authLimiter, async (req, res) => {

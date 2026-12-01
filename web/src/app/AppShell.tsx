@@ -325,18 +325,19 @@ function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void;
         aria-current={on ? 'page' : undefined}
         aria-label={t.label}
         title={t.label}
-        className={`press dock-tab flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold transition-colors duration-200 ${
-          on ? 'dock-on pl-3 pr-4 text-primary' : 'w-12 text-heading/70 hover:text-primary'
+        // Kích thước theo px: chữ phóng to (cỡ chữ hệ thống 200%) không làm thanh dưới tràn và cắt mất nút (QC 01/12 S4)
+        className={`press dock-tab flex h-[48px] items-center justify-center gap-[6px] rounded-full text-[13px] font-semibold transition-colors duration-200 ${
+          on ? 'dock-on min-w-0 pl-[12px] pr-[12px] text-primary' : 'w-[48px] shrink-0 text-heading/70 hover:text-primary'
         }`}
       >
         <Icon name={t.icon} size={21} />
-        {on && <span className="dock-label whitespace-nowrap">{t.label}</span>}
+        {on && <span className="dock-label min-w-0 truncate whitespace-nowrap">{t.label}</span>}
       </Link>
     );
   };
   return (
-    <div className="relative z-10 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5">
-      <nav aria-label="Điều hướng app" className="dock flex items-center gap-1 rounded-full p-1.5">
+    <div className="relative z-10 flex justify-center px-[12px] pb-[max(12px,env(safe-area-inset-bottom))] pt-[6px]">
+      <nav aria-label="Điều hướng app" className="dock flex max-w-full items-center gap-[2px] rounded-full p-[6px]">
         {tab(TABS[0])}
         {tab(TABS[1])}
         <button
@@ -345,7 +346,7 @@ function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void;
           disabled={addDisabled}
           aria-label={addDisabled ? 'Thêm chi tiêu (chỉ thêm được cho tháng này)' : 'Thêm chi tiêu'}
           title={addDisabled ? 'Chỉ thêm được cho tháng này' : 'Thêm chi tiêu'}
-          className="press mx-0.5 grid h-12 w-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-white shadow-cta hover:brightness-110 disabled:from-body/40 disabled:to-body/40 disabled:shadow-none"
+          className="press mx-[1px] grid h-[48px] w-[48px] shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-white shadow-cta hover:brightness-110 disabled:from-body/40 disabled:to-body/40 disabled:shadow-none"
         >
           <Icon name="plus" size={24} duo={false} />
         </button>

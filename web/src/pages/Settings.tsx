@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { formatVND, type BudgetResponse } from '@app/shared';
+import { formatVND, type BudgetResponse, type PaidTodayResponse } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { APP_NAME } from '../components/Budget';
@@ -7,6 +7,7 @@ import { CsvImport } from '../components/CsvImport';
 import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
+import { SheetFrame } from '../components/Sheets';
 import { queueTour } from '../components/Tour';
 import { periodLabel } from './Dashboard';
 import { Link, navigate } from '../router';
@@ -28,6 +29,7 @@ export function Settings() {
     .map((w) => w[0])
     .join('');
 
+  const [paid, setPaid] = useState(false);
   const openCsv = async () => {
     setCsv({ budget: null, error: null });
     try {
@@ -93,6 +95,7 @@ export function Settings() {
               }
             }}
           />
+          <Item icon="bank" tone="gold" label="Tôi vừa nhận lương" hint="Bắt đầu kỳ ngân sách mới từ hôm nay" onClick={() => setPaid(true)} />
           <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Gợi ý ngân sách kỳ lương sau" hint="Dựa trên số tiền bạn đã chi" />
           <Item href="/simulate" icon="trend" tone="mint" label="Xem trước cuối kỳ lương" hint="Thử xem một khoản chi lớn ảnh hưởng thế nào" />
           <Item href="/transactions" icon="receipt" tone="neutral" label="Lịch sử giao dịch" hint="Xem, sửa hoặc xoá khoản chi" />
@@ -142,7 +145,85 @@ export function Settings() {
           <Icon name="logout" size={18} /> Đăng xuất
         </button>
       </div>
+      {paid && (
+        <PaidTodaySheet
+          onClose={() => setPaid(false)}
+          onDone={async (r) => {
+            setPaid(false);
+            await refresh();
+            const d = (x: string) => `${x.slice(8, 10)}/${x.slice(5, 7)}`;
+            toast(
+              r.changed
+                ? `Kỳ mới ${d(r.period_start)} → ${d(r.period_end)}${r.budget_copied ? ', giữ các mức ngân sách cũ' : ''}`
+                : 'Kỳ hiện tại đã bắt đầu từ hôm nay rồi',
+              'ok',
+            );
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * "Tôi vừa nhận lương" (QC 01/12 S3): cho người nhận lương cuối tháng hoặc thu nhập không đều. Nói rõ trước khi bấm điều
+ * gì sẽ đổi (kỳ mới từ hôm nay, khoản trước hôm nay thuộc kỳ trước, mức ngân sách giữ nguyên, ngày lương thành hôm nay).
+ */
+function PaidTodaySheet({ onClose, onDone }: { onClose: () => void; onDone: (r: PaidTodayResponse) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const now = new Date(Date.now() + 7 * 3600_000);
+  const today = `${String(now.getUTCDate()).padStart(2, '0')}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  return (
+    <SheetFrame title="Tôi vừa nhận lương" onClose={onClose}>
+      <ul className="mt-3 space-y-2.5 text-[14.5px] leading-snug text-heading">
+        <li className="flex gap-2.5">
+          <Icon name="calendar" size={18} className="mt-0.5 shrink-0 text-primary" />
+          <span>
+            Kỳ ngân sách mới bắt đầu từ <b className="num">hôm nay ({today})</b>.
+          </span>
+        </li>
+        <li className="flex gap-2.5">
+          <Icon name="receipt" size={18} className="mt-0.5 shrink-0 text-primary" />
+          <span>Các khoản chi trước hôm nay được tính vào kỳ trước.</span>
+        </li>
+        <li className="flex gap-2.5">
+          <Icon name="settings" size={18} className="mt-0.5 shrink-0 text-primary" />
+          <span>Các mức ngân sách giữ như hiện tại, bạn sửa lại lúc nào cũng được.</span>
+        </li>
+        <li className="flex gap-2.5">
+          <Icon name="refresh" size={18} className="mt-0.5 shrink-0 text-primary" />
+          <span>Ngày nhận lương đổi thành ngày {now.getUTCDate()}. Lần sau nhận tiền vào ngày khác thì bấm lại nút này.</span>
+        </li>
+      </ul>
+      {err && (
+        <p role="alert" className="mt-3 rounded-well bg-danger/10 px-3 py-2 text-[13.5px] text-dangerink">
+          {err}
+        </p>
+      )}
+      <div className="mt-5 flex gap-2">
+        <button type="button" onClick={onClose} className="press min-h-[48px] flex-1 rounded-full border border-line bg-white text-[15px] font-semibold text-heading">
+          Để sau
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setErr(null);
+            try {
+              await onDone(await api.paidToday());
+            } catch (e) {
+              setErr((e as Error).message);
+              setBusy(false);
+            }
+          }}
+          className="press min-h-[48px] flex-[1.4] rounded-full bg-primary text-[15px] font-bold text-white disabled:opacity-60"
+        >
+          {busy ? 'Đang bắt đầu…' : 'Bắt đầu kỳ mới'}
+        </button>
+      </div>
+    </SheetFrame>
   );
 }
 

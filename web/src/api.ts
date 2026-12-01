@@ -22,6 +22,7 @@ import type {
   ChangePasswordRequest,
   LoginRequest,
   MeResponse,
+  PaidTodayResponse,
   LoginResponse,
   ReallocationSuggestResponse,
   RegisterRequest,
@@ -300,6 +301,8 @@ export const api = {
   updateMe: (name: string) => call<MeResponse>('/me', { method: 'PATCH', body: JSON.stringify({ name }) }),
   /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này. */
   updatePayday: (payday: number) => call<MeResponse>('/me', { method: 'PATCH', body: JSON.stringify({ payday }) }),
+  /** "Tôi vừa nhận lương": bắt đầu kỳ ngân sách mới từ hôm nay. */
+  paidToday: () => call<PaidTodayResponse>('/me/paid-today', { method: 'POST' }),
   /** Nhịp chi, dự báo cuối kỳ, một nhận định mỗi ngày (Tổng quan). */
   insights: () => call<InsightsResponse>('/insights'),
   /** Thử trước khi chi: chỉ tính, không ghi. */
