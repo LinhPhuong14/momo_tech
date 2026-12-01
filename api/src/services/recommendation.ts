@@ -49,7 +49,7 @@ export function recommend(q: RecQuery): RecResult {
   if (q.budget < (q.minBudget ?? MIN_BUDGET)) {
     return {
       cards: [],
-      message: `Ngân sách ${formatVND(q.budget)} chưa đủ để gợi ý. Thử với 30k trở lên, hoặc áp dụng tái phân bổ nhé!`,
+      message: `Ngân sách ${formatVND(q.budget)} chưa đủ để gợi ý. Thử với 30.000đ trở lên, hoặc chuyển bớt tiền từ mục còn dư nhé!`,
     };
   }
 
@@ -87,9 +87,21 @@ export function recommend(q: RecQuery): RecResult {
   const cards = res.hits.map((h) => catalogCard(h.item));
 
   if (cards.length === 0) {
+    // Không có món nào trong mức: đưa vài món gần nhất phía trên, nói rõ là vượt mức (QC 01/12, AG-028), thay vì trả cụt
+    const up = Math.ceil((q.budget + Math.max(10_000, q.budget * 0.5)) / 1000) * 1000;
+    const opts = { types: [q.intentType], maxPrice: up, inStockOnly: true, sort: 'budget_fit' as const, diverse: true, pageSize: 3 };
+    let near = searchCatalog({ ...opts, q: q.text ?? '' });
+    if (near.hits.length === 0 && q.text) near = searchCatalog({ ...opts, q: '' });
+    // Chia theo ngày (minBudget) là mức trần cho từng ngày: không đưa món vượt mức
+    if (near.hits.length > 0 && q.minBudget === undefined) {
+      return {
+        cards: withVouchers(near.hits.map((h) => catalogCard(h.item)), q.intentType === 'product' ? 'shopping' : 'food'),
+        message: `Chưa có món nào dưới ${formatVND(q.budget)}. Gần nhất là mấy món dưới ${formatVND(up)}, nhỉnh hơn mức bạn nói một chút:`,
+      };
+    }
     return {
       cards: [],
-      message: `Chưa tìm được gợi ý dưới ${formatVND(q.budget)}. Thử tăng ngân sách một chút hoặc đổi sang món khác nhé!`,
+      message: `Chưa có món nào dưới ${formatVND(q.budget)}. Bạn thử nâng mức lên một chút hoặc đổi sang món khác nhé!`,
     };
   }
   return { cards: withVouchers(cards, q.intentType === 'product' ? 'shopping' : 'food'), message: null };

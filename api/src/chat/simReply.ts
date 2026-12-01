@@ -19,7 +19,6 @@ export function detectSimAsk(message: string): SimAsk | null {
   return null;
 }
 
-const pct = (x: number) => `${Math.round(x * 100)}%`;
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 export async function simReply(repo: Repo, userId: string, ask: SimAsk, message: string): Promise<{ reply: string; amounts: number[] }> {
@@ -31,18 +30,27 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
   if (base.flexibleBudget === null) {
     return { reply: 'Bạn chưa đặt ngân sách kỳ này nên Ví chưa dự báo được. Đặt hạn mức cho vài danh mục rồi hỏi lại nhé.', amounts: [] };
   }
-  const tail = (s: SimSummary) => {
+  // Câu đầu trả lời thẳng "đủ / chưa đủ"; không dùng "ngân sách linh hoạt", "khả năng giữ trong ngân sách" (QC 01/12, AG-010, AG-040)
+  const verdict = (s: SimSummary) => {
     const left = s.savingsAmount ?? 0;
-    return left >= 0 ? `còn dư khoảng ${formatVND(left)}${s.savingsPotentialPct !== null ? ` (tiềm năng tiết kiệm ${pct(s.savingsPotentialPct)})` : ''}` : `vượt khoảng ${formatVND(-left)}`;
+    if (left < 0) return `vượt khoảng ${formatVND(-left)}`;
+    return `còn dư khoảng ${formatVND(left)}`;
+  };
+  const chance = (p: number | null) => {
+    if (p === null) return '';
+    if (p < 0.05) return ' Gần như chắc chắn sẽ vượt nếu không bớt chi.';
+    if (p < 0.35) return ' Nhiều khả năng sẽ vượt.';
+    if (p < 0.65) return ' Khá sát, bạn nên chi chậm lại một chút.';
+    return '';
   };
 
   if (ask === 'forecast') {
-    const keep = base.keepWithinProb;
+    const left = base.savingsAmount ?? 0;
     return {
       reply:
-        `Theo nhịp chi hiện tại, tới hết ${ddmm(base.periodEnd)} bạn dự kiến chi khoảng ${formatVND(base.projectedSpend)} trên ngân sách linh hoạt ${formatVND(base.flexibleBudget)}: ${tail(base)}.` +
-        (keep !== null ? ` Khả năng giữ trong ngân sách khoảng ${pct(keep)}.` : '') +
-        ' Mở màn Mô phỏng để thử bớt chi hoặc thêm khoản sắp tới.',
+        `${left < 0 ? 'Chưa đủ.' : 'Đủ.'} Nếu cứ chi như mấy ngày qua, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi khoảng ${formatVND(base.projectedSpend)}, ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(base)}.` +
+        chance(base.keepWithinProb) +
+        (left < 0 ? ' Bạn muốn thử bớt chi ở màn Mô phỏng không?' : ''),
       amounts: [base.projectedSpend, base.flexibleBudget, Math.abs(base.savingsAmount ?? 0), base.spentSoFar],
     };
   }
@@ -53,8 +61,8 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
   const label = CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS] ?? 'Mua sắm';
   return {
     reply:
-      `Nếu chi thêm ${formatVND(amount)} cho ${label} hôm nay: dự kiến cuối kỳ bạn chi khoảng ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ${tail(withIt)} so với ngân sách linh hoạt ${formatVND(base.flexibleBudget)}.` +
-      (withIt.keepWithinProb !== null ? ` Khả năng giữ trong ngân sách còn khoảng ${pct(withIt.keepWithinProb)}.` : ''),
+      `Nếu chi thêm ${formatVND(amount)} cho ${label} hôm nay, cuối kỳ bạn sẽ chi khoảng ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(withIt)}.` +
+      chance(withIt.keepWithinProb),
     amounts: [amount, withIt.projectedSpend, base.projectedSpend, Math.abs(withIt.savingsAmount ?? 0), base.flexibleBudget],
   };
 }

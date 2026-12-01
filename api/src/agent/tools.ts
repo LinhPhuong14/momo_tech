@@ -427,7 +427,21 @@ const suggestReallocationTool: AgentTool<{ category: string }> = {
     ]);
     const r = suggestReallocation(buildCategoryViews(budgets, txns), c.key);
     if (r.excess === 0) {
-      return { amounts: [], content: json({ danh_muc: c.label, dang_vuot: false, ghi_chu: 'Danh mục chưa vượt, chưa cần tái phân bổ.' }) };
+      // Chưa vượt: vẫn đưa nguồn còn dư, để trợ lý gợi ý chuyển trước nếu người dùng sắp chi thêm (QC 01/12, AG-005/018)
+      const sources = buildCategoryViews(budgets, txns)
+        .filter((v) => v.key !== c.key && !isFixedCost(v.key) && v.limit !== null && (v.remaining ?? 0) > 0)
+        .sort((a, b) => (b.remaining ?? 0) - (a.remaining ?? 0))
+        .slice(0, 2);
+      return {
+        amounts: [c.remaining ?? 0, ...sources.map((v) => v.remaining ?? 0)],
+        content: json({
+          danh_muc: c.label,
+          dang_vuot: false,
+          con_lai: c.limit === null ? 'chưa đặt' : money(Math.max(0, c.remaining ?? 0)),
+          muc_con_du: sources.map((v) => ({ muc: v.label, con_du: money(v.remaining ?? 0) })),
+          ghi_chu: 'Mục này chưa vượt nên chưa cần chuyển. Nếu người dùng sắp chi thêm ở đây (vd vừa tính thử một khoản), gợi ý chuyển trước từ một mục còn dư ở trên và mời họ nói lệnh chuyển; không nói "tái phân bổ".',
+        }),
+      };
     }
     return {
       amounts: [r.excess, ...r.suggestions.flatMap((s) => [s.transferAmount, s.fromRemainingAfter, s.transferAmount + s.fromRemainingAfter])],

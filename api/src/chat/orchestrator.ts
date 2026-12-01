@@ -1,6 +1,7 @@
 import { CHAT_MAX_TURNS, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
 import { fastReply, routeMessage } from '../agent/router';
+import { addressOf, withAddress } from './everyday';
 import { detectSimAsk, simReply } from './simReply';
 import { detectTimeAsk, timeReply } from './timeReply';
 import type { AgentEvent } from '../agent/stream';
@@ -295,6 +296,9 @@ export async function handleChat(
     }
   }
 
+  // Người dùng tự xưng chú/cô/bác: câu do code soạn gọi lại đúng như vậy (QC 01/12, AG-015). Câu của agent đã được dặn
+  // trong prompt và có thể đã phát trực tiếp từng chữ, nên không sửa sau.
+  if ((out.debug as { mode?: string }).mode !== 'agent') out.reply = withAddress(out.reply, addressOf(message));
   if (out.budget_change) out.budget_change = sealProposal(proposalSecret(deps), userId, out.budget_change);
   if (out.tx_change) out.tx_change = sealTx(proposalSecret(deps), userId, out.tx_change);
   deps.sessions.record(session, message, out.reply);

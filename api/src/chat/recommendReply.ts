@@ -1,3 +1,4 @@
+import { extractMoneyAmounts } from '../lib/money';
 import { CATEGORY_LABELS, formatShortVND, formatVND } from '@app/shared';
 import type { IntentResult } from '../llm/intent';
 import { recommend } from '../services/recommendation';
@@ -50,7 +51,11 @@ export function recommendationReply(ctx: FinanceContext, intent: IntentResult, t
       : intent.intentType === 'product'
         ? `Với ${short} cho ${label}, đây là vài món đáng cân nhắc:`
         : `Với ${short} cho ${label} hôm nay, đây là một số gợi ý phù hợp:`;
-  if (span) {
+  if (res.message) {
+    intro = span ? `${formatVND(total)} cho ${span.days} ngày chỉ khoảng ${formatVND(perDay)} mỗi ngày. ${res.message}` : res.message;
+    amounts.push(...extractMoneyAmounts(res.message));
+  }
+  else if (span) {
     intro = `${formatVND(total)} ${span.label}${/^\d+ ngày$/.test(span.label) ? '' : ` (${span.days} ngày)`} là khoảng ${formatVND(perDay)} mỗi ngày. Đây là gợi ý trong mức đó để cuối kỳ vẫn đủ tiền:`;
   } else if (derived) intro = `${label} còn khoảng ${formatVND(budget)} cho hôm nay. ${intro}`;
   // Cảnh báo nhẹ khi số người dùng nêu lớn hơn phần còn lại của danh mục

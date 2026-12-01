@@ -19,7 +19,7 @@ export const CATEGORY_RULES: Record<DefaultCategoryKey, string[]> = {
     'grabfood', 'shopeefood', 'baemin', 'circle k', 'gs25', 'family mart', 'familymart', 'ministop', '7-eleven', '7 eleven',
     'ca phe', 'cafe', 'coffee', 'tra sua', 'tra da', 'banh mi', 'pho', 'bun', 'com', 'com tam', 'hu tieu', 'lau', 'nuong', 'an sang',
     'an trua', 'an toi', 'an vat', 'an uong', 'nha hang', 'quan an', 'tra chanh', 'sinh to', 'nuoc mia', 'kem', 'banh', 'che', 'xoi',
-    'di cho', 'bach hoa xanh', 'winmart', 'co.op', 'coopmart', 'big c', 'lotte mart', 'aeon', 'rau', 'thit', 'trai cay',
+    'an', 'uong', 'di cho', 'bach hoa xanh', 'winmart', 'co.op', 'coopmart', 'big c', 'lotte mart', 'aeon', 'rau', 'thit', 'trai cay',
   ],
   transport: [
     'grab', 'grabbike', 'grabcar', 'be bike', 'be car', 'xanh sm', 'gojek', 'taxi', 'mai linh', 'vinasun', 'xang', 'do xang', 'petrolimex',

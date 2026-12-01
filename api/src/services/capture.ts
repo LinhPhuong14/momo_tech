@@ -140,6 +140,11 @@ function describe(seg: string): { description: string; merchant: string | null }
   }
   for (const re of STRIP) s = s.replace(re, ' ');
   s = s.replace(/[\s:.\-–]+/g, ' ').trim();
+  // Lời nhờ ghi ở cuối ("ghi lại đi", "ghi vào đâu", "ghi hông") và cách tự xưng ở đầu ("chú ăn phở") không phải mô tả
+  s = s
+    .replace(/\s*(?<![\p{L}])(ghi|lưu|luu|nhập|nhap)(\s+(lại|lai|giúp|giup|giùm|gium|dùm|dum|vào|vao|đâu|dau|ở|o|đi|di|nhé|nhe|nha|hông|hong|không|khong|ko|với|voi|cho|mình|minh|chú|chu|cô|co|bác|bac))*\s*$/iu, '')
+    .replace(/^(chú|cô|bác|cháu|em|mình|tôi|tao|tui)\s+(?=\p{L})/iu, '')
+    .trim();
   if (!s && merchant) s = merchant;
   const description = s ? s[0]!.toLocaleUpperCase('vi') + s.slice(1) : 'Khoản chi';
   return { description: description.slice(0, 80), merchant: merchant?.slice(0, 60) ?? null };

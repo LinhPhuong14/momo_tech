@@ -305,7 +305,7 @@ export async function applyBudgetChange(repo: Repo, userId: string, change: Seal
     if ((spent.get(i.key) ?? 0) <= i.proposed) await repo.setAlertStatus(userId, change.month, i.key, 'resolved');
   }
   const list = updates.map((u) => `${u.label} ${formatVND(u.limit!)}`).join(', ');
-  return `Đã cập nhật ngân sách ${periodLabelOf(cycle, change.month)}: ${list}. Tổng quan đã tính theo hạn mức mới.`;
+  return `Xong rồi! Ngân sách ${periodLabelOf(cycle, change.month)} giờ là: ${list}.`;
 }
 
 // ───────── Đọc lệnh đổi ngân sách tất định (không cần LLM) ─────────

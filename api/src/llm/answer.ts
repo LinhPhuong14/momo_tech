@@ -24,7 +24,7 @@ export function templateAnswer(ctx: FinanceContext, intent: Pick<IntentResult, '
     if (cat.limit === null) return `${cat.label} chưa đặt ngân sách; tháng này bạn đã chi ${formatVND(cat.spent)}.`;
     const rem = cat.remaining ?? 0;
     return rem < 0
-      ? `${cat.label} đã vượt ngân sách ${formatVND(-rem)} (đã chi ${formatVND(cat.spent)} / ${formatVND(cat.limit)}). Xem gợi ý tái phân bổ để cân lại nhé!`
+      ? `${cat.label} đã vượt ngân sách ${formatVND(-rem)} (đã chi ${formatVND(cat.spent)} / ${formatVND(cat.limit)}). Bạn có thể chuyển bớt tiền từ mục còn dư sang để bù.`
       : `Ngân sách ${cat.label} tháng này còn lại ${formatVND(rem)} (đã chi ${formatVND(cat.spent)} / ${formatVND(cat.limit)}), khoảng ${formatVND(cat.perDayLeft ?? 0)} mỗi ngày.`;
   }
   if (intent.topic === 'top_spending' && ctx.top) {

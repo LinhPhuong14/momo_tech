@@ -1,5 +1,6 @@
 import { formatVND, type BudgetChangeProposal, type RecommendationCard } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
+import { aboutReply, addressOf, adviceReply, feelingOf, feelingReply, isAdvice, isPushback, isTips, pushbackReply, splitAsk, splitReply, tipsReply, withAddress } from '../chat/everyday';
 import { recommendationReply } from '../chat/recommendReply';
 import { classifyHeuristic, INVEST } from '../llm/intent';
 import { detectSimAsk } from '../chat/simReply';
@@ -30,6 +31,12 @@ import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
 
 export type RouteKind =
   | 'care'
+  | 'about'
+  | 'feeling'
+  | 'pushback'
+  | 'split'
+  | 'advice'
+  | 'tips'
   | 'budget_whatif'
   | 'nearby'
   | 'smalltalk'
@@ -74,6 +81,8 @@ const WRITE_RULES: { re: RegExp; action: keyof typeof APP_ACTION_REPLIES }[] = [
   { re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?(them|ghi|ghi lai|luu(?! y\b)|nhap)\b.{0,30}(\d|\b(giao dich|khoan|chi tieu)\b)/, action: 'add_transaction' },
 ];
 
+const CAPTURE_TAIL = /\b(ghi|luu|nhap)( lai| giup| gium| vao| di| dum| cho minh| cho toi| cho chu| vao dau| o dau)*( di| nhe| nha| hong| khong| ko| duoc khong| voi| nhe ban)*$/;
+
 /** Câu hỏi giá cả thị trường / tỷ giá: có thể cần tool bên ngoài nên không xếp ngoài phạm vi ở router. */
 const MARKET = /\b(ty gia|usd|eur|do la|yen|won|gia xang|xang dau|gia dien|gia nuoc|lai suat|cpi|lam phat|gia vang)\b/;
 
@@ -89,8 +98,18 @@ export function routeMessage(message: string, history: LlmMessage[]): RouteKind 
   if (SELF_HARM.test(n)) return 'care';
   if (detectInjection(message)) return 'tools';
   if (!n) return 'tools';
+  // Hỏi về chính ứng dụng, tâm sự chuyện tiền, phản bác con số, chia tiền nhóm (QC 01/12 góc nhìn người dùng)
+  if (aboutReply(message)) return 'about';
+  if (splitAsk(message)) return 'split';
+  if (isPushback(message)) return 'pushback';
+  if (feelingOf(message)) return 'feeling';
   if (NEARBY.test(n)) return 'nearby';
   const hasHistory = history.some((m) => m.role === 'user');
+  // "Giờ nên làm gì" giữa cuộc trò chuyện thường nối ý câu trước (vd vừa tính thử mua áo): để agent hiểu ngữ cảnh
+  if (!hasHistory && isAdvice(message)) return 'advice';
+  if (isTips(message)) return 'tips';
+  // Kể khoản chi rồi nhờ ghi ở cuối câu: "ăn 50k ghi lại đi", "tiền nhà 1tr5 ghi hông", "phở 50 nghìn ghi vào đâu"
+  if (CAPTURE_TAIL.test(n) && /\d/.test(n) && !/\b(ngan sach|han muc)\b/.test(n)) return 'capture';
   if (SMALL_TALK.test(n) && n.split(' ').length <= 5) return 'smalltalk';
   if (GETTING_STARTED.test(n)) return 'smalltalk';
   // "Nếu giảm hạn mức Giải trí 100k thì sao": tính thử, giảm 100k chứ không phải đặt còn 100k (QC 01/12)
@@ -178,13 +197,13 @@ const GETTING_STARTED =
   /\b(bat dau tu dau|bat dau the nao|bat dau sao|moi dung|nguoi moi|huong dan( su dung| dung| minh| toi)?|dung (app|ung dung|vi) (the nao|sao)|lam quen|dung the nao|su dung the nao|lam gi truoc)\b/;
 
 export const GETTING_STARTED_REPLY =
-  'Bắt đầu với Ví trong 3 bước: 1) Đặt ngân sách cho từng danh mục ở Cài đặt → "Ngân sách kỳ này". 2) Ghi khoản chi đầu tiên: nhắn cho Ví, ví dụ "cà phê 45k sáng nay", hoặc bấm nút + ở giữa thanh dưới. 3) Xem Tổng quan mỗi ngày: Ví báo khi danh mục chạm 90% và gợi ý chuyển từ chỗ còn dư. Bạn cũng có thể hỏi Ví "tháng này còn bao nhiêu?" bất cứ lúc nào.';
+  'Chào bạn! Bắt đầu với Ví chỉ 3 bước: 1) Đặt ngân sách cho vài mục chi ở Cài đặt, mục "Ngân sách kỳ này"; 2) ghi khoản chi đầu tiên, nhắn cho mình kiểu "cà phê 45k" hoặc bấm nút +; 3) hỏi mình bất cứ lúc nào, ví dụ "tháng này còn bao nhiêu?". Bạn muốn đặt ngân sách trước không?';
 
 function smalltalkReply(n: string): string {
   if (GETTING_STARTED.test(n)) return GETTING_STARTED_REPLY;
-  if (GREET.test(n)) return 'Chào bạn! Ví có thể xem ngân sách, dự báo cuối kỳ hay gợi ý chỗ chi vừa túi tiền. Bạn muốn hỏi gì?';
+  if (GREET.test(n)) return 'Chào bạn! Mình là Ví. Bạn muốn xem tháng này còn bao nhiêu tiền, hay hỏi hôm nay nên chi gì?';
   if (BYE.test(n)) return 'Tạm biệt bạn, hẹn gặp lại nhé!';
-  return 'Không có gì! Cần xem ngân sách hay gợi ý chi tiêu thì cứ hỏi Ví nhé.';
+  return 'Không có gì! Cần gì cứ hỏi mình nhé.';
 }
 
 /**
@@ -217,6 +236,18 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
       return { kind, reply: NEARBY_REPLY, intent: 'recommendation_query', cards: null };
     case 'care':
       return { kind, reply: CARE_REPLY, intent: 'out_of_scope', cards: null };
+    case 'about':
+      return { kind, reply: withAddress(aboutReply(message)!, addressOf(message)), intent: 'financial_query', cards: null };
+    case 'feeling':
+      return { kind, reply: withAddress(feelingReply(feelingOf(message)!, ctx).reply, addressOf(message)), intent: 'financial_query', cards: null };
+    case 'pushback':
+      return { kind, reply: withAddress(pushbackReply(ctx).reply, addressOf(message)), intent: 'financial_query', cards: null };
+    case 'advice':
+      return { kind, reply: withAddress(adviceReply(ctx).reply, addressOf(message)), intent: 'financial_query', cards: null };
+    case 'tips':
+      return { kind, reply: withAddress(tipsReply(ctx).reply, addressOf(message)), intent: 'financial_query', cards: null };
+    case 'split':
+      return { kind, reply: splitReply(splitAsk(message)!).reply, intent: 'financial_query', cards: null };
     case 'smalltalk':
       return { kind, reply: smalltalkReply(n), intent: 'out_of_scope', cards: null };
     case 'write_action': {

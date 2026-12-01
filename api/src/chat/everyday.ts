@@ -1,0 +1,230 @@
+import { formatVND, isFixedCost } from '@app/shared';
+import { parseMoney } from '../lib/money';
+import { normalizeVN } from '../lib/text';
+import type { FinanceContext } from './context';
+
+/**
+ * Câu hỏi đời thường trong chat mà trước đây bị từ chối hoặc hiểu sai (QC 01/12 góc nhìn người dùng, AG-016…048):
+ * hỏi về chính ứng dụng, nói cảm xúc về tiền, phản bác con số, chia tiền nhóm. Trả lời bằng code (không gọi LLM): câu cố
+ * định đã kiểm, số liệu lấy từ FinanceContext. Không dùng chữ "AI", không đưa số điện thoại hay link.
+ */
+
+// ───────── Hỏi về chính ứng dụng ─────────
+
+const ABOUT: { re: RegExp; reply: string }[] = [
+  {
+    re: /\b(han muc|ngan sach)\b.{0,12}\b(la gi|nghia la gi|la sao|nghia la sao|hieu the nao)\b/,
+    reply:
+      'Hạn mức là số tiền tối đa bạn định chi cho một mục trong kỳ lương, ví dụ Ăn uống 2.000.000đ. Chi gần hết thì Ví nhắc, chi quá thì Ví báo và gợi ý chuyển bớt tiền từ mục còn dư.',
+  },
+  {
+    re: /\b(streak|chuoi ngay|chuoi)\b.{0,12}\b(la gi|nghia la gi|la sao|tinh the nao|tinh sao)\b/,
+    reply:
+      'Chuỗi ngày là số ngày liên tiếp bạn chi không quá mức chi mỗi ngày (không tính hoá đơn cố định). Ngày nào chi quá mức thì chuỗi tính lại từ hôm sau. Bạn xem mức hôm nay ở màn Thử thách nhé.',
+  },
+  {
+    re: /\b(lam sao|cach|lam the nao|the nao)\b.{0,12}\b(giu|giu duoc)\b.{0,6}\b(streak|chuoi)\b/,
+    reply:
+      'Để giữ chuỗi ngày, mỗi ngày bạn chi không quá mức chi của ngày đó (xem ở màn Thử thách, không tính hoá đơn cố định). Lỡ chi quá một hôm thì chuỗi tính lại từ hôm sau, không sao cả.',
+  },
+  {
+    re: /\b(lam sao|cach|lam the nao|the nao|o dau)\b.{0,12}\b(dat|doi|sua|chinh)\b.{0,6}\b(ngan sach|han muc)\b/,
+    reply:
+      'Bạn nhắn kiểu "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn bấm xác nhận. Muốn đặt nhiều mục cùng lúc thì vào Cài đặt, mục "Ngân sách kỳ này".',
+  },
+  {
+    re: /\b(nguoi that|nguoi hay may|nguoi hay bot|bot hay nguoi|la bot|la may|robot|chatbot|tu dong hay)\b/,
+    reply:
+      'Mình là trợ lý tự động của ứng dụng, không phải người thật. Các con số luôn do hệ thống tính từ khoản chi bạn đã ghi, mình chỉ nói lại cho dễ hiểu.',
+  },
+  {
+    re: /^(ban|em|vi|may|cau)? ?(la ai|ten gi|la gi)( vay| the| day| a| ha)*$|\bban la ai\b|\bvi la ai\b|\bgioi thieu (ve )?(ban|vi)\b/,
+    reply:
+      'Mình là Ví, trợ lý trong Ví Nhỏ. Mình xem số liệu chi tiêu bạn đã ghi và gợi ý cách chi cho vừa, không giữ hay chuyển tiền của bạn. Bạn muốn xem tháng này còn bao nhiêu không?',
+  },
+  {
+    re: /\b(du lieu|thong tin)\b.{0,20}\b(ai xem|ai doc|ai thay|ai biet|co an toan|bao mat|chia se cho ai|gui cho ai|di dau)\b|\b(ai xem duoc|ai doc duoc)\b.{0,15}\b(du lieu|thong tin|chi tieu)\b/,
+    reply:
+      'Chỉ bạn xem được dữ liệu của mình trong Ví. Để trả lời câu hỏi, Ví gửi câu hỏi và số liệu cần thiết cho dịch vụ giúp hiểu tiếng Việt, không gửi tên, email hay tên cửa hàng. Bạn xoá được toàn bộ dữ liệu bất cứ lúc nào.',
+  },
+  {
+    re: /\b(xoa|xoa het|xoa sach|xoa toan bo)\b.{0,15}\b(du lieu|tai khoan|thong tin)\b/,
+    reply:
+      'Để xoá toàn bộ dữ liệu, bạn vào Cài đặt, bấm thẻ tên của bạn ở trên cùng, rồi chọn Xoá tài khoản. Việc này xoá hết ngân sách và khoản chi, không lấy lại được.',
+  },
+  {
+    re: /\b(doc to|doc len|doc cho (minh|toi|chu|co|bac) nghe|noi to|bang giong|nghe duoc khong|doc duoc khong)\b/,
+    reply:
+      'Được. Bạn bấm chữ "Nghe" dưới mỗi câu trả lời để Ví đọc to, hoặc bấm biểu tượng loa ở góc trên để Ví tự đọc mọi câu trả lời. Bạn cũng có thể bấm micro để nói thay vì gõ.',
+  },
+  {
+    re: /\b(tong dai|hotline|so dien thoai (ho tro|cham soc|lien he)|cham soc khach hang|lien he (ai|ho tro|voi ai)|goi ai|ho tro truc tiep)\b/,
+    reply:
+      'Ví Nhỏ đang là bản thử nên chưa có tổng đài. Cần hỏi cách dùng thì bạn cứ nhắn mình, hoặc xem lại hướng dẫn ở Cài đặt, mục "Xem lại hướng dẫn".',
+  },
+  {
+    re: /\b(lay tien|tru tien|thu phi|mat phi|ton phi|co phi|tinh phi|an cap tien|giu tien)\b.{0,20}\b(khong|ko|hong|chu)\b|\b(app|ung dung|vi)\b.{0,15}\b(lay tien|thu phi|giu tien)\b/,
+    reply:
+      'Không. Ví Nhỏ không giữ, không chuyển và không thu tiền của bạn. Ví chỉ ghi lại các khoản bạn nhập để bạn biết mình còn bao nhiêu.',
+  },
+];
+
+export function aboutReply(message: string): string | null {
+  const n = normalizeVN(message).replace(/[!?.,…]+$/g, '').trim();
+  return ABOUT.find((a) => a.re.test(n))?.reply ?? null;
+}
+
+// ───────── Cảm xúc về tiền ─────────
+
+const FEEL = /\b(chan qua|chan that|chan ghe|chan nan|buon qua|buon that|met moi|met qua|ap luc|stress|cang thang|lo qua|lo lang|so qua|hoang qua|bat luc|nan long|that vong)\b/;
+const BROKE = /\b(het tien|chay tui|vo no|khong con dong nao|khong con xu nao|can tui|ran tien|thieu tien|khong du tien)\b/;
+const DEBT = /\b(no nan|dang no|mac no|ganh no|om no|no ngap dau|no chong chat|no the tin dung|tra no khong noi)\b/;
+/** Câu hỏi số liệu có chữ "hết tiền" ("ăn uống hết tiền chưa") thì không phải tâm sự. */
+const QUESTION = /\b(chua|bao nhieu|khong\?|bao gio|khi nao|may ngay|con khong)\s*$/;
+
+export type Feeling = 'broke' | 'debt' | 'stress';
+
+export function feelingOf(message: string): Feeling | null {
+  const n = normalizeVN(message).replace(/[!?.,…]+$/g, '').trim();
+  if (DEBT.test(n)) return 'debt';
+  if (QUESTION.test(n)) return null;
+  if (BROKE.test(n) && (FEEL.test(n) || /\b(roi|qua|luon|that)\b/.test(n))) return 'broke';
+  if (FEEL.test(n) && /\b(tien|chi tieu|tieu|luong|thang nay|cuoi thang|ngan sach|no)\b/.test(n)) return 'stress';
+  return null;
+}
+
+/** Đồng cảm trước, rồi một con số đúng, rồi một bước nhỏ. Số chỉ lấy từ ctx. */
+export function feelingReply(kind: Feeling, ctx: FinanceContext): { reply: string; amounts: number[] } {
+  const over = ctx.categories.filter((c) => c.limit !== null && (c.remaining ?? 0) < 0);
+  const left = ctx.totalRemaining;
+  const where =
+    left > 0
+      ? `Tháng này bạn vẫn còn ${formatVND(left)} trong ngân sách.`
+      : `Tháng này bạn đã chi quá ngân sách ${formatVND(-left)}.`;
+  if (kind === 'debt') {
+    return {
+      reply: `Nghe bạn đang nhiều áp lực, mình hiểu. Ví chưa tư vấn vay hay trả nợ, nhưng có thể cùng bạn xem mỗi tháng dư được bao nhiêu để dành trả. ${where} Nếu khoản nợ nặng, bạn nên nói chuyện với người thân hoặc một chuyên gia tư vấn tài chính.`,
+      amounts: [Math.abs(left)],
+    };
+  }
+  const first = kind === 'broke' ? 'Mình hiểu cảm giác này, nhìn tiền vơi đi đúng là mệt.' : 'Mình hiểu, chuyện tiền bạc dễ làm mình căng thẳng.';
+  const step = over.length > 0 ? ` Mình cùng xem mục ${over[0]!.label} đang vượt trước nhé?` : ' Mình cùng xem mục nào đang chiếm nhiều nhất nhé?';
+  return { reply: `${first} ${where}${step}`, amounts: [Math.abs(left)] };
+}
+
+// ───────── Phản bác con số ─────────
+
+const PUSHBACK =
+  /^(ban |vi |may |em )?(noi |tinh |dua )?(sai|nham|lon)( roi| bet| het)?( do| vay| a| nha)*$|\b(khong tin|chang tin|khong dung dau|sai roi|nham roi|vo ly|so (nay )?sai|tinh sai|noi sai|sai bet|khong hop ly)\b/;
+/** Có số tiền hoặc động từ sửa/xoá thì là lệnh sửa giao dịch, không phải phản bác. */
+const EDIT_HINT = /\b(xoa|sua|doi|thanh|ghi lai)\b|\d/;
+
+export function isPushback(message: string): boolean {
+  const n = normalizeVN(message).replace(/[!?.,…]+$/g, '').trim();
+  return PUSHBACK.test(n) && !EDIT_HINT.test(n);
+}
+
+export function pushbackReply(ctx: FinanceContext): { reply: string; amounts: number[] } {
+  return {
+    reply: `Xin lỗi bạn. Con số Ví đưa ra là tổng các khoản chi bạn đã ghi trong kỳ này: đã chi ${formatVND(ctx.totalSpent)}. Bạn xem từng khoản ở Cài đặt, mục Lịch sử giao dịch; khoản nào ghi nhầm thì bấm vào để sửa hoặc xoá. Bạn thấy số nào chưa đúng?`,
+    amounts: [ctx.totalSpent],
+  };
+}
+
+// ───────── Chia tiền nhóm ─────────
+
+/** "chia tiền lẩu 4 người 1tr2" → { total, people }; không phải câu chia tiền thì null. */
+export function splitAsk(message: string): { total: number; people: number } | null {
+  const n = normalizeVN(message);
+  if (!/\b(chia (tien|deu|bill|hoa don|ra)|chia\b.{0,20}\bnguoi)\b/.test(n)) return null;
+  const p = /(\d{1,2})\s*(nguoi|dua|ban|dau)\b/.exec(n);
+  if (!p) return null;
+  const people = Number(p[1]);
+  const total = parseMoney(message.replace(/(\d{1,2})\s*(người|nguoi|đứa|dua|bạn|ban|đầu|dau)/giu, ' '));
+  if (!total || people < 2 || people > 40) return null;
+  return { total, people };
+}
+
+export function splitReply(s: { total: number; people: number }): { reply: string; amounts: number[] } {
+  const each = Math.ceil(s.total / s.people / 1000) * 1000;
+  return {
+    reply: `Chia ${formatVND(s.total)} cho ${s.people} người là khoảng ${formatVND(each)} mỗi người. Bạn vào Cài đặt, mục Chia tiền nhóm để tạo mã QR cho từng người, Ví tự đánh dấu khi tiền về. Phần của bạn thì ghi như một khoản chi bình thường.`,
+    amounts: [s.total, each],
+  };
+}
+
+// ───────── Cách xưng hô ─────────
+
+/** Người dùng tự xưng "chú/cô/bác" ("chú muốn biết…") thì trả lời gọi lại đúng như vậy (AG-015). */
+export function addressOf(message: string): 'chú' | 'cô' | 'bác' | null {
+  const m = /(?:^|[\s,.])(chú|cô|bác)(?=\s+(muốn|hỏi|phải|cần|đang|vừa|không|có|ăn|đi|mua|ghi|xoá|xóa|làm|bị|thấy|chi|tiêu|còn|hết))/iu.exec(message);
+  if (m) return m[1]!.toLowerCase() as 'chú' | 'cô' | 'bác';
+  const tail = /(?:giùm|giúp|cho|với|của)\s+(chú|cô|bác)(?![\p{L}])/iu.exec(message);
+  if (tail) return tail[1]!.toLowerCase() as 'chú' | 'cô' | 'bác';
+  return null;
+}
+
+/** Đổi "bạn" thành cách xưng của người dùng trong câu trả lời cố định. */
+export function withAddress(reply: string, term: 'chú' | 'cô' | 'bác' | null): string {
+  if (!term) return reply;
+  const cap = term[0]!.toUpperCase() + term.slice(1);
+  return reply.replace(/(?<![\p{L}])Bạn(?![\p{L}])/gu, cap).replace(/(?<![\p{L}])bạn(?![\p{L}])/gu, term);
+}
+
+// ───────── "Giờ nên làm gì", "cách nào chi ít hơn" ─────────
+
+const ADVICE = /^((vay|the|gio|bay gio|roi|vay thi) )*(minh|toi|chu|co|bac|em)? ?(nen|phai|can) lam gi( bay gio| gio| day| a| ha| vay| nhi)*$|^(gio|bay gio) (lam sao|tinh sao|phai lam sao)( day| a| vay)*$/;
+const TIPS = /\b(cach nao|lam sao|lam the nao)\b.{0,10}\b(chi|tieu|xai)\b.{0,6}\b(it hon|bot|it lai)\b|\bmeo (tiet kiem|chi tieu)\b|\b(tiet kiem|bot chi) (the nao|sao|bang cach nao)\b/;
+
+export function isAdvice(message: string): boolean {
+  return ADVICE.test(normalizeVN(message).replace(/[!?.,…]+$/g, '').trim());
+}
+export function isTips(message: string): boolean {
+  const n = normalizeVN(message).replace(/[!?.,…]+$/g, '').trim();
+  return TIPS.test(n) && !/\d/.test(n);
+}
+
+/** Mục còn dư nhiều nhất để chuyển bớt (không lấy từ hoá đơn cố định). */
+function bestSource(ctx: FinanceContext, except: string) {
+  return ctx.categories
+    .filter((c) => c.key !== except && !isFixedCost(c.key) && c.limit !== null && (c.remaining ?? 0) > 0)
+    .sort((a, b) => (b.remaining ?? 0) - (a.remaining ?? 0))[0];
+}
+
+/** Một việc nên làm ngay, dựa trên tình hình thật: mục đang vượt → nguồn bù; mục sắp hết → chuyển trước; ổn → giữ nhịp. */
+export function adviceReply(ctx: FinanceContext): { reply: string; amounts: number[] } {
+  const over = ctx.categories.filter((c) => c.limit !== null && (c.remaining ?? 0) < 0).sort((a, b) => (a.remaining ?? 0) - (b.remaining ?? 0))[0];
+  if (over) {
+    const excess = -(over.remaining ?? 0);
+    const src = bestSource(ctx, over.key);
+    if (!src) return { reply: `${over.label} đang vượt ${formatVND(excess)} và các mục khác không còn dư để bù. Từ giờ tới cuối kỳ bạn chi chậm lại ở ${over.label} nhé.`, amounts: [excess] };
+    const move = Math.min(excess, src.remaining ?? 0);
+    return {
+      reply: `${over.label} đang vượt ${formatVND(excess)}. Bạn có thể chuyển ${formatVND(move)} từ ${src.label} (còn dư ${formatVND(src.remaining ?? 0)}) sang để bù. Muốn vậy bạn nhắn "chuyển ${formatVND(move)} từ ${src.label.toLowerCase()} sang ${over.label.toLowerCase()}", mình cho xem trước rồi bạn xác nhận.`,
+      amounts: [excess, move, src.remaining ?? 0],
+    };
+  }
+  const near = ctx.categories.filter((c) => c.limit !== null && (c.pct ?? 0) >= 0.9).sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))[0];
+  if (near) {
+    const src = bestSource(ctx, near.key);
+    return {
+      reply: `${near.label} sắp hết, chỉ còn ${formatVND(near.remaining ?? 0)}.${src ? ` Nếu sắp chi thêm ở đây, bạn có thể chuyển trước từ ${src.label} (còn dư ${formatVND(src.remaining ?? 0)}).` : ' Bạn chi chậm lại ở mục này nhé.'} Các mục khác vẫn ổn.`,
+      amounts: [near.remaining ?? 0, src?.remaining ?? 0],
+    };
+  }
+  return {
+    reply: `Mọi mục đang ổn. Tháng này bạn còn ${formatVND(ctx.totalRemaining)}. Bạn muốn xem mỗi ngày nên chi bao nhiêu, hay dự báo cuối kỳ?`,
+    amounts: [ctx.totalRemaining],
+  };
+}
+
+/** Cách chi ít hơn: một gợi ý có số (bớt 20% mục chi nhiều nhất), một thói quen, rồi hỏi muốn tính thử cách nào. */
+export function tipsReply(ctx: FinanceContext): { reply: string; amounts: number[] } {
+  const top = ctx.categories.filter((c) => !isFixedCost(c.key) && c.spent > 0).sort((a, b) => b.spent - a.spent)[0];
+  if (!top) return { reply: 'Bạn thử mỗi tuần chọn 1 ngày không chi gì, và tự nấu vài bữa thay vì gọi đồ. Ghi vài khoản chi trước rồi mình gợi ý sát hơn nhé.', amounts: [] };
+  const cut = Math.round((top.spent * 0.2) / 1000) * 1000;
+  return {
+    reply: `Hai cách dễ làm: bớt khoảng 20% ở ${top.label} (kỳ này đã chi ${formatVND(top.spent)}, bớt 20% là để dành thêm khoảng ${formatVND(cut)}), hoặc mỗi tuần chọn 1 ngày không chi gì. Bạn muốn mình tính thử cách nào?`,
+    amounts: [top.spent, cut],
+  };
+}
