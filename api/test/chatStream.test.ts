@@ -60,6 +60,10 @@ describe('router: câu không cần function calling trả lời ngay', () => {
       budget_change: 'financial_query',
       recommendation: 'recommendation_query',
       out_of_scope: 'out_of_scope',
+      // Route thêm ở QC 01/12
+      budget_whatif: 'financial_query',
+      nearby: 'recommendation_query',
+      care: 'out_of_scope',
     };
     const rows = readFileSync(new URL('../eval/intents.jsonl', import.meta.url), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { text: string; intent: string });
     let fast = 0;

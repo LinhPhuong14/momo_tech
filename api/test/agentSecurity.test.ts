@@ -426,7 +426,9 @@ describe('tool mới: safe_to_spend, compare_with_last_month, forecast_month_end
     const c = JSON.parse(out.content) as { du_bao: { danh_muc: string; du_kien_cuoi_ky: string }[]; chi_co_dinh: { danh_muc: string; da_chi: string }[] };
     // Giao dịch Ăn uống ở ngày đầu kỳ chỉ nằm trong cửa sổ 7 ngày khi hôm nay ≤ ngày 7 của kỳ.
     const window = Math.min(7, day);
-    const rate = day <= 7 ? Math.round(300_000 / window / 1000) * 1000 : 0;
+    const observed = day <= 7 ? Math.round(300_000 / window / 1000) * 1000 : 0;
+    // QC 01/12: dưới 5 ngày dữ liệu, nhịp tối đa 1,5 lần nhịp kế hoạch (hạn mức 3.000.000đ / số ngày của kỳ)
+    const rate = window < 5 ? Math.min(observed, Math.round(((3_000_000 / e.ctx.periodDays) * 1.5) / 1000) * 1000) : observed;
     const food = 300_000 + rate * (e.ctx.daysLeft - 1);
     expect(out.amounts).toContain(food);
     expect(c.du_bao.find((x) => x.danh_muc === 'Ăn uống')!.du_kien_cuoi_ky).toBe(formatVND(food));

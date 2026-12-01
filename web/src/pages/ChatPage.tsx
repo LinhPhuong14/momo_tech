@@ -48,7 +48,7 @@ function settleProposals(ms: Msg[], r: ChatResponse): Msg[] {
   });
 }
 
-const GREETING = 'Xin chào! Tôi có thể tra cứu ngân sách và gợi ý chỗ chi tiêu phù hợp. Hỏi tôi nhé!';
+const GREETING = 'Chào bạn, mình là Ví! Mình xem giúp ngân sách, dự báo cuối kỳ và gợi ý chỗ chi vừa túi tiền. Bạn cứ hỏi nhé!';
 
 interface Props {
   /** Mặc định gọi API thật; demo truyền client có dự phòng. */

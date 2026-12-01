@@ -274,22 +274,37 @@ const simulateSpending: AgentTool<{ category: string; amount: number }> = {
   },
 };
 
-const simulateBudgetChange: AgentTool<{ category: string; new_limit: number }> = {
+/** Kết quả tính thử một hạn mức mới; dùng chung cho tool và đường nhanh của câu "nếu giảm/tăng hạn mức X thì sao". */
+export function budgetWhatIf(ctx: FinanceContext, category: string, input: { new_limit?: number; change?: number }) {
+  const c = resolveCategory(ctx, category);
+  const newLimit = input.new_limit ?? (c.limit ?? 0) + (input.change ?? 0);
+  const after = newLimit - c.spent;
+  const perDay = after > 0 ? Math.floor(after / ctx.daysLeft / 1000) * 1000 : 0;
+  return { c, newLimit, after, perDay };
+}
+
+const simulateBudgetChange: AgentTool<{ category: string; new_limit?: number; change?: number }> = {
   name: 'simulate_budget_change',
   kind: 'finance',
   description:
-    'Tính thử: nếu đặt hạn mức MỚI cho một danh mục (giả sử ngân sách là X) thì còn lại/vượt bao nhiêu và mỗi ngày tiêu được bao nhiêu. Dùng cho câu GIẢ ĐỊNH "giả sử ngân sách ăn uống là 3 triệu", "nếu tăng lên X thì sao". Người dùng RA LỆNH đặt/đổi ngân sách ("đặt lại…", "đổi thành…") thì dùng propose_budget_change, không dùng tool này.',
-  schema: z.object({ category: categoryArg, new_limit: amountArg }).strict(),
-  run({ category, new_limit }, { ctx }) {
-    const c = resolveCategory(ctx, category);
-    const after = new_limit - c.spent;
-    const perDay = after > 0 ? Math.floor(after / ctx.daysLeft / 1000) * 1000 : 0;
+    'Tính thử: nếu đổi hạn mức một danh mục thì còn lại/vượt bao nhiêu và mỗi ngày tiêu được bao nhiêu. Câu "giả sử ngân sách ăn uống là 3 triệu", "nếu đặt lên X" → new_limit = X. Câu "nếu GIẢM/BỚT/TĂNG/THÊM hạn mức X thì sao" → change = -X hoặc +X (KHÔNG phải new_limit). Người dùng RA LỆNH đặt/đổi ngân sách ("đặt lại…", "đổi thành…") thì dùng propose_budget_change, không dùng tool này.',
+  schema: z
+    .object({
+      category: categoryArg,
+      new_limit: amountArg.optional().describe('Hạn mức mới cả kỳ, khi người dùng nói "là/thành/lên/xuống X".'),
+      change: z.number().int().optional().describe('Cộng/trừ vào hạn mức hiện tại, khi người dùng nói "tăng/giảm/bớt X". Âm là giảm.'),
+    })
+    .strict()
+    .refine((x) => (x.new_limit === undefined) !== (x.change === undefined), 'Cần đúng một trong hai: new_limit hoặc change'),
+  run({ category, new_limit, change }, { ctx }) {
+    const { c, newLimit, after, perDay } = budgetWhatIf(ctx, category, { new_limit, change });
+    if (newLimit <= 0) return { amounts: [c.limit ?? 0], content: json({ loi: `Hạn mức ${c.label} hiện là ${c.limit === null ? 'chưa đặt' : money(c.limit)}, không giảm được tới mức đó.` }) };
     return {
-      amounts: [new_limit, c.spent, Math.abs(after), perDay, ...(c.limit !== null ? [c.limit, Math.abs(new_limit - c.limit)] : [])],
+      amounts: [newLimit, c.spent, Math.abs(after), perDay, ...(c.limit !== null ? [c.limit, Math.abs(newLimit - c.limit)] : [])],
       content: json({
         danh_muc: c.label,
         ngan_sach_hien_tai: c.limit === null ? 'chưa đặt' : money(c.limit),
-        ngan_sach_gia_su: money(new_limit),
+        ngan_sach_gia_su: money(newLimit),
         da_chi: money(c.spent),
         ...(after < 0 ? { se_vuot: money(-after) } : { con_lai_neu_doi: money(after), moi_ngay_neu_doi: money(perDay) }),
         so_ngay_con_lai: ctx.daysLeft,

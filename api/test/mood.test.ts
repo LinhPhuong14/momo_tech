@@ -19,7 +19,8 @@ describe('moodOf: nét mặt nhân vật theo sức khỏe ngân sách', () => {
       totalSpent: 4_900_000,
     });
     expect(r.mood).toBe('calm');
-    expect(r.line).toBe('Mọi thứ vẫn xanh, tháng này còn 1.400.000đ.');
+    // QC 01/12: không nói "Mọi thứ vẫn xanh" khi Ăn uống đã 88%; nét mặt vẫn thảnh thơi (Hóa đơn là chi cố định)
+    expect(r.line).toBe('Ăn uống đã qua 70% hạn mức, còn 240.000đ. Để ý chút nhé.');
   });
 
   it('biên 90%: Ăn uống 1.800.000/2.000.000 → lo lắng, nêu số còn lại', () => {
@@ -90,5 +91,24 @@ describe('isFixedCost', () => {
     const { isFixedCost } = await import('@app/shared');
     expect(isFixedCost('bills')).toBe(true);
     expect(isFixedCost('food')).toBe(false);
+  });
+});
+
+describe('[QC 01/12] lời chào không trấn an sai', () => {
+  const c = (key: string, label: string, limit: number, spent: number, status: 'green' | 'warning' | 'danger') =>
+    ({ key: key as never, label, status, limit, spent, remaining: limit - spent });
+  it('Hóa đơn 96% (chi cố định): vẫn bình thường nhưng nói rõ, không "Mọi thứ vẫn xanh"', () => {
+    const r = moodOf({ categories: [c('bills', 'Hóa đơn & Tiện ích', 1_200_000, 1_150_000, 'danger'), c('food', 'Ăn uống', 2_000_000, 500_000, 'green')], totalLimit: 3_200_000, totalSpent: 1_650_000 });
+    expect(r.mood).toBe('calm');
+    expect(r.line).toContain('Hóa đơn & Tiện ích đã dùng 96% (chi cố định, bình thường)');
+    expect(r.line).not.toContain('Mọi thứ vẫn xanh');
+  });
+  it('mục chi nhanh hơn nhịp kỳ (60% ở ngày 5/30) được nhắc', () => {
+    const r = moodOf({ categories: [c('food', 'Ăn uống', 2_000_000, 1_200_000, 'green')], totalLimit: 2_000_000, totalSpent: 1_200_000, period: { dayIndex: 5, days: 30 } });
+    expect(r.line).toContain('Ăn uống đang chi nhanh hơn nhịp của kỳ, còn 800.000đ');
+  });
+  it('mục warning (70%+) được nhắc; không có gì đáng lo thì vẫn "xanh"', () => {
+    expect(moodOf({ categories: [c('food', 'Ăn uống', 1_000_000, 750_000, 'warning')], totalLimit: 1_000_000, totalSpent: 750_000 }).line).toContain('đã qua 70% hạn mức');
+    expect(moodOf({ categories: [c('food', 'Ăn uống', 1_000_000, 300_000, 'green')], totalLimit: 1_000_000, totalSpent: 300_000, period: { dayIndex: 15, days: 30 } }).line).toContain('Mọi thứ vẫn xanh');
   });
 });

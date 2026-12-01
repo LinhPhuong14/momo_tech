@@ -155,11 +155,15 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
       {head}
       <div className="mt-4 rounded-panel bg-white p-4 shadow-panel">
         <p className="text-[15px] font-bold">
-          {data.reason === 'no_match' || data.platformLinks.length === 0
+          {data.reason === 'no_match'
             ? 'Chưa có gợi ý phù hợp ngân sách này. Thử với ngân sách khác.'
-            : `Chưa có danh sách gợi ý riêng cho ${label}.`}
+            : data.platformLinks.length > 0
+              ? `Chưa có danh sách gợi ý riêng cho ${label}.`
+              : (data.message ?? `Chưa có danh sách gợi ý riêng cho ${label}.`)}
         </p>
-        {data.platformLinks.length > 0 && <p className="mt-1 text-[14px] text-body">Mở thẳng ứng dụng để tìm trong {formatVND(budget)}:</p>}
+        {data.platformLinks.length > 0 && (
+          <p className="mt-1 text-[14px] text-body">{data.message ? `${data.message} ` : ''}Mở thẳng ứng dụng để tìm trong {formatVND(budget)}:</p>
+        )}
       </div>
       {data.platformLinks.length > 0 && (
         <div className="mt-3">

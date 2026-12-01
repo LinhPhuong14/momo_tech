@@ -87,6 +87,9 @@ function dailyOf(txns: TransactionRow[], key: CategoryKey): Map<string, number> 
  * Dự báo từng danh mục tới cuối kỳ: tốc độ = tổng chi 7 ngày gần nhất (tính cả hôm nay, không lùi quá đầu kỳ) / số ngày.
  * Hóa đơn & Tiện ích là chi cố định nên không ngoại suy. `txns` là giao dịch của kỳ hiện tại tới hôm nay.
  */
+/** Số ngày dữ liệu tối thiểu để tin nhịp chi quan sát được. */
+const EARLY_DAYS = 5;
+
 export function forecastCategories(views: CategoryBudgetView[], txns: TransactionRow[], today: string, cycle: Cycle): CategoryForecast[] {
   const key = cycle.of(today);
   const start = cycle.start(key);
@@ -100,7 +103,10 @@ export function forecastCategories(views: CategoryBudgetView[], txns: Transactio
     const daily = dailyOf(txns, v.key);
     let recent = 0;
     for (let d = windowStart; d <= today; d = addDays(d, 1)) recent += daily.get(d) ?? 0;
-    const rate = round1k(recent / windowDays);
+    const observed = round1k(recent / windowDays);
+    // Dưới 5 ngày dữ liệu, một khoản lớn hôm nay nhân cho cả kỳ ra số phi lý (QC 01/12: 54,56 triệu cho hạn mức 2 triệu ở
+    // ngày đầu kỳ). Khi đó nhịp lấy tối đa 1,5 lần nhịp kế hoạch (hạn mức / số ngày của kỳ); phần đã chi vẫn tính đủ.
+    const rate = windowDays < EARLY_DAYS ? Math.min(observed, round1k((v.limit / cycle.days(key)) * 1.5)) : observed;
     const projected = v.spent + rate * remainingDays;
     const reach = (target: number): string | null => {
       if (v.spent >= target) return today;

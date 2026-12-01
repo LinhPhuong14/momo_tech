@@ -88,6 +88,14 @@ const Email = z
   .max(254, 'Email không hợp lệ')
   .pipe(z.email('Email không hợp lệ'));
 
+/** Câu cho danh mục không có danh sách gợi ý (chỉ Ăn uống và Mua sắm có dữ liệu tuyển). */
+const NO_DATASET_MESSAGE: Record<string, string> = {
+  transport: 'Ví chưa có danh sách gợi ý cho Di chuyển, ưu đãi MoMo (nếu có) nằm bên dưới.',
+  entertainment: 'Ví chưa có danh sách gợi ý cho Giải trí, ưu đãi MoMo (nếu có) nằm bên dưới.',
+  bills: 'Hóa đơn & Tiện ích là chi cố định nên Ví không gợi ý mua thêm. Thanh toán hóa đơn qua MoMo để không trễ hạn và nhận ưu đãi nếu có.',
+  other: 'Ví chưa có danh sách gợi ý cho danh mục này. Gợi ý quán ăn và đồ dùng vừa túi tiền có ở Ăn uống và Mua sắm.',
+};
+
 const BUDGET_LIMIT_MIN = 10_000;
 const BUDGET_LIMIT_MAX = 1_000_000_000;
 
@@ -96,7 +104,8 @@ const IMPORT_MONTHS_BACK = 12;
 
 // Câu chữ theo FLOW 1.2–1.3 (bảng Error cases), web hiện nguyên văn.
 const MSG = {
-  taken: 'Email này đã được đăng ký. Thử đăng nhập?',
+  // Không xác nhận email đã có tài khoản (QC 01/12). Chặn dò hẳn cần xác minh qua email (docs/DECISIONS.md, Hướng production)
+  taken: 'Không tạo được tài khoản với email này. Nếu bạn đã có tài khoản, hãy đăng nhập hoặc dùng email khác.',
   invalid: 'Email hoặc mật khẩu chưa đúng.',
 };
 
@@ -226,7 +235,7 @@ export function buildRouter(d: Deps): Router {
       })
       .parse(req.body);
     // Email demo dành cho tài khoản mẫu, không cho đăng ký đè.
-    if (Object.hasOwn(DEMO_LOGINS, b.email) || (await d.repo.findUserByEmail(b.email))) throw new HttpError(409, 'email_taken', MSG.taken);
+    if (Object.hasOwn(DEMO_LOGINS, b.email) || (await d.repo.findUserByEmail(b.email))) throw new HttpError(409, 'register_failed', MSG.taken);
     try {
       const user = await d.repo.createUser({
         id: `u_${randomUUID()}`,
@@ -237,7 +246,7 @@ export function buildRouter(d: Deps): Router {
       });
       res.status(201).json(session(user, false));
     } catch (e) {
-      if (e instanceof EmailTakenError) throw new HttpError(409, 'email_taken', MSG.taken);
+      if (e instanceof EmailTakenError) throw new HttpError(409, 'register_failed', MSG.taken);
       throw e;
     }
   });
@@ -730,7 +739,8 @@ export function buildRouter(d: Deps): Router {
       budget: q.budget,
       cards: rec.cards,
       platformLinks: rec.cards.length === 0 ? platformLinks(q.category, q.budget) : [],
-      message: rec.message,
+      // Danh mục chưa có dữ liệu tuyển (spec 5.6): nói rõ thay vì để trống (QC 01/12); không bịa quán/sản phẩm thật
+      message: rec.message ?? (intentType ? null : NO_DATASET_MESSAGE[q.category] ?? NO_DATASET_MESSAGE.other!),
       reason: q.budget < MIN_BUDGET ? 'budget_too_low' : intentType && rec.cards.length === 0 ? 'no_match' : null,
       vouchers: matchVouchers({ category: q.category as never, today: todayVN(), ...(q.budget > 0 ? { amount: q.budget } : {}) }),
     };

@@ -26,7 +26,9 @@ describe('POST /api/auth/register (FLOW 1.2)', () => {
   it('409 khi email đã đăng ký (không phân biệt hoa thường)', async () => {
     await register(anh).expect(201);
     const r = await register({ ...anh, email: 'minhanh@EXAMPLE.com' }).expect(409);
-    expect(r.body.error.message).toBe('Email này đã được đăng ký. Thử đăng nhập?');
+    // QC 01/12: câu trung tính, không xác nhận email đã có tài khoản
+    expect(r.body.error).toEqual({ code: 'register_failed', message: 'Không tạo được tài khoản với email này. Nếu bạn đã có tài khoản, hãy đăng nhập hoặc dùng email khác.' });
+    expect(JSON.stringify(r.body)).not.toMatch(/đã được đăng ký|email_taken/);
   });
 
   it('409 với email của tài khoản demo', async () => {

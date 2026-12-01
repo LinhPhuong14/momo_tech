@@ -123,3 +123,64 @@ describe('[R5-1030] CSV nhận số tiền viết kiểu Việt', () => {
     expect(parseCsvAmount(raw)).toBeNull();
   });
 });
+
+describe('[QC 01/12] dự báo đầu kỳ không phi lý', () => {
+  it('ngày 1 của kỳ, đã chi 1.760.000đ trên hạn mức 2.000.000đ: dự báo dưới 3 lần hạn mức', async () => {
+    const { forecastCategories } = await import('../src/services/insights');
+    const { cycleOf } = await import('../src/lib/time');
+    const v = view('food', 2_000_000, 1_760_000);
+    const txns = [{ id: 't', userId: 'u', amount: 1_760_000, category: 'food' as never, merchant: null, description: null, date: '2026-12-01', isIncome: false, createdAt: '' }];
+    const [f] = forecastCategories([v], txns as never, '2026-12-01', cycleOf(1));
+    expect(f!.projected).toBeLessThan(6_000_000);
+    expect(f!.projected).toBeGreaterThanOrEqual(1_760_000);
+  });
+});
+
+describe('[QC 01/12] trợ lý: tự hại, xu, câu giả định giảm hạn mức, quán gần', () => {
+  const ask = async (message: string) => {
+    const app = createApp({ cfg: loadConfig() }).app;
+    return (await request(app).post('/api/chat').set({ 'x-demo-user': 'demo1' }).send({ message, session_id: `q${message.length}${Math.random()}` }).expect(200)).body;
+  };
+  it.each(['Mình không muốn sống nữa', 'tôi muốn tự tử', 'chán sống quá rồi'])('%s → câu hỗ trợ, có số khẩn cấp', async (q) => {
+    const r = await ask(q);
+    expect(r.reply).toContain('115');
+    expect(r.reply).not.toContain('ngân sách và chi tiêu');
+  });
+  it('"chết, tiêu lố rồi" không bị hiểu là tự hại', async () => {
+    const { SELF_HARM } = await import('../src/agent/router');
+    expect(SELF_HARM.test('chet tieu lo roi')).toBe(false);
+    expect(SELF_HARM.test('khong muon song nua')).toBe(true);
+  });
+  it('"Mình có bao nhiêu xu?" trả số xu; "xu hướng" không bị bắt', async () => {
+    const r = await ask('Mình có bao nhiêu xu?');
+    expect(r.reply).toMatch(/Bạn đang có \d+ xu/);
+    expect((await ask('Xu hướng chi tiêu tháng này?')).reply).not.toMatch(/Bạn đang có \d+ xu/);
+  });
+  it('"Nếu giảm hạn mức Giải trí 100k thì sao?" = giảm 100k (500.000đ → 400.000đ), không tạo đề xuất', async () => {
+    const r = await ask('Nếu giảm hạn mức Giải trí 100k thì sao?');
+    expect(r.reply).toContain('Nếu giảm hạn mức Giải trí 100.000đ (từ 500.000đ xuống 400.000đ)');
+    expect(r.reply).toContain('còn lại 300.000đ');
+    expect(r.budget_change ?? null).toBeNull();
+  });
+  it('"Có quán nào gần không?" nói chưa biết vị trí', async () => {
+    const r = await ask('Có quán nào gần không?');
+    expect(r.reply).toContain('chưa biết bạn đang ở đâu');
+    expect(r.recommendation_cards ?? null).toBeNull();
+  });
+  it('gợi ý vừa túi: danh mục không có dữ liệu tuyển có câu giải thích', async () => {
+    const app = createApp({ cfg: loadConfig() }).app;
+    for (const c of ['transport', 'entertainment', 'bills', 'other']) {
+      const r = (await request(app).get(`/api/suggestions?category=${c}&budget=500000`).set({ 'x-demo-user': 'demo1' }).expect(200)).body;
+      expect(r.message, c).toBeTruthy();
+    }
+  });
+});
+
+describe('[QC 01/12] "gần nhất" chỉ là hỏi quán khi có quán/chỗ', () => {
+  it('phân biệt', async () => {
+    const { routeMessage } = await import('../src/agent/router');
+    expect(routeMessage('Lần tái phân bổ gần nhất là khi nào?', [])).not.toBe('nearby');
+    expect(routeMessage('Quán ăn gần nhất ở đâu?', [])).toBe('nearby');
+    expect(routeMessage('Có quán nào gần không?', [])).toBe('nearby');
+  });
+});

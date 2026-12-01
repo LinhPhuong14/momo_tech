@@ -54,7 +54,7 @@ function ReallocationFor({ category: key }: { category: CategoryKey }) {
       await refresh();
       const at = clockVN();
       setApplied({ s, at });
-      toast(`Đã tái phân bổ ${formatVND(s.transferAmount)} từ ${s.fromLabel} sang ${s.toLabel} lúc ${at}`, 'ok');
+      toast(`Đã chuyển ${formatVND(s.transferAmount)} hạn mức từ ${s.fromLabel} sang ${s.toLabel} lúc ${at}`, 'ok');
     } catch (e) {
       // Ví dụ 409: nguồn không còn đủ vì vừa đổi ở tab khác → tải lại gợi ý
       toast((e as Error).message, 'warn');
@@ -88,7 +88,7 @@ function ReallocationFor({ category: key }: { category: CategoryKey }) {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Tái phân bổ" back={HOME_ROUTE} />
+      <PageHeader title="Bù phần vượt" back={HOME_ROUTE} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{body()}</div>
     </div>
   );
@@ -117,14 +117,14 @@ function Over({
           <p className="text-[17px] font-bold leading-snug text-heading">
             {label} vượt ngân sách <span className="num text-danger">{formatVND(data.excess)}</span>
           </p>
-          <p className="mt-0.5 text-[13px] text-body">Lấy bớt từ danh mục còn dư để bù, ưu tiên Thấp được chọn trước.</p>
+          <p className="mt-0.5 text-[13px] text-body">Ví lấy bớt hạn mức từ mục còn dư để bù, bắt đầu từ mục bạn đặt “Bớt trước”.</p>
         </div>
       </div>
 
       {data.noSource ? (
         <div className="mt-4 rounded-panel bg-white p-4 shadow-panel">
-          <p className="text-[16px] font-bold">Hầu hết ngân sách tháng này đã được phân bổ hết</p>
-          <p className="mt-1 text-[14px] text-body">Không còn danh mục nào dư để chuyển sang. Bạn có thể nâng tổng ngân sách tháng này.</p>
+          <p className="text-[16px] font-bold">Các mục khác cũng không còn dư</p>
+          <p className="mt-1 text-[14px] text-body">Không mục nào còn dư để lấy sang. Nếu cần, bạn tăng tổng ngân sách kỳ lương này ở Cài đặt.</p>
           <button
             onClick={() => navigate('/budget/setup')}
             className="press mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
@@ -134,7 +134,7 @@ function Over({
         </div>
       ) : (
         <>
-          <h2 className="mt-5 px-1 text-[15px] font-bold">Chọn một gợi ý tái phân bổ:</h2>
+          <h2 className="mt-5 px-1 text-[15px] font-bold">Chọn chỗ lấy hạn mức để bù:</h2>
           <ul className="mt-2 space-y-3">
             {data.suggestions.map((s, i) => (
               <li key={s.fromCategory} className={`rounded-panel border bg-white p-4 shadow-panel ${i === 0 ? 'border-primary/40' : 'border-line'}`}>
@@ -172,7 +172,7 @@ function Over({
           {busy === 'dismiss' ? 'Đang bỏ qua…' : 'Bỏ qua tất cả'}
         </button>
       )}
-      {data.lastAppliedAt && <p className="num mt-3 text-center text-[12.5px] text-body">Lần tái phân bổ gần nhất: {dateTimeVN(data.lastAppliedAt)}</p>}
+      {data.lastAppliedAt && <p className="num mt-3 text-center text-[12.5px] text-body">Lần bù gần nhất: {dateTimeVN(data.lastAppliedAt)}</p>}
     </div>
   );
 }
@@ -254,7 +254,7 @@ function NotOver({ cat, mood }: { cat: CategoryBudgetView; mood: Mood }) {
             ? 'Đặt hạn mức để Ví báo trước khi bạn sắp chi quá tay.'
             : near
               ? 'Chưa vượt nên chưa cần chuyển ngân sách. Nếu vượt, Ví sẽ gợi ý lấy bớt từ mục khác ngay.'
-              : 'Danh mục này vẫn ổn, chưa cần tái phân bổ.'}
+              : 'Danh mục này vẫn ổn, chưa cần bù.'}
         </p>
       </div>
       <div className="mt-6 space-y-2">

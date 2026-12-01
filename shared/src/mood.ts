@@ -44,6 +44,8 @@ export interface MoodInput {
   streakDays?: number | null;
   /** Mốc đầu tiên trong thang streak của người dùng (`StreakResponse.milestones[0]`); mặc định CELEBRATE_MIN_STREAK. */
   celebrateFrom?: number | null;
+  /** Ngày thứ mấy / số ngày của kỳ (`DashboardResponse.period`): để biết mục nào đang chi nhanh hơn nhịp. */
+  period?: { dayIndex: number; days: number } | null;
 }
 
 export interface MoodResult {
@@ -87,10 +89,24 @@ export function moodOf(input: MoodInput): MoodResult {
     return { mood: 'celebrate', focus: null, line: `${streak} ngày liền chi đúng mục tiêu. Giữ phong độ nhé!` };
   }
 
-  if (input.totalLimit !== undefined && input.totalSpent !== undefined && input.totalLimit > 0) {
-    const left = Math.max(0, input.totalLimit - input.totalSpent);
-    return { mood: 'calm', focus: null, line: `Mọi thứ vẫn xanh, tháng này còn ${formatVND(left)}.` };
+  // Không còn mục nào đáng lo nhưng chưa hẳn "xanh" (QC 01/12): nói đúng tình hình thay vì trấn an chung chung.
+  const pct = (c: MoodCategory) => (c.limit ? c.spent / c.limit : 0);
+  const p = input.period;
+  const elapsed = p && p.days > 0 ? Math.min(1, Math.max(p.dayIndex, 1) / p.days) : null;
+  const fast = elapsed === null ? [] : cats.filter((c) => !FIXED_COST_KEYS.has(c.key) && pct(c) >= 0.5 && pct(c) > elapsed * 1.3).sort((a, b) => pct(b) - pct(a));
+  const warn = cats.filter((c) => !FIXED_COST_KEYS.has(c.key) && c.status === 'warning').sort((a, b) => pct(b) - pct(a));
+  const fixedHigh = cats.filter((c) => FIXED_COST_KEYS.has(c.key) && pct(c) >= 0.9).sort((a, b) => pct(b) - pct(a))[0];
+  const watch = fast[0] ?? warn[0];
+  const left = input.totalLimit !== undefined && input.totalSpent !== undefined && input.totalLimit > 0 ? Math.max(0, input.totalLimit - input.totalSpent) : null;
+  if (watch) {
+    const why = fast[0] ? 'đang chi nhanh hơn nhịp của kỳ' : 'đã qua 70% hạn mức';
+    return { mood: 'calm', focus: watch, line: `${watch.label} ${why}, còn ${formatVND(Math.max(0, watch.remaining ?? 0))}. Để ý chút nhé.` };
   }
+  if (fixedHigh) {
+    const tail = left !== null ? ` Các mục khác vẫn ổn, cả kỳ còn ${formatVND(left)}.` : '';
+    return { mood: 'calm', focus: null, line: `${fixedHigh.label} đã dùng ${Math.round(pct(fixedHigh) * 100)}% (chi cố định, bình thường).${tail}` };
+  }
+  if (left !== null) return { mood: 'calm', focus: null, line: `Mọi thứ vẫn xanh, tháng này còn ${formatVND(left)}.` };
   // Chưa đặt hạn mức nào: không có gì để "xanh", Ví mời đặt ngân sách thay vì trấn an sai.
   if (cats.length === 0) return { mood: 'calm', focus: null, line: 'Chưa có ngân sách tháng này. Đặt hạn mức để mình canh giúp nhé!' };
   return { mood: 'calm', focus: null, line: 'Mọi thứ vẫn xanh. Thong thả nhé!' };

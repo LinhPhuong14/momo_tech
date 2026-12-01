@@ -160,7 +160,7 @@ export function AppShell({ path }: { path: string }) {
   }, []);
 
   const mood = useMemo(
-    () => (dash ? moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak?.streak_count ?? null, celebrateFrom: streak?.milestones[0] ?? null }) : null),
+    () => (dash ? moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak?.streak_count ?? null, celebrateFrom: streak?.milestones[0] ?? null, period: dash.period ?? null }) : null),
     [dash, streak],
   );
 

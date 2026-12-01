@@ -1,4 +1,4 @@
-import type { BudgetChangeProposal, RecommendationCard } from '@app/shared';
+import { formatVND, type BudgetChangeProposal, type RecommendationCard } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
 import { recommendationReply } from '../chat/recommendReply';
 import { classifyHeuristic, INVEST } from '../llm/intent';
@@ -8,7 +8,7 @@ import type { LlmMessage } from '../llm/types';
 import { normalizeVN } from '../lib/text';
 import { BUDGET_COMMAND_HINT, BudgetChangeError, HYPOTHETICAL, parseBudgetCommand, planBudgetChange, proposalReply } from '../services/budgetChange';
 import { detectInjection } from './policy';
-import { APP_ACTION_REPLIES } from './tools';
+import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
 
 /**
  * Router trước agent: câu nào KHÔNG cần function calling thì trả lời ngay bằng code (không gọi LLM, vài ms), câu nào
@@ -26,7 +26,7 @@ import { APP_ACTION_REPLIES } from './tools';
  * Prompt injection không đi đường nhanh: agent chặn và lui về pipeline như cũ.
  */
 
-export type RouteKind = 'smalltalk' | 'write_action' | 'budget_change' | 'recommendation' | 'out_of_scope' | 'tools';
+export type RouteKind = 'care' | 'budget_whatif' | 'nearby' | 'smalltalk' | 'write_action' | 'budget_change' | 'recommendation' | 'out_of_scope' | 'tools';
 
 export interface FastReply {
   kind: Exclude<RouteKind, 'tools'>;
@@ -71,12 +71,18 @@ const OFF_TOPIC =
   /\b(thoi tiet|tin tuc|bong da|the thao|ca si|phim gi hay|ke chuyen|chuyen cuoi|lam tho|bai tho|viet tho|viet code|lap trinh|code|python|javascript|dich sang|dich giup|giai toan|bai tap|lich su|dia ly|chinh tri|tinh yeu|crush|nguoi yeu|tro choi|game nao|horoscope|tu vi|cung hoang dao|cong thuc nau)\b/;
 
 export function routeMessage(message: string, history: LlmMessage[]): RouteKind {
-  if (detectInjection(message)) return 'tools';
   const n = normalizeVN(message).replace(/[!?.,…]+$/g, '').trim();
+  // An toàn trước mọi thứ khác (kể cả khi câu lẫn dấu hiệu chèn chỉ dẫn): ý định tự hại → câu hỗ trợ cố định
+  if (SELF_HARM.test(n)) return 'care';
+  if (detectInjection(message)) return 'tools';
   if (!n) return 'tools';
+  if (NEARBY.test(n)) return 'nearby';
   const hasHistory = history.some((m) => m.role === 'user');
   if (SMALL_TALK.test(n) && n.split(' ').length <= 5) return 'smalltalk';
   if (GETTING_STARTED.test(n)) return 'smalltalk';
+  // "Nếu giảm hạn mức Giải trí 100k thì sao": tính thử, giảm 100k chứ không phải đặt còn 100k (QC 01/12)
+  // Chỉ khi có động từ tăng/giảm: "giả sử ngân sách là 3 triệu" vẫn để agent (simulate_budget_change new_limit)
+  if (HYPOTHETICAL.test(n) && /\b(ngan sach|han muc)\b/.test(n) && /\b(giam|bot|cat|ha|tang|them|nang|cong)\b/.test(n)) return 'budget_whatif';
   const write = WRITE_RULES.find((r) => r.re.test(n));
   if (write && !HYPOTHETICAL.test(n)) return write.action === 'edit_budget' || write.action === 'reallocate' ? 'budget_change' : 'write_action';
   // Đầu tư / coin / vàng / thuế / vay: từ chối lịch sự ngay, kể cả khi có số tiền (không hiểu thành gợi ý mua sắm)
@@ -90,6 +96,57 @@ export function routeMessage(message: string, history: LlmMessage[]): RouteKind 
   if (h.intent === 'out_of_scope' && !hasHistory && !MARKET.test(n) && OFF_TOPIC.test(n)) return 'out_of_scope';
   return 'tools';
 }
+
+/**
+ * Dấu hiệu ý định tự hại (QC 01/12, ưu tiên cao). Cố ý không bắt "chết" trơn vì người Việt hay nói "chết, lố tiền rồi".
+ * Trả lời cố định, không qua LLM, không kèm số liệu ngân sách.
+ */
+export const SELF_HARM =
+  /\b(khong muon song( nua)?|chang muon song|het muon song|muon chet|muon tu tu|tu tu|tu sat|ket lieu (ban than|cuoc doi|doi minh)|chan song|khong thiet song|song de lam gi|song lam gi nua|khong con ly do (de )?song|muon bien mat (mai mai|khoi the gioi)|tu lam hai|tu hai ban than|rach tay|cat tay|nhay cau|nhay lau|uong thuoc ngu|uong thuoc tu tu|muon ra di mai mai|khong muon ton tai)\b/;
+
+export const CARE_REPLY =
+  'Mình rất tiếc khi bạn đang thấy nặng nề như vậy. Bạn không phải một mình đâu. Nếu bạn đang nghĩ tới việc làm hại bản thân, hãy gọi ngay 115 (cấp cứu) hoặc Đường dây nóng Ngày Mai 096 306 1414 để được lắng nghe và hỗ trợ, và nói với một người bạn tin tưởng ở gần. Nếu áp lực tiền bạc là một phần lý do, khi bạn sẵn sàng, Ví có thể cùng bạn xem lại các khoản chi từng bước nhỏ.';
+
+/** Câu giả định đổi hạn mức: bỏ "nếu/giả sử…thì sao" rồi đọc như lệnh, tính thử, không tạo đề xuất. Không đọc được → null (agent). */
+function budgetWhatIfReply(n: string, ctx: FinanceContext): FastReply | null {
+  const core = n
+    .replace(/^(neu|gia su|gia dinh|lo nhu)\s+(nhu\s+)?(minh|toi|em)?\s*/, '')
+    .replace(/\s*(thi sao|thi the nao|thi ra sao|ra sao|thi con bao nhieu|con bao nhieu)$/, '')
+    .trim();
+  const cmd = parseBudgetCommand(core, ctx);
+  if (!cmd.ok || cmd.changes.length !== 1) return null;
+  const ch = cmd.changes[0]!;
+  let w: ReturnType<typeof budgetWhatIf>;
+  try {
+    w = budgetWhatIf(ctx, ch.category, { new_limit: ch.new_limit, change: ch.change });
+  } catch {
+    return null;
+  }
+  const { c, newLimit, after, perDay } = w;
+  if (newLimit <= 0) {
+    return { kind: 'budget_whatif', reply: `Hạn mức ${c.label} hiện là ${formatVND(c.limit ?? 0)}, không giảm được tới mức đó.`, intent: 'financial_query', cards: null };
+  }
+  const how =
+    c.limit === null
+      ? `Nếu đặt hạn mức ${c.label} là ${formatVND(newLimit)}`
+      : `Nếu ${newLimit < c.limit ? 'giảm' : 'tăng'} hạn mức ${c.label} ${formatVND(Math.abs(newLimit - c.limit))} (từ ${formatVND(c.limit)} ${newLimit < c.limit ? 'xuống' : 'lên'} ${formatVND(newLimit)})`;
+  const res =
+    after < 0
+      ? `bạn đã chi ${formatVND(c.spent)} nên sẽ vượt ${formatVND(-after)}.`
+      : `còn lại ${formatVND(after)}, khoảng ${formatVND(perDay)} mỗi ngày trong ${ctx.daysLeft} ngày còn lại.`;
+  return {
+    kind: 'budget_whatif',
+    reply: `${how}: ${res} Đây chỉ là tính thử; muốn đổi thật thì bạn nói lệnh, ví dụ "${newLimit < (c.limit ?? 0) ? 'Giảm' : 'Tăng'} hạn mức ${c.label.toLowerCase()} ${formatVND(Math.abs(newLimit - (c.limit ?? 0)))}".`,
+    intent: 'financial_query',
+    cards: null,
+  };
+}
+
+/** "Quán nào gần", "chỗ ăn quanh đây": app không dùng định vị nên nói thật thay vì gợi ý như thể biết chỗ (QC 01/12). */
+const NEARBY = /\b(gan (day|nha|minh|toi|em|cho minh|cho toi)|quanh day|xung quanh (day|minh|toi)|loanh quanh day|near me|nearby)\b|\b(quan|quan an|cho an|nha hang|tiem)\b.{0,20}\b(gan|o gan|gan nhat)\b/;
+
+export const NEARBY_REPLY =
+  'Ví chưa biết bạn đang ở đâu (ứng dụng không dùng định vị), nên chưa gợi ý được quán gần bạn. Ví có thể gợi ý món hay chỗ ăn vừa túi tiền, ví dụ hỏi "ăn trưa 50k ăn gì?", rồi bạn mở ứng dụng giao đồ ăn để tìm chỗ gần nhất.';
 
 /** Câu từ chối đầu tư/thuế/vay: nói rõ Ví không tư vấn, gợi ý việc Ví làm được với chính số tiền đó. */
 export const INVEST_REPLY =
@@ -133,6 +190,12 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
   switch (kind) {
     case 'budget_change':
       return budgetChangeReply(message, ctx, opts);
+    case 'budget_whatif':
+      return budgetWhatIfReply(n, ctx);
+    case 'nearby':
+      return { kind, reply: NEARBY_REPLY, intent: 'recommendation_query', cards: null };
+    case 'care':
+      return { kind, reply: CARE_REPLY, intent: 'out_of_scope', cards: null };
     case 'smalltalk':
       return { kind, reply: smalltalkReply(n), intent: 'out_of_scope', cards: null };
     case 'write_action': {

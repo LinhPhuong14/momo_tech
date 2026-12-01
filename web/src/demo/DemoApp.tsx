@@ -103,7 +103,7 @@ function Phone() {
   if (connecting || !client || !dash)
     return <Connecting slow={slow} error={error} onRetry={() => start(account)} onBack={leave} />;
 
-  const mood = moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak, celebrateFrom });
+  const mood = moodOf({ categories: dash.categories, totalLimit: dash.totalLimit, totalSpent: dash.totalSpent, streakDays: streak, celebrateFrom, period: dash.period ?? null });
 
   return (
     <div className="relative flex h-full flex-col">
@@ -178,7 +178,7 @@ function Phone() {
             await client.apply(s.fromCategory, s.toCategory, s.transferAmount);
             await refresh();
             setSheet(null);
-            toast(`Đã tái phân bổ ${formatVND(s.transferAmount)} từ ${s.fromLabel} sang ${s.toLabel} lúc ${clockVN()}`, 'ok');
+            toast(`Đã chuyển ${formatVND(s.transferAmount)} hạn mức từ ${s.fromLabel} sang ${s.toLabel} lúc ${clockVN()}`, 'ok');
           }}
           onDismiss={async () => {
             await client.dismiss(sheet.data.exceededCategory);

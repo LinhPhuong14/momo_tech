@@ -355,7 +355,7 @@ export function ReallocSheet({
         <p className="text-[15px] font-bold leading-snug text-heading">
           {data.excess > 0 ? (
             <>
-              {label} vượt <span className="num text-danger">{formatVND(data.excess)}</span>. Chọn một nguồn để bù:
+              {label} vượt <span className="num text-danger">{formatVND(data.excess)}</span>. Chọn mục lấy hạn mức để bù:
             </>
           ) : (
             'Danh mục này không còn vượt ngân sách.'
@@ -364,7 +364,7 @@ export function ReallocSheet({
       </div>
       {data.noSource ? (
         <div className="mt-4 rounded-well bg-well p-4">
-          <p className="text-[15px] font-bold">Hầu hết ngân sách tháng này đã được phân bổ hết</p>
+          <p className="text-[15px] font-bold">Các mục khác cũng không còn dư</p>
           <button
             onClick={onAdjust}
             disabled={!onAdjust}

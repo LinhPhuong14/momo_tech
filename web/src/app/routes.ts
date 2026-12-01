@@ -13,7 +13,7 @@ export const APP_ROUTES: Record<string, AppRoute> = {
   '/suggestions': { title: 'Gợi ý chi tiêu', chrome: 'tabs' },
   '/chat': { title: 'Trợ lý', chrome: 'tabs' },
   '/streak': { title: 'Thử thách tuần', chrome: 'tabs' },
-  '/reallocation': { title: 'Tái phân bổ', chrome: 'bare' },
+  '/reallocation': { title: 'Bù phần vượt', chrome: 'bare' },
   '/budget/setup': { title: 'Thiết lập ngân sách', chrome: 'bare' },
   '/onboarding': { title: 'Bắt đầu', chrome: 'bare' },
   '/transactions': { title: 'Lịch sử giao dịch', chrome: 'bare' },

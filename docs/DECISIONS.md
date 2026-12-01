@@ -248,3 +248,5 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 - Chuyển token sang cookie HttpOnly kèm refresh token; hiện token nằm ở localStorage, CSP chặt giảm rủi ro XSS nhưng chưa thay được cookie HttpOnly.
 - Load test trên staging (1.500 đến 3.000 RPS, p95 đọc dưới 800ms, ghi dưới 1,5s, lỗi dưới 0,1%, chạy liên tục 2 giờ), giám sát lỗi và cảnh báo, sao lưu và khôi phục, quy trình rollback, chạy nhiều vùng.
 - Kiểm trên thiết bị thật (iOS Safari, Android WebView, trình duyệt trong app MoMo) và với trình đọc màn hình.
+- Đăng ký qua xác minh email: luôn trả cùng một câu "đã gửi email xác nhận", email đã có tài khoản thì nhận thư nhắc đăng nhập. Hiện đăng ký trùng trả câu trung tính và giới hạn 10 lần mỗi giờ cho một IP, nhưng mã 409 vẫn cho biết email không tạo được.
+- Giới hạn tốc độ (đăng nhập, liên kết ngân hàng, mã mời, tạo bản demo) lưu trong bộ nhớ từng instance; khi chạy nhiều instance cần chuyển sang kho dùng chung (Postgres hoặc Redis).

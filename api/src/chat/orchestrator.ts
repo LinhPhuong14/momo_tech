@@ -12,6 +12,7 @@ import { LIMIT_REPLY, OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { buildFinanceContext, type FinanceContext } from './context';
 import { randomBytes } from 'node:crypto';
+import { normalizeVN } from '../lib/text';
 import {
   applyBudgetChange,
   BUDGET_COMMAND_HINT,
@@ -97,6 +98,9 @@ export interface ChatOptions {
  *      financial: LLM diễn đạt + number guard; recommendation: dataset + câu dẫn mẫu; out_of_scope: câu mẫu.
  */
 /** Các bước hiện khi đi đường nhanh (code trả lời, không gọi LLM). */
+/** Hỏi số xu (không bắt "xu hướng"). */
+const COINS_ASK = /\b(bao nhieu xu|may xu|so xu|xu cua (minh|toi|em)|con xu|co xu khong|xu (con|hien co))\b/;
+
 const FAST_STEPS: Partial<Record<string, string[]>> = {
   recommendation: ['Ví đang đọc câu hỏi…', 'Đang tìm chỗ chi hợp túi tiền…', 'Đang so với ngân sách còn lại…'],
   write_action: ['Ví đang đọc câu hỏi…', 'Đang xem cách làm trong app…'],
@@ -141,10 +145,26 @@ export async function handleChat(
     const routeKind = isQuickReply(message) ? null : routeMessage(message, session.history);
     // Router: câu không cần function calling (chào, lệnh ghi, đổi ngân sách đọc được, gợi ý rõ ràng, ngoài phạm vi) →
     // trả lời ngay, không gọi LLM.
-    const fast = isQuickReply(message) ? null : fastReply(message, session.history, ctx, { agent: useAgent });
+    const asksCoins = !isQuickReply(message) && COINS_ASK.test(normalizeVN(message)) && routeKind !== 'care';
+    const fast = isQuickReply(message) || asksCoins ? null : fastReply(message, session.history, ctx, { agent: useAgent });
     // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
-    const simAsk = fast || isQuickReply(message) ? null : detectSimAsk(message);
-    if (simAsk) {
+    const simAsk = fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message);
+    if (asksCoins) {
+      // "Mình có bao nhiêu xu?": đọc số dư xu (QC 01/12), trước đây bị coi là ngoài phạm vi
+      status('Đang xem số xu của bạn…');
+      const coins = await deps.repo.groups.coinBalance(userId);
+      const inGroup = (await deps.repo.groups.getMembership(userId)) !== null;
+      out = {
+        reply:
+          `Bạn đang có ${coins.toLocaleString('vi-VN')} xu. ` +
+          (inGroup
+            ? 'Xu có thêm mỗi ngày cả nhóm giữ được chuỗi chung; dùng xu mua đồ cho thú nuôi hoặc tặng bạn trong nhóm ở màn Chuỗi chung.'
+            : 'Xu có được khi cùng bạn bè giữ chuỗi chung. Vào Cài đặt → Chuỗi chung để tạo hoặc tham gia nhóm nhé.'),
+        intent: 'financial_query',
+        recommendation_cards: null,
+        debug: { mode: 'fast', route: 'coins', usedLlm: false },
+      };
+    } else if (simAsk) {
       status('Ví đang đọc câu hỏi…');
       status(simAsk === 'whatif' ? 'Đang mô phỏng khoản chi này tới cuối kỳ…' : 'Đang mô phỏng chi tiêu tới cuối kỳ…');
       const s = await simReply(deps.repo, userId, simAsk, message);
