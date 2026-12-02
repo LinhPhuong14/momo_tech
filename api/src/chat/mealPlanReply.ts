@@ -1,5 +1,6 @@
 import { formatVND, type RecommendationCard } from '@app/shared';
 import { parseMoney } from '../lib/money';
+import { MEAL_COOK, MEAL_NOT_PLAN, MEAL_PAST, mealPlanShape, mealText } from '../lib/mealAsk';
 import { normalizeVN } from '../lib/text';
 import { MEAL_LABELS, planMeals, type MealPlan } from '../services/mealPlan';
 import { catalogCard, withVouchers } from '../services/recommendation';
@@ -16,34 +17,11 @@ import type { FinanceContext } from './context';
 /** Chưa đặt hạn mức Ăn uống và không nêu số tiền: lên kế hoạch ở mức vừa phải cho một người một ngày. */
 export const DEFAULT_DAY_BUDGET = 150_000;
 
-const MULTI_MEAL = String.raw`(ca ngay|mot ngay|1 ngay|ca 3 bua|3 bua|ba bua|cac bua|moi bua|tung bua|(bua )?sang (va )?(bua )?trua (va )?(bua )?(chieu (va )?)?(bua )?toi)`;
-const ASK_FOOD = String.raw`(an gi|an uong the nao|an uong sao|an uong ra sao|an the nao|an sao|nen an|goi y|sap xep|xep|chon mon|len lich)`;
-
-/** Chữ chỉ có nghĩa là xin kế hoạch ăn uống: "lên kế hoạch ăn uống", "lập kế hoạch cho các bữa ăn", "thực đơn". */
-const PLAN_WORDS: RegExp[] = [
-  /\b(ke hoach|lich an|lich trinh an|plan)( cho)?( viec)? (an uong|an|bua an|cac bua|ba bua|3 bua|do an|mon an|com nuoc)\b/,
-  /\bthuc don\b/,
-  /\bmeal ?plan\b/,
-  /\bmenu\b.{0,20}\b(an|bua|ngay)\b/,
-];
-/** Hỏi ăn gì cho nhiều bữa / cả ngày: "cả ngày nên ăn gì", "sắp xếp bữa sáng, trưa, tối". Dễ trùng câu kể chi hơn. */
-const MULTI_MEAL_ASK: RegExp[] = [
-  new RegExp(String.raw`\b${ASK_FOOD}\b.{0,30}\b${MULTI_MEAL}\b`),
-  new RegExp(String.raw`\b${MULTI_MEAL}\b.{0,30}\b${ASK_FOOD}\b`),
-  // "mai muốn ăn ba bữa đàng hoàng"
-  /\b(muon|can|phai|nen|de) an (du |ca )?(3|ba) bua\b/,
-];
-/** Câu về chuyện đã qua ("hôm qua ăn 3 bữa…") không phải xin kế hoạch. */
-const PAST = /\b(hom qua|hom kia|tuan truoc|thang truoc|ky truoc|vua roi|luc nay)\b/;
-/** Hỏi tiền đã chi ("hôm qua 3 bữa ăn hết bao nhiêu") hay tự nấu, đi chợ (gợi ý combo nấu ăn như cũ): không phải xin kế hoạch gọi món. */
-const NOT_PLAN = /\b(da chi|da tieu|het bao nhieu|ton bao nhieu|chi bao nhieu|tieu bao nhieu|chi het|tieu het|tu nau|nau an|nau com|di cho)\b/;
-
 export function isMealPlanAsk(message: string): boolean {
-  const n = normalizeVN(message).replace(/[,;.!?…]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!n || NOT_PLAN.test(n)) return false;
-  if (PLAN_WORDS.some((re) => re.test(n))) return true;
+  const shape = mealPlanShape(normalizeVN(message));
+  if (!shape.plan || shape.cook) return false;
   // "Ăn uống cả ngày hết 200k" là kể chi, không phải hỏi
-  return MULTI_MEAL_ASK.some((re) => re.test(n)) && !PAST.test(n) && !isSpendStatement(message);
+  return shape.strong || !isSpendStatement(message);
 }
 
 /**
@@ -51,8 +29,8 @@ export function isMealPlanAsk(message: string): boolean {
  * thay vì danh sách món rời (đường dự phòng khi không có agent).
  */
 export function mentionsMealPlan(message: string): boolean {
-  const n = normalizeVN(message).replace(/[,;.!?…]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return !NOT_PLAN.test(n) && !PAST.test(n) && /\b(ke hoach|thuc don|lich an|(3|ba) bua|cac bua|ca ngay|sang trua)\b/.test(n);
+  const n = mealText(normalizeVN(message));
+  return !MEAL_NOT_PLAN.test(n) && !MEAL_COOK.test(n) && !MEAL_PAST.test(n) && /\b(ke hoach|thuc don|lich an|(3|ba) bua|cac bua|ca ngay|sang trua)\b/.test(n);
 }
 
 const NUM_WORDS: Record<string, number> = { hai: 2, ba: 3, bon: 4, nam: 5, sau: 6 };

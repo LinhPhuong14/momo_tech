@@ -296,3 +296,8 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 - **Phương án:** voucher suy ra từ huy hiệu đã lưu, không thêm bảng mới. Mã ổn định theo người dùng và huy hiệu (băm một chiều, không lộ mã người dùng), đọc lại bao nhiêu lần cũng ra cùng mã.
   **Lý do:** không phải sửa schema của cả hai kho dữ liệu; huy hiệu đã lưu vĩnh viễn nên voucher cũng không mất.
 - **Chưa làm:** đây là ưu đãi minh hoạ, chưa nối kho voucher thật của MoMo, và chưa đánh dấu voucher đã dùng. Khi tích hợp, mã voucher do MoMo cấp lúc trao huy hiệu và trạng thái dùng lấy từ MoMo.
+
+## 2026-12-02 · Ý định chắc chắn đọc bằng luật, không hỏi model
+
+- **Phương án:** `classifyIntent` dùng thẳng kết quả luật, không gọi LLM, khi câu thuộc một trong các dạng: đầu tư/coin/vàng/thuế/vay (ngoài phạm vi), "nếu mua X thì sao" kèm số tiền và "dự báo cuối tháng" (tài chính, trả bằng mô phỏng), kế hoạch / thực đơn ăn uống nhiều bữa (gợi ý ăn uống), và câu về giao dịch, khoản chi, hạn mức, tái phân bổ, "vì sao chi nhiều" mà heuristic cũng xếp là tài chính. Câu khác vẫn để model phân loại. Bộ nhận câu kế hoạch ăn uống chuyển sang `lib/mealAsk.ts` để heuristic và router dùng chung.
+  **Lý do:** eval 01/12 với gpt-4o-mini đạt 88,7% (dưới ngưỡng 90%); cả 8 câu sai đều là câu luật đã đọc đúng nhưng model xếp "ngoài phạm vi" hoặc "xin gợi ý sản phẩm". Không câu nào có nhãn trong `eval/intents.jsonl` bị luật ghim sai (test kiểm). Bản mock đạt 100% intent và slot (trước là 95,8%); chưa chạy lại với OpenAI vì máy dev không có khoá API.

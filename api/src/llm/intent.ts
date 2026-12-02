@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CategoryKey } from '@app/shared';
+import { mealPlanShape } from '../lib/mealAsk';
 import { parseMoney } from '../lib/money';
 import { normalizeVN } from '../lib/text';
 import type { LlmGateway } from './gateway';
@@ -35,7 +36,7 @@ export function isQuickReply(text: string): boolean {
 const has = (s: string, words: string[]) => words.some((w) => new RegExp(`(^|[^a-z])${w}([^a-z]|$)`).test(s));
 
 const W = {
-  grocery: ['rau', 'rau cu', 'cu qua', 'thit', 'ca tuoi', 'ca hoi', 'trung', 'dau hu', 'dau phu', 'di cho', 'nau an', 'nau com', 'thuc pham', 'sieu thi', 'nguyen lieu'],
+  grocery: ['rau', 'rau cu', 'cu qua', 'thit', 'ca tuoi', 'ca hoi', 'trung', 'dau hu', 'dau phu', 'di cho', 'nau an', 'nau com', 'nau lau', 'thuc pham', 'sieu thi', 'nguyen lieu'],
   food: ['an gi', 'an o dau', 'an dau', 'uong gi', 'quan nao', 'quan an', 'mon gi', 'an trua', 'an toi', 'an sang', 'bua trua', 'bua toi', 'bua sang', 'dat do an', 'goi do an', 'pho', 'bun', 'com tam', 'lau', 'tra sua', 'an vat', 'nhau'],
   product: ['mua', 'mua gi', 'mua sam', 'qua', 'kem chong nang', 'son', 'shopee', 'tiktok', 'lazada', 'qua tang', 'ao', 'giay', 'my pham', 'san pham', 'do dung', 'tai nghe'],
   finance: ['ngan sach', 'con bao nhieu', 'con lai', 'da chi', 'chi tieu', 'chi nhieu', 'tieu', 'tiet kiem', 'vuot', 'thang nay', 'so du', 'streak', 'muc tieu', 'bao nhieu tien', 'tong', 'chi bao nhieu', 'het tien', 'du bao nhieu', 'tai phan bo', 'giao dich', 'khoan chi', 'du bao', 'de danh', 'danh dum', 'gui tiet kiem'],
@@ -76,6 +77,11 @@ export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
     return { intent: 'financial_query', intentType: null, maxBudget: parseMoney(text), categoryHint: categoryFromText(s), topic: 'overview' };
   }
   const money = parseMoney(text);
+  // "Lên kế hoạch ăn uống một ngày", "thực đơn 3 bữa với 150k": xin gợi ý ăn uống (chat/mealPlanReply.ts soạn ba bữa)
+  const meal = mealPlanShape(s);
+  if (meal.plan && !meal.cook) {
+    return { intent: 'recommendation_query', intentType: 'food', maxBudget: money, categoryHint: 'food', topic: null };
+  }
   const isGrocery = has(s, W.grocery);
   const isProduct = has(s, W.product);
   // "còn 200k tiền ăn…, gợi ý quán": xin gợi ý rõ ràng kèm "quán / tiền ăn / ăn uống" cũng là gợi ý món ăn (UAT 30/11)
@@ -115,6 +121,36 @@ export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
   return { intent: 'out_of_scope', intentType: null, maxBudget: null, categoryHint: null, topic: null };
 }
 
+// ───────── Luật chắc chắn: không hỏi LLM ─────────
+/**
+ * Câu về sổ chi tiêu của chính người dùng: giao dịch, khoản chi, tái phân bổ, hạn mức, "vì sao chi nhiều".
+ * Model nhỏ hay xếp các câu này là ngoài phạm vi (eval 01/12, gpt-4o-mini: "5 giao dịch gần nhất", "xoá giao dịch 50k
+ * hôm qua", "lần tái phân bổ gần nhất", "vì sao tuần này mua sắm nhiều thế").
+ */
+const LEDGER =
+  /\b(giao dich|khoan chi|tai phan bo|han muc|ngan sach|da chi|chi tieu|so du)\b|\b(vi sao|tai sao|sao)\b.{0,30}\b(chi|tieu|xai|mua sam)\b/;
+
+/**
+ * Ý định luật đọc chắc chắn hơn model, dùng thẳng mà không gọi LLM:
+ * - đầu tư, coin, vàng, thuế, vay → ngoài phạm vi (chính sách, không để model tự đổi);
+ * - "nếu mua giày 500k thì sao", "dự báo cuối tháng" → câu tài chính trả bằng mô phỏng (model hay hiểu "mua giày" là
+ *   xin gợi ý sản phẩm, "dự báo" là ngoài phạm vi);
+ * - kế hoạch / thực đơn ăn uống nhiều bữa → gợi ý ăn uống;
+ * - câu về giao dịch, hạn mức, tái phân bổ mà heuristic cũng xếp là tài chính → tài chính.
+ * Câu khác (diễn đạt lạ, teencode, ý định lẫn lộn) vẫn để model phân loại. Mọi câu có nhãn trong eval/intents.jsonl
+ * mà luật bắt được phải ra đúng nhãn (test/intentPins.test.ts).
+ */
+export function pinnedIntent(text: string): Omit<IntentResult, 'source'> | null {
+  const s = normalizeVN(text);
+  const h = classifyHeuristic(text);
+  if (INVEST.test(s)) return h;
+  if ((SIM_WHATIF.test(s) && parseMoney(text) !== null) || SIM_FORECAST.test(s)) return h;
+  const meal = mealPlanShape(s);
+  if (meal.plan && !meal.cook && h.intent === 'recommendation_query') return h;
+  if (h.intent === 'financial_query' && LEDGER.test(s)) return h;
+  return null;
+}
+
 // ───────── LLM ─────────
 const CAT = z.enum(['food', 'transport', 'shopping', 'entertainment', 'bills', 'other']);
 const LlmIntentSchema = z.object({
@@ -127,6 +163,8 @@ const LlmIntentSchema = z.object({
 export async function classifyIntent(llm: LlmGateway, text: string): Promise<IntentResult> {
   const quick = QUICK[normalizeVN(text)];
   if (quick) return { ...quick, source: 'quick_reply' };
+  const pinned = pinnedIntent(text);
+  if (pinned) return { ...pinned, source: 'heuristic' };
 
   const heuristic = classifyHeuristic(text);
   try {
