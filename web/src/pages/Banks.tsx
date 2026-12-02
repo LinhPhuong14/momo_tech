@@ -5,7 +5,8 @@ import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
-import { navigate } from '../router';
+import { goBack, navigate } from '../router';
+import { HOME_ROUTE } from '../app/routes';
 
 /**
  * /banks: liên kết tài khoản ngân hàng (BẢN MÔ PHỎNG). Luồng như thật: chọn ngân hàng → số tài khoản + tên chủ tài khoản →
@@ -53,6 +54,8 @@ export function Banks() {
     void load();
   }, [load]);
 
+  // Rời màn: về nơi vừa đến (tab Ngân hàng, Cài đặt, Tổng quan…), mở thẳng thì về trang chủ
+  const leave = () => goBack(HOME_ROUTE);
   const back = () => {
     if (step.kind === 'form') setStep({ kind: 'pick' });
     else if (step.kind === 'otp') setStep({ kind: 'form', bank: step.bank });
@@ -62,7 +65,7 @@ export function Banks() {
   if (!data)
     return (
       <div className="flex h-full flex-col">
-        <PageHeader title="Liên kết ngân hàng" back="/settings" />
+        <PageHeader title="Liên kết ngân hàng" onBack={leave} />
         <LoadState error={error} onRetry={() => void load()} what="tài khoản liên kết" />
       </div>
     );
@@ -136,7 +139,7 @@ export function Banks() {
   const full = data.linked.length >= data.maxLinks;
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Liên kết ngân hàng" back="/settings" />
+      <PageHeader title="Liên kết ngân hàng" onBack={leave} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-10 pt-4">
         <section className="band rise-in rounded-panel p-4 text-white shadow-lift" style={{ '--i': 0 } as CSSProperties} aria-labelledby="total-h">
           <div className="flex items-center justify-between">

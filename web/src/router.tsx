@@ -35,10 +35,21 @@ export function usePath(): string {
 
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   if (to === snapshot()) return;
-  if (opts.replace) window.history.replaceState({}, '', to);
-  else window.history.pushState({}, '', to);
+  // Ghi màn vừa rời vào bước mới để nút quay lại về đúng nơi người dùng đến (goBack)
+  if (opts.replace) window.history.replaceState({ from: (window.history.state as { from?: string } | null)?.from }, '', to);
+  else window.history.pushState({ from: snapshot() }, '', to);
   window.dispatchEvent(new PopStateEvent('popstate'));
   if (!opts.replace) window.scrollTo(0, 0);
+}
+
+/**
+ * Nút quay lại ở đầu màn: về màn trước trong app nếu người dùng đi từ đó tới (giống nút Back của điện thoại), mở thẳng
+ * bằng đường dẫn thì về `fallback`. Trước đây màn Liên kết ngân hàng luôn về Cài đặt, kể cả khi đi từ tab Ngân hàng.
+ */
+export function goBack(fallback: string) {
+  const from = (window.history.state as { from?: string } | null)?.from;
+  if (from && from.startsWith('/') && from !== snapshot()) window.history.back();
+  else navigate(fallback, { replace: true });
 }
 
 /** Chuyển trang ngay khi render (dùng cho guard đăng nhập). */

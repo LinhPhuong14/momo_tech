@@ -21,7 +21,8 @@ import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { Vi } from '../components/Vi';
-import { navigate } from '../router';
+import { goBack, navigate } from '../router';
+import { HOME_ROUTE } from '../app/routes';
 
 /**
  * /transfer: chuyển / nhận tiền MÔ PHỎNG để xem một khoản thu chi mới được ghi và xếp nhãn ra sao. Trong lúc nhập, Ví gợi
@@ -402,7 +403,7 @@ export function Transfer() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Chuyển tiền" back="/settings" />
+      <PageHeader title="Chuyển tiền" onBack={() => goBack(HOME_ROUTE)} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-10 pt-4">
         <p className="flex items-start gap-2 rounded-well bg-well px-3 py-2.5 text-[13.5px] leading-snug text-body">
           <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-primary" />
