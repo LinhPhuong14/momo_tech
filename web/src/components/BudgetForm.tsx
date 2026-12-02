@@ -19,7 +19,7 @@ interface Row {
   priority: Priority;
   /** Chuỗi người dùng gõ; chỉ đổi sang số lúc lưu. */
   raw: string;
-  /** Danh mục vừa thêm trong lần sửa này (chưa lưu) thì bỏ được. */
+  /** Mục chi vừa thêm trong lần sửa này (chưa lưu) thì bỏ được. */
   isNew: boolean;
 }
 
@@ -49,16 +49,16 @@ export function digitsOf(raw: string): string {
   return raw.replace(/[٠-٩۰-۹]/g, (c) => String((c.charCodeAt(0) & 0xf) % 10)).replace(/\D/g, '');
 }
 
-/** Câu lỗi dưới ô số tiền; null là hợp lệ (để trống = không theo dõi danh mục này). */
+/** Câu lỗi dưới ô số tiền; null là hợp lệ (để trống = không theo dõi mục chi này). */
 export function amountError(raw: string): string | null {
   const p = parseAmount(raw);
   if (p === null) return null;
   if (p === 'invalid') {
     const d = digitsOf(raw);
-    return d.length > 10 || Number(d) > LIMIT_MAX ? `Tối đa ${formatVND(LIMIT_MAX)} mỗi danh mục.` : INVALID;
+    return d.length > 10 || Number(d) > LIMIT_MAX ? `Tối đa ${formatVND(LIMIT_MAX)} mỗi mục chi.` : INVALID;
   }
   if (p < LIMIT_MIN) return `Tối thiểu ${formatVND(LIMIT_MIN)}. Để trống nếu không theo dõi mục này.`;
-  if (p > LIMIT_MAX) return `Tối đa ${formatVND(LIMIT_MAX)} mỗi danh mục.`;
+  if (p > LIMIT_MAX) return `Tối đa ${formatVND(LIMIT_MAX)} mỗi mục chi.`;
   return null;
 }
 
@@ -99,7 +99,7 @@ function readDraft(key: string | undefined): Record<string, { raw: string; prior
   }
 }
 
-/** Form ngân sách theo danh mục (US-02): dùng ở onboarding bước 2 và /budget/setup. Tự cuộn, nút lưu dính đáy. */
+/** Form ngân sách theo mục chi (US-02): dùng ở onboarding bước 2 và /budget/setup. Tự cuộn, nút lưu dính đáy. */
 export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro, draftKey }: Props) {
   const [rows, setRows] = useState<Row[]>(() => {
     const draft = readDraft(draftKey);
@@ -204,7 +204,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
                     <button
                       type="button"
                       onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
-                      aria-label={`Bỏ danh mục ${r.label}`}
+                      aria-label={`Bỏ mục chi ${r.label}`}
                       className="grid h-9 w-9 place-items-center rounded-full text-body hover:bg-well"
                     >
                       <Icon name="x" size={18} />
@@ -243,7 +243,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
             onClick={() => setAdding(true)}
             className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-well border border-dashed border-primary/40 bg-white text-[15px] font-bold text-primary hover:bg-blush"
           >
-            <Icon name="plus" size={18} /> Thêm danh mục
+            <Icon name="plus" size={18} /> Thêm mục chi
           </button>
         )}
 
@@ -283,7 +283,7 @@ export function BudgetForm({ items, submitLabel, busy, onSubmit, onCancel, intro
   );
 }
 
-/** Thêm danh mục tự tạo: tên + icon từ preset (US-02 rule 2). */
+/** Thêm mục chi tự tạo: tên + icon từ preset (US-02 rule 2). */
 function AddCategory({ labels, onAdd, onCancel }: { labels: string[]; onAdd: (label: string, icon: CustomCategoryIcon) => void; onCancel: () => void }) {
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<CustomCategoryIcon>('tag');
@@ -291,16 +291,16 @@ function AddCategory({ labels, onAdd, onCancel }: { labels: string[]; onAdd: (la
 
   const add = () => {
     const label = name.trim();
-    if (!label) return setError('Vui lòng nhập tên danh mục');
-    if (label.length > 40) return setError('Tên danh mục tối đa 40 ký tự');
-    if (labels.some((l) => l.toLocaleLowerCase('vi') === label.toLocaleLowerCase('vi'))) return setError('Đã có danh mục này');
+    if (!label) return setError('Vui lòng nhập tên mục chi');
+    if (label.length > 40) return setError('Tên mục chi tối đa 40 ký tự');
+    if (labels.some((l) => l.toLocaleLowerCase('vi') === label.toLocaleLowerCase('vi'))) return setError('Đã có mục chi này');
     onAdd(label, icon);
   };
 
   return (
     <div className="sheet-in mt-3 rounded-panel bg-white p-4 shadow-panel">
       <label htmlFor="new-cat" className="text-[13px] font-semibold text-body">
-        Tên danh mục
+        Tên mục chi
       </label>
       <input
         id="new-cat"

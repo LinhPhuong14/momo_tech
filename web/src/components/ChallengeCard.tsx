@@ -113,7 +113,7 @@ function Offer({ c, busy, onAct }: { c: WeeklyChallenge; busy: string | null; on
             onClick={() => onAct('swap')}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-well px-3 text-[14px] font-semibold text-primary hover:bg-blush disabled:opacity-60"
           >
-            <Icon name="refresh" size={16} /> {busy === 'swap' ? 'Đang đổi…' : 'Đổi danh mục'}
+            <Icon name="refresh" size={16} /> {busy === 'swap' ? 'Đang đổi…' : 'Đổi mục chi'}
           </button>
         )}
         <button disabled={!!busy} onClick={() => onAct('skip')} className="min-h-[44px] rounded-well px-3 text-[14px] font-semibold text-body hover:bg-well disabled:opacity-60">
@@ -158,7 +158,7 @@ function Progress({ c }: { c: WeeklyChallenge }) {
                   <span className={`cell-in block w-full rounded-[6px] ${v > c.target / 7 ? 'bg-gold' : 'bg-primary/70'}`} style={{ height: `${Math.max(8, (v / peak) * 100)}%`, '--i': i } as CSSProperties} />
                 )}
               </span>
-              <span className={`text-[11px] font-semibold ${i === todayIdx ? 'text-primary' : 'text-body'}`}>{DOW[i]}</span>
+              <span className={`text-[12px] font-semibold ${i === todayIdx ? 'text-primary' : 'text-body'}`}>{DOW[i]}</span>
             </li>
           );
         })}
@@ -169,7 +169,7 @@ function Progress({ c }: { c: WeeklyChallenge }) {
             ? `Đã vượt ${formatVND(-left)}, tuần này chưa đạt. ${c.days_left} ngày còn lại cứ giữ ${c.label} thấp để không ảnh hưởng ngân sách tháng, tuần sau Ví đề xuất mức mới.`
             : `Đã vượt ${formatVND(-left)}. Tuần sau thử lại với mức mới nhé.`
           : c.days_left > 0
-            ? `Còn ${formatVND(left)} cho ${c.days_left} ngày, khoảng ${formatVND(Math.floor(left / c.days_left / 1000) * 1000)} mỗi ngày.`
+            ? `Còn ${formatVND(left)} cho ${c.days_left} ngày, tức ${formatVND(Math.floor(left / c.days_left / 1000) * 1000)} mỗi ngày.`
             : 'Tuần đã kết thúc, kết quả sẽ có ở lần mở app tới.'}
       </p>
     </>

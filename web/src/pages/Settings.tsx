@@ -18,7 +18,7 @@ import { getSession } from '../session';
  * Gom các việc không làm hằng ngày: ngân sách, lịch sử, nhập CSV, mục tiêu ngày, xem lại hướng dẫn, đăng xuất.
  */
 export function Settings() {
-  const { user, dash, streak, refresh, toast, logout } = useApp();
+  const { user, dash, streak, refresh, toast, logout, openBudget } = useApp();
   const [csv, setCsv] = useState<{ budget: BudgetResponse | null; error: string | null } | null>(null);
   const email = getSession()?.user?.email;
   const name = user?.name ?? 'Bạn';
@@ -45,7 +45,7 @@ export function Settings() {
   if (csv) {
     return (
       <div className="flex h-full flex-col">
-        <PageHeader title="Nhập giao dịch từ CSV" onBack={() => setCsv(null)} />
+        <PageHeader title="Nhập khoản chi từ CSV" onBack={() => setCsv(null)} />
         {csv.budget ? (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-4">
             <CsvImport
@@ -56,12 +56,12 @@ export function Settings() {
               onImported={async (r) => {
                 await refresh();
                 setCsv(null);
-                toast(`Đã nhập ${r.added.toLocaleString('vi-VN')} giao dịch${r.skipped ? `, bỏ qua ${r.skipped.toLocaleString('vi-VN')} dòng đã có` : ''}`, 'ok', { label: 'Xem', onClick: () => navigate(r.months.length === 1 && r.months[0] !== dash?.month ? `/transactions?month=${r.months[0]}` : '/transactions') });
+                toast(`Đã nhập ${r.added.toLocaleString('vi-VN')} khoản${r.skipped ? `, bỏ qua ${r.skipped.toLocaleString('vi-VN')} dòng đã có` : ''}`, 'ok', { label: 'Xem', onClick: () => navigate(r.months.length === 1 && r.months[0] !== dash?.month ? `/transactions?month=${r.months[0]}` : '/transactions') });
               }}
             />
           </div>
         ) : (
-          <LoadState error={csv.error} onRetry={() => void openCsv()} what="danh mục ngân sách" />
+          <LoadState error={csv.error} onRetry={() => void openCsv()} what="các mục chi" />
         )}
       </div>
     );
@@ -85,29 +85,28 @@ export function Settings() {
         </Link>
 
         <Group title="Ngân sách và chi tiêu">
-          <Item href="/budget/setup" icon="settings" label="Ngân sách kỳ này" hint={dash ? `${periodLabel(dash.month, dash.period?.payday)} · ${formatVND(dash.totalLimit)}` : undefined} />
+          <Item onClick={openBudget} icon="settings" label="Ngân sách tháng này" hint={dash ? `${periodLabel(dash.month, dash.period?.payday)} · ${formatVND(dash.totalLimit)}` : undefined} />
           <PaydayItem
             payday={dash?.period?.payday ?? 1}
             onChange={async (p) => {
               try {
                 await api.updatePayday(p);
                 await refresh();
-                toast(p === 1 ? 'Ngân sách tính theo tháng dương lịch' : `Kỳ ngân sách bắt đầu từ ngày ${p} hằng tháng`, 'ok');
+                toast(p === 1 ? 'Ngân sách tính theo tháng dương lịch' : `Tháng ngân sách bắt đầu từ ngày ${p} hằng tháng`, 'ok');
               } catch (e) {
                 toast((e as Error).message, 'warn');
               }
             }}
           />
-          <Item icon="bank" tone="gold" label="Tôi vừa nhận lương" hint="Bắt đầu kỳ ngân sách mới từ hôm nay" onClick={() => setPaid(true)} />
-          <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Gợi ý ngân sách kỳ lương sau" hint="Dựa trên số tiền bạn đã chi" />
-          <Item href="/simulate" icon="trend" tone="mint" label="Xem trước cuối kỳ lương" hint="Thử xem một khoản chi lớn ảnh hưởng thế nào" />
+          <Item icon="gift" tone="gold" label="Mình vừa nhận lương" hint="Bắt đầu tháng ngân sách mới từ hôm nay" onClick={() => setPaid(true)} />
+          <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Gợi ý ngân sách tháng sau" hint="Dựa trên số tiền bạn đã chi" />
           <Item href="/transactions" icon="receipt" tone="neutral" label="Lịch sử giao dịch" hint="Xem, sửa hoặc xoá khoản chi" />
           <Item onClick={() => void openCsv()} icon="upload" tone="neutral" label="Nhập khoản chi từ file Excel (.csv)" hint="Xem trước rồi mới nhập, có file mẫu" />
           <Item
             href="/streak"
             icon="flame"
             tone="gold"
-            label="Mục tiêu chi mỗi ngày"
+            label="Mức chi mỗi ngày"
             hint={streak?.daily_goal != null ? `${formatVND(streak.daily_goal)}${streak.goal_overridden ? ' · bạn tự đặt' : ' · tự tính'}` : 'Cần đặt ngân sách trước'}
           />
         </Group>
@@ -129,7 +128,6 @@ export function Settings() {
             label="Xem lại hướng dẫn"
             hint="4 gợi ý ngắn trên màn Tổng quan"
           />
-          <Item href="/chat" icon="chat" tone="mint" label="Hỏi trợ lý Ví" hint="Hỏi về ngân sách bằng tiếng Việt" />
           <Item onClick={() => setMemory(true)} icon="book" tone="blush" label="Ví ghi nhớ" hint="Những điều bạn nhờ Ví nhớ khi trò chuyện" />
         </Group>
 
@@ -158,8 +156,8 @@ export function Settings() {
             const d = (x: string) => `${x.slice(8, 10)}/${x.slice(5, 7)}`;
             toast(
               r.changed
-                ? `Kỳ mới ${d(r.period_start)} → ${d(r.period_end)}${r.budget_copied ? ', giữ các mức ngân sách cũ' : ''}`
-                : 'Kỳ hiện tại đã bắt đầu từ hôm nay rồi',
+                ? `Tháng mới ${d(r.period_start)} → ${d(r.period_end)}${r.budget_copied ? ', giữ các mức ngân sách cũ' : ''}`
+                : 'Tháng ngân sách này đã bắt đầu từ hôm nay rồi',
               'ok',
             );
           }}
@@ -246,17 +244,17 @@ function PaidTodaySheet({ onClose, onDone }: { onClose: () => void; onDone: (r: 
   const now = new Date(Date.now() + 7 * 3600_000);
   const today = `${String(now.getUTCDate()).padStart(2, '0')}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
   return (
-    <SheetFrame title="Tôi vừa nhận lương" onClose={onClose}>
+    <SheetFrame title="Mình vừa nhận lương" onClose={onClose}>
       <ul className="mt-3 space-y-2.5 text-[14.5px] leading-snug text-heading">
         <li className="flex gap-2.5">
           <Icon name="calendar" size={18} className="mt-0.5 shrink-0 text-primary" />
           <span>
-            Kỳ ngân sách mới bắt đầu từ <b className="num">hôm nay ({today})</b>.
+            Tháng ngân sách mới bắt đầu từ <b className="num">hôm nay ({today})</b>.
           </span>
         </li>
         <li className="flex gap-2.5">
           <Icon name="receipt" size={18} className="mt-0.5 shrink-0 text-primary" />
-          <span>Các khoản chi trước hôm nay được tính vào kỳ trước.</span>
+          <span>Các khoản chi trước hôm nay được tính vào tháng trước.</span>
         </li>
         <li className="flex gap-2.5">
           <Icon name="settings" size={18} className="mt-0.5 shrink-0 text-primary" />
@@ -291,7 +289,7 @@ function PaidTodaySheet({ onClose, onDone }: { onClose: () => void; onDone: (r: 
           }}
           className="press min-h-[48px] flex-[1.4] rounded-full bg-primary text-[15px] font-bold text-white disabled:opacity-60"
         >
-          {busy ? 'Đang bắt đầu…' : 'Bắt đầu kỳ mới'}
+          {busy ? 'Đang bắt đầu…' : 'Bắt đầu tháng mới'}
         </button>
       </div>
     </SheetFrame>
@@ -313,14 +311,14 @@ function PaydayItem({ payday, onChange }: { payday: number; onChange: (p: number
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold text-heading">Ngày nhận lương</span>
-        <span className="block truncate text-[12.5px] text-body">Ví tính ngân sách từ ngày này mỗi tháng</span>
+        <span className="block text-[13px] leading-snug text-body">Ví tính ngân sách từ ngày này mỗi tháng</span>
       </span>
       <span className={`num shrink-0 text-[14px] font-semibold ${busy ? 'text-body' : 'text-primary'}`} aria-hidden>
         {busy ? 'Đang lưu…' : value}
       </span>
       <Icon name="chevron-down" size={18} className="-ml-1.5 shrink-0 text-body" />
       <select
-        aria-label="Ngày nhận lương: ngân sách, mục tiêu ngày và chuỗi ngày tính từ ngày này mỗi tháng"
+        aria-label="Ngày nhận lương: ngân sách, mức chi mỗi ngày và chuỗi ngày tính từ ngày này mỗi tháng"
         value={payday}
         disabled={busy}
         onChange={async (e) => {
@@ -368,7 +366,8 @@ function Item({ icon, label, hint, href, onClick, tone = 'blush' }: { icon: stri
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold text-heading">{label}</span>
-        {hint && <span className="num block truncate text-[12.5px] text-body">{hint}</span>}
+        {/* Dòng phụ xuống dòng thay vì cắt "…" (QC bắt bẻ 01/12, NT-016) */}
+        {hint && <span className="num block text-[13px] leading-snug text-body">{hint}</span>}
       </span>
       <Icon name="chevron-right" size={18} className="shrink-0 text-body" />
     </>

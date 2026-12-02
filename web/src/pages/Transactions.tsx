@@ -15,7 +15,7 @@ import { navigate, useLocation } from '../router';
 import { MonthSwitch } from './Dashboard';
 
 /**
- * /transactions: lịch sử khoản chi theo tháng, nhóm theo ngày, lọc theo danh mục.
+ * /transactions: lịch sử khoản chi theo tháng, nhóm theo ngày, lọc theo mục chi.
  * Tháng này: chạm một khoản để sửa hoặc xoá (xoá có Hoàn tác). Tháng đã qua chỉ để xem (FLOW 2.3).
  */
 export function Transactions() {
@@ -98,7 +98,7 @@ export function Transactions() {
             </p>
           )}
           {cats.length > 1 && (
-            <div className="scroll-fade-x no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Lọc theo danh mục">
+            <div className="scroll-fade-x no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Lọc theo mục chi">
               <Chip active={!filter} onClick={() => setFilter(null)}>
                 Tất cả
               </Chip>
@@ -134,7 +134,7 @@ export function Transactions() {
         )}
 
         {!shown ? (
-          <LoadState error={error} onRetry={() => void load()} what="giao dịch" />
+          <LoadState error={error} onRetry={() => void load()} what="khoản chi" />
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center px-8 py-12 text-center">
             <Vi mood="calm" size={96} labelled={false} />
@@ -254,11 +254,11 @@ function Row({ t, onEdit, fresh = false }: { t: TransactionView; onEdit?: () => 
         {(sub || src) && (
           <span className="flex items-center gap-1.5 truncate text-[12.5px] text-body">
             {src === 'voice' && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-blush px-1.5 py-px text-[11px] font-semibold text-primary">
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-blush px-1.5 py-px text-[12px] font-semibold text-primary">
                 <Icon name="mic" size={11} /> Giọng nói
               </span>
             )}
-            {src === 'photo' && <span className="shrink-0 rounded-full bg-well px-1.5 py-px text-[11px] font-semibold text-heading">Ảnh hoá đơn</span>}
+            {src === 'photo' && <span className="shrink-0 rounded-full bg-well px-1.5 py-px text-[12px] font-semibold text-heading">Ảnh hoá đơn</span>}
             <span className="truncate">{sub}</span>
           </span>
         )}
@@ -268,7 +268,7 @@ function Row({ t, onEdit, fresh = false }: { t: TransactionView; onEdit?: () => 
   );
   const cls = `flex w-full items-center gap-3 px-4 py-3 text-left ${fresh ? 'bg-mintsoft/60' : ''}`;
   return onEdit ? (
-    <button onClick={onEdit} aria-label={`Sửa ${title} ${formatVND(t.amount)}`} className={`${cls} transition-colors duration-150 hover:bg-well/70 active:bg-well`}>
+    <button onClick={onEdit} aria-label={`Sửa khoản ${title} ${formatVND(t.amount)}, ngày ${t.date.slice(8, 10)}/${t.date.slice(5, 7)}`} className={`${cls} transition-colors duration-150 hover:bg-well/70 active:bg-well`}>
       {body}
     </button>
   ) : (

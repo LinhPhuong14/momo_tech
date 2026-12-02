@@ -86,7 +86,7 @@ export function moodOf(input: MoodInput): MoodResult {
 
   const streak = input.streakDays ?? 0;
   if (streak > 0 && streak >= (input.celebrateFrom ?? CELEBRATE_MIN_STREAK)) {
-    return { mood: 'celebrate', focus: null, line: `${streak} ngày liền chi đúng mục tiêu. Giữ phong độ nhé!` };
+    return { mood: 'celebrate', focus: null, line: `${streak} ngày liền chi trong mức. Giữ phong độ nhé!` };
   }
 
   // Không còn mục nào đáng lo nhưng chưa hẳn "xanh" (QC 01/12): nói đúng tình hình thay vì trấn an chung chung.
@@ -99,15 +99,17 @@ export function moodOf(input: MoodInput): MoodResult {
   const watch = fast[0] ?? warn[0];
   const left = input.totalLimit !== undefined && input.totalSpent !== undefined && input.totalLimit > 0 ? Math.max(0, input.totalLimit - input.totalSpent) : null;
   if (watch) {
-    const why = fast[0] ? 'đang chi nhanh hơn nhịp của kỳ' : 'đã qua 70% hạn mức';
-    return { mood: 'calm', focus: watch, line: `${watch.label} ${why}, còn ${formatVND(Math.max(0, watch.remaining ?? 0))}. Để ý chút nhé.` };
+    // Nét mặt vẫn thảnh thơi (chưa mục nào chạm 90%) nên câu nói cũng phải bình tĩnh, không nghe như báo động
+    // (QC bắt bẻ 01/12, NT-034); bỏ từ khó "nhịp của kỳ".
+    const why = fast[0] ? 'đang chi hơi nhanh' : 'đã dùng hơn 70%';
+    return { mood: 'calm', focus: watch, line: `${watch.label} ${why}, còn ${formatVND(Math.max(0, watch.remaining ?? 0))}. Vẫn ổn, chỉ cần để ý chút.` };
   }
   if (fixedHigh) {
-    const tail = left !== null ? ` Các mục khác vẫn ổn, cả kỳ còn ${formatVND(left)}.` : '';
+    const tail = left !== null ? ` Các mục khác vẫn ổn, tháng này còn ${formatVND(left)}.` : '';
     return { mood: 'calm', focus: null, line: `${fixedHigh.label} đã dùng ${Math.round(pct(fixedHigh) * 100)}% (chi cố định, bình thường).${tail}` };
   }
   if (left !== null) return { mood: 'calm', focus: null, line: `Mọi thứ vẫn xanh, tháng này còn ${formatVND(left)}.` };
   // Chưa đặt hạn mức nào: không có gì để "xanh", Ví mời đặt ngân sách thay vì trấn an sai.
-  if (cats.length === 0) return { mood: 'calm', focus: null, line: 'Chưa có ngân sách tháng này. Đặt hạn mức để mình canh giúp nhé!' };
+  if (cats.length === 0) return { mood: 'calm', focus: null, line: 'Chưa có ngân sách tháng này. Đặt ngân sách để mình canh giúp nhé!' };
   return { mood: 'calm', focus: null, line: 'Mọi thứ vẫn xanh. Thong thả nhé!' };
 }

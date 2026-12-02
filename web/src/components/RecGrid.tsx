@@ -19,7 +19,7 @@ export function RecGrid({ cards }: { cards: RecommendationCard[] }) {
 }
 
 function PlatformBadge({ name }: { name: string }) {
-  return <span className="absolute right-2 top-2 max-w-[calc(100%-16px)] truncate rounded-full bg-white/95 px-2 py-0.5 text-[11.5px] font-semibold text-heading shadow-panel">{name}</span>;
+  return <span className="absolute right-2 top-2 max-w-[calc(100%-16px)] truncate rounded-full bg-white/95 px-2 py-0.5 text-[12px] font-semibold text-heading shadow-panel">{name}</span>;
 }
 
 function RecTile({ card }: { card: RecommendationCard }) {
@@ -48,7 +48,7 @@ function RecTile({ card }: { card: RecommendationCard }) {
                 <Icon name="star" size={13} className="text-warning" /> {card.rating.toFixed(1)}
               </span>
             ) : null}
-            {card.tag && <span className="rounded-full bg-well px-2 py-0.5 text-[11.5px] font-semibold text-body">{card.tag}</span>}
+            {card.tag && <span className="rounded-full bg-well px-2 py-0.5 text-[12px] font-semibold text-body">{card.tag}</span>}
           </div>
         )}
         <span className="mt-auto inline-flex items-center gap-1 pt-2.5 text-[13px] font-bold text-primary group-hover:text-accent">
@@ -64,7 +64,7 @@ function ComboTile({ card }: { card: RecommendationCard }) {
     <div className="rounded-panel bg-white p-4 shadow-panel">
       <div className="flex items-start justify-between gap-2">
         <p className="text-[15px] font-bold text-heading">{card.name}</p>
-        {card.tag && <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[11.5px] font-semibold text-success">{card.tag}</span>}
+        {card.tag && <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[12px] font-semibold text-success">{card.tag}</span>}
       </div>
       <ul className="mt-2 divide-y divide-line">
         {card.combo_items?.map((i) => (

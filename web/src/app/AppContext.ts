@@ -21,6 +21,8 @@ export interface AppState {
   /** Toast cho màn kế tiếp: gọi ngay trước navigate() (chuyển màn sẽ xoá toast đang hiện). */
   flash: ToastFn;
   openAdd: () => void;
+  /** Bảng sửa ngân sách tháng này (bước "Chốt ngân sách" của Hành trình). */
+  openBudget: () => void;
   logout: () => void;
 }
 

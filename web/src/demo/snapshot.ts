@@ -166,7 +166,7 @@ export const SNAPSHOT: Record<'demo1' | 'demo2', Omit<DashboardResponse, 'month'
 
 export const DEMO_USERS = {
   demo1: { name: 'Minh Anh', scene: 'Đang chi quá tay', hint: 'Thêm 390.000đ vào Ăn uống để thấy Ví lo lắng và gợi ý chuyển bớt tiền từ mục khác.' },
-  demo2: { name: 'Quang Huy', scene: 'Đang giữ chuỗi ngày', hint: '6 ngày liền chi đúng mục tiêu, Ví đang ăn mừng.' },
+  demo2: { name: 'Quang Huy', scene: 'Đang giữ chuỗi ngày', hint: '6 ngày liền chi trong mức, Ví đang ăn mừng.' },
 } as const;
 
 /** Streak theo seed, chỉ dùng khi chạy bản dựng sẵn (API không phản hồi). Online lấy từ GET /api/streak. */

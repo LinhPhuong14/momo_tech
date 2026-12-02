@@ -75,7 +75,7 @@ export function MemoryChangeCard({ proposal: p, state, note, canReply = false, o
             {state === 'applied' ? (add ? 'Đã nhớ · xem ở Cài đặt → Ví ghi nhớ' : 'Đã quên') : state === 'cancelled' ? 'Đã huỷ' : (note ?? 'Thẻ đã hết hạn')}
           </p>
         )}
-        {open && canReply && <p className="mt-1.5 text-center text-[11.5px] text-body">Hoặc trả lời "đồng ý" / "thôi"</p>}
+        {open && canReply && <p className="mt-1.5 text-center text-[12px] text-body">Hoặc trả lời "đồng ý" / "thôi"</p>}
       </footer>
     </section>
   );

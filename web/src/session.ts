@@ -20,6 +20,8 @@ export interface Session {
 const TOKEN = 'token';
 const USER = 'user';
 const DEMO_COPY = 'demo_session';
+/** Phiên đang dùng là tài khoản demo (bản sao dữ liệu mẫu): Tổng quan hiện chip "Bản thử" để đổi tài khoản. */
+const DEMO_FLAG = 'demo';
 /** Lần đọc gần nhất vừa bỏ một token đã hết hạn: trang đăng nhập nói rõ "phiên đã hết hạn". */
 let dropped = false;
 export const sessionJustExpired = () => dropped;
@@ -59,13 +61,16 @@ export function getSession(): Session | null {
 }
 
 /** persist = true: lưu localStorage và xoá phiên tab cũ để không bị nó che. */
-export function saveSession(token: string, user: SessionUser | null, persist: boolean) {
+export function saveSession(token: string, user: SessionUser | null, persist: boolean, demo = false) {
   const store = persist ? localStorage : sessionStorage;
   if (persist) {
     sessionStorage.removeItem(TOKEN);
     sessionStorage.removeItem(USER);
+    sessionStorage.removeItem(DEMO_FLAG);
   }
   store.setItem(TOKEN, token);
+  if (demo) store.setItem(DEMO_FLAG, '1');
+  else store.removeItem(DEMO_FLAG);
   if (user) store.setItem(USER, JSON.stringify(user));
   else store.removeItem(USER);
   if (persist) localStorage.removeItem(DEMO_COPY);
@@ -87,6 +92,7 @@ export function adoptDemoSession(): boolean {
     return false;
   }
   sessionStorage.setItem(TOKEN, copy.token);
+  sessionStorage.setItem(DEMO_FLAG, '1');
   if (copy.user) sessionStorage.setItem(USER, JSON.stringify(copy.user));
   return true;
 }
@@ -101,6 +107,15 @@ export function clearSession() {
   for (const s of [sessionStorage, localStorage]) {
     s.removeItem(TOKEN);
     s.removeItem(USER);
+    s.removeItem(DEMO_FLAG);
   }
   localStorage.removeItem(DEMO_COPY);
+  // Số tài khoản đủ mà màn Chuyển tiền nhớ trên máy này: đăng xuất là xoá, người sau không thấy
+  localStorage.removeItem('vi.transfer.accounts');
+}
+
+/** Phiên của tab này (hoặc phiên lưu lâu) là tài khoản demo. */
+export function isDemoSession(): boolean {
+  const store = sessionStorage.getItem(TOKEN) ? sessionStorage : localStorage;
+  return store.getItem(DEMO_FLAG) === '1';
 }

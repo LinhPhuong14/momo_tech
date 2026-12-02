@@ -76,7 +76,7 @@ export function ViAvatar({
             Trình duyệt này chưa hỗ trợ nhận dạng giọng nói. Dùng Chrome hoặc Edge, hoặc gõ câu hỏi ở chế độ chat.
           </p>
         )}
-        <p className="max-w-[300px] text-[11.5px] leading-snug text-body">
+        <p className="max-w-[300px] text-[12px] leading-snug text-body">
           Giọng nói được trình duyệt chuyển thành chữ, có thể qua máy chủ nhận dạng của trình duyệt. Không đọc số tài khoản hay mật khẩu.
         </p>
       </div>

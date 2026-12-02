@@ -12,14 +12,14 @@ import { VoucherList } from '../components/VoucherCard';
 import { Vi } from '../components/Vi';
 import { Link, navigate, useLocation } from '../router';
 
-/** Danh mục có gợi ý: Ăn uống, Mua sắm có danh sách tuyển; Giải trí, Di chuyển có link nền tảng (api/src/services/platformLinks.ts). */
+/** Mục chi có gợi ý: Ăn uống, Mua sắm có danh sách tuyển; Giải trí, Di chuyển có link nền tảng (api/src/services/platformLinks.ts). */
 export const SUGGEST_KEYS: readonly CategoryKey[] = ['food', 'shopping', 'entertainment', 'transport'];
 
 const parseBudget = (raw: string | null): number | null => (raw && /^\d{1,10}$/.test(raw) ? Number(raw) : null);
 
 /**
  * /suggestions?category=X&budget=Y: US-04 / FLOW 4.1–4.4. Vào từ tab Gợi ý, nút "Khám phá" trên Tổng quan,
- * hoặc màn tái phân bổ. Thiếu tham số: chọn Ăn uống (hoặc danh mục còn dư nhiều nhất), ngân sách = phần còn lại tháng này.
+ * hoặc màn tái phân bổ. Thiếu tham số: chọn Ăn uống (hoặc mục chi còn dư nhiều nhất), ngân sách = phần còn lại tháng này.
  */
 export function Suggestions() {
   const { dash, error, refresh } = useApp();
@@ -61,7 +61,7 @@ export function Suggestions() {
 
 function CategoryChips({ options, active }: { options: CategoryBudgetView[]; active: CategoryKey }) {
   return (
-    <div className="scroll-fade-x no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Chọn danh mục">
+    <div className="scroll-fade-x no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Chọn mục chi">
       {options.map((c) => {
         const on = c.key === active;
         return (
@@ -113,13 +113,13 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
         <div className="mt-4 flex flex-col items-center rounded-panel bg-white p-5 text-center shadow-panel">
           <Vi mood="worried" size={80} />
           <p className="mt-3 text-[16px] font-bold">Ngân sách {label} còn lại quá ít để gợi ý.</p>
-          <p className="mt-1 text-[14px] text-body">Thử tái phân bổ từ danh mục khác?</p>
+          <p className="mt-1 text-[14px] text-body">Thử chuyển bớt từ mục chi khác?</p>
           <div className="mt-4 w-full space-y-2">
             <button
               onClick={() => navigate(reallocationHref(category))}
               className="press min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
             >
-              Xem gợi ý tái phân bổ
+              Xem gợi ý bù phần vượt
             </button>
             <button
               onClick={() => navigate(HOME_ROUTE)}
@@ -176,13 +176,14 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
 }
 
 function NoBudget({ label }: { label: string }) {
+  const { openBudget } = useApp();
   return (
     <div className="mt-2 flex flex-col items-center rounded-panel bg-white p-5 text-center shadow-panel">
       <Vi mood="calm" size={80} />
       <p className="mt-3 text-[16px] font-bold">Chưa đặt ngân sách cho {label}</p>
-      <p className="mt-1 text-[14px] text-body">Đặt hạn mức để Ví gợi ý chỗ chi vừa túi tiền.</p>
+      <p className="mt-1 text-[14px] text-body">Đặt ngân sách để Ví gợi ý chỗ chi vừa túi tiền.</p>
       <button
-        onClick={() => navigate('/budget/setup')}
+        onClick={openBudget}
         className="press mt-4 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
       >
         Thiết lập ngân sách

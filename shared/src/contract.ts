@@ -391,10 +391,45 @@ export const STREAK_LADDERS: Record<StreakProfile, readonly number[]> = {
   recovering: [2, 4, 7, 14, 30],
 };
 export type StreakBadgeCode = `streak_${number}`;
+/** Voucher tặng theo huy hiệu: mốc càng xa giá trị càng cao (giảm tối đa, đơn tối thiểu), hạn 30 ngày từ ngày đạt. */
+export const BADGE_VOUCHER_TIERS: readonly { upTo: number; value: number; minSpend: number }[] = [
+  { upTo: 3, value: 10_000, minSpend: 50_000 },
+  { upTo: 7, value: 20_000, minSpend: 80_000 },
+  { upTo: 14, value: 30_000, minSpend: 120_000 },
+  { upTo: 30, value: 50_000, minSpend: 200_000 },
+  { upTo: Infinity, value: 80_000, minSpend: 300_000 },
+];
+export const BADGE_VOUCHER_DAYS = 30;
+export function badgeVoucherReward(days: number): { value: number; minSpend: number } {
+  const t = BADGE_VOUCHER_TIERS.find((x) => days <= x.upTo)!;
+  return { value: t.value, minSpend: t.minSpend };
+}
 export interface StreakBadge {
   code: StreakBadgeCode;
   days: number;
   earned_at: string;
+}
+/**
+ * Voucher tặng khi đạt huy hiệu chuỗi ngày: mỗi huy hiệu một voucher, mốc càng xa giá trị càng cao, hạn 30 ngày từ
+ * ngày đạt. `sample = true`: ưu đãi minh hoạ, chưa nối kho voucher thật của MoMo; web phải ghi rõ.
+ */
+export interface BadgeVoucher {
+  /** Mã hiển thị, ổn định theo người dùng và huy hiệu, vd "VN7-3FA9C1". */
+  code: string;
+  badge: StreakBadgeCode;
+  days: number;
+  /** Vd "Giảm 20.000đ khi trả bằng MoMo". */
+  title: string;
+  /** Số tiền giảm tối đa. */
+  value: number;
+  /** Đơn tối thiểu để dùng. */
+  min_spend: number;
+  /** Ngày đạt huy hiệu (YYYY-MM-DD, giờ VN). */
+  earned_at: string;
+  /** Hạn dùng (YYYY-MM-DD). */
+  expires: string;
+  expired: boolean;
+  sample: true;
 }
 /** GET /api/streak, PATCH /api/streak/goal. */
 export interface StreakResponse {
@@ -412,6 +447,8 @@ export interface StreakResponse {
   badges: StreakBadge[];
   /** Huy hiệu vừa đạt ở lần gọi này: web ăn mừng một lần. */
   just_earned: StreakBadgeCode[];
+  /** Voucher của các huy hiệu đã đạt, mới nhất trước (một voucher mỗi huy hiệu). */
+  vouchers: BadgeVoucher[];
   next_milestone: number | null;
   /** Hồ sơ của tuần này (đổi tối đa 1 lần/tuần, tính lại mỗi thứ hai). */
   profile: StreakProfile;

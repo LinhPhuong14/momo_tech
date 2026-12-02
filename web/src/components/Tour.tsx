@@ -137,7 +137,7 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
           {last ? (
             <span />
           ) : (
-            <button onClick={close} className="min-h-[40px] rounded-well px-2 text-[14px] font-semibold text-body hover:bg-well">
+            <button onClick={close} className="min-h-[44px] rounded-well px-3 text-[14px] font-semibold text-body hover:bg-well">
               Bỏ qua
             </button>
           )}
@@ -145,7 +145,7 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
             {i > 0 && (
               <button
                 onClick={() => setI((n) => n - 1)}
-                className="min-h-[40px] rounded-well border border-line bg-white px-3 text-[14px] font-bold text-heading hover:border-primary/40"
+                className="min-h-[44px] rounded-well border border-line bg-white px-3 text-[14px] font-bold text-heading hover:border-primary/40"
               >
                 Trước
               </button>
@@ -153,7 +153,7 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
             <button
               ref={nextRef}
               onClick={() => (last ? close() : setI((n) => n + 1))}
-              className="press min-h-[40px] rounded-well bg-primary px-4 text-[14px] font-bold text-white hover:bg-accent"
+              className="press min-h-[44px] rounded-well bg-primary px-4 text-[14px] font-bold text-white hover:bg-accent"
             >
               {last ? 'Bắt đầu dùng' : 'Tiếp'}
             </button>

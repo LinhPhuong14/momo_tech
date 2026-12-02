@@ -7,6 +7,7 @@ import { GroupGuardNotice, useGroupGuard } from './GroupGuard';
 import { todayVN } from '../demo/time';
 import { Icon } from './Icon';
 import { Vi } from './Vi';
+import { useBackToClose } from '../router';
 
 /** Bottom sheet dùng chung cho /demo và app: thêm / sửa khoản chi (FLOW 2.2), gỡ phần vượt (FLOW 3.2–3.4). */
 
@@ -18,6 +19,7 @@ export function SheetFrame({ title, onClose, children }: { title: string; onClos
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, [onClose]);
+  useBackToClose(onClose);
   return (
     <div className="absolute inset-0 z-40 flex flex-col justify-end">
       <button aria-label="Đóng" onClick={onClose} className="fade-in absolute inset-0 bg-heading/40" />
@@ -213,7 +215,7 @@ export function AddSheet({
           ))}
         </div>
         <fieldset className="mt-5">
-          <legend className="text-[13px] font-semibold text-body">Danh mục</legend>
+          <legend className="text-[13px] font-semibold text-body">Mục chi</legend>
           <div className="mt-2 grid grid-cols-3 gap-2">
             {options.map((c) => (
               <label
@@ -240,7 +242,7 @@ export function AddSheet({
           </div>
           {smart && suggested && !picked && category === suggested.key && (
             <p className="mt-2 text-[12.5px] font-semibold text-mintink" aria-live="polite">
-              Ví gợi ý {suggested.label} theo tên nơi / ghi chú. Chạm danh mục khác để đổi.
+              Ví gợi ý {suggested.label} theo tên nơi / ghi chú. Chạm mục chi khác để đổi.
             </p>
           )}
         </fieldset>
@@ -261,7 +263,7 @@ export function AddSheet({
                 onChange={(e) => setDate(e.target.value)}
                 className={`num ${field}`}
               />
-              {date && date < startOfPeriod && <span className="mt-1 block text-[12px] font-normal text-goldink">Khoản này tính vào kỳ trước.</span>}
+              {date && date < startOfPeriod && <span className="mt-1 block text-[12px] font-normal text-goldink">Khoản này tính vào tháng trước.</span>}
             </label>
             <label className="col-span-2 text-[13px] font-semibold text-body">
               Ghi chú <span className="font-normal">(tùy chọn)</span>
@@ -383,7 +385,7 @@ export function ReallocSheet({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const label = data.suggestions[0]?.toLabel ?? 'Danh mục';
+  const label = data.suggestions[0]?.toLabel ?? 'Mục chi';
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
     setErr(null);
@@ -402,10 +404,10 @@ export function ReallocSheet({
         <p className="text-[15px] font-bold leading-snug text-heading">
           {data.excess > 0 ? (
             <>
-              {label} vượt <span className="num text-danger">{formatVND(data.excess)}</span>. Chọn mục lấy hạn mức để bù:
+              {label} vượt <span className="num text-danger">{formatVND(data.excess)}</span>. Chọn mục lấy tiền để bù:
             </>
           ) : (
-            'Danh mục này không còn vượt ngân sách.'
+            'Mục chi này không còn vượt ngân sách.'
           )}
         </p>
       </div>

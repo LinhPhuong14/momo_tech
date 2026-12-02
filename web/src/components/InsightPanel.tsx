@@ -16,7 +16,7 @@ export const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
  * Thẻ phụ: lỗi thì ẩn, không chặn Tổng quan.
  */
 export function InsightPanel() {
-  const { dash, openAdd } = useApp();
+  const { dash, openAdd, openBudget } = useApp();
   const [data, setData] = useState<InsightsResponse | null>(null);
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function InsightPanel() {
     if (a.kind === 'simulate') openAdd();
     else if (a.kind === 'reallocate' && a.category) navigate(reallocationHref(a.category));
     else if (a.kind === 'transactions') navigate('/transactions');
-    else navigate('/budget/setup');
+    else openBudget();
   };
   const risky = forecast.filter((f) => f.overBy > 0 || f.date90 !== null).slice(0, 3);
   const nearEnd = period.daysLeft <= 7;
@@ -78,36 +78,29 @@ export function InsightPanel() {
         <div className={`${insight ? 'mt-3 border-t border-line pt-3' : ''} flex items-baseline justify-between gap-2`}>
           <p className="text-[13px] font-semibold text-body">
             {period.daysLeft <= 1 ? 'Hôm nay còn chi được' : 'Mỗi ngày còn chi được'}
-            <span className="block text-[11.5px] font-normal">
+            <span className="block text-[12px] font-normal">
               {period.daysLeft <= 1
-                ? `Ngày cuối ${period.payday === 1 ? 'tháng' : 'kỳ lương'}, kỳ mới bắt đầu ${ddmm(addDay(period.end))}`
-                : `${period.daysLeft} ngày tới ${period.payday === 1 ? 'hết tháng' : `kỳ lương ${ddmm(addDay(period.end))}`}`}
+                ? `Ngày cuối tháng ngân sách, tháng mới bắt đầu ${ddmm(addDay(period.end))}`
+                : `${period.daysLeft} ngày nữa hết tháng${period.payday === 1 ? '' : ` (tháng mới từ ${ddmm(addDay(period.end))})`}`}
             </span>
           </p>
           <p className="num text-[20px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(data.perDayLeft)}</p>
         </div>
 
         {risky.length > 0 && (
-          <ul className="mt-3 space-y-2.5" aria-label="Dự báo cuối kỳ">
+          <ul className="mt-3 space-y-2.5" aria-label="Dự báo cuối tháng">
             {risky.map((f) => (
               <ForecastRow key={f.key} f={f} start={period.start} end={period.end} dayIndex={period.dayIndex} />
             ))}
           </ul>
         )}
 
-        <button
-          onClick={() => navigate('/simulate')}
-          className="press mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-well bg-blush text-[14px] font-bold text-primary hover:bg-primary hover:text-white"
-        >
-          <Icon name="trend" size={16} duo={false} /> Xem cuối kỳ lương ra sao nếu chi như mấy ngày qua
-        </button>
-
         {nearEnd && (
           <button
             onClick={() => navigate('/budget/setup?next=1')}
             className="mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-well border border-line text-[14px] font-bold text-heading hover:border-primary/40 hover:text-primary"
           >
-            Xem gợi ý ngân sách kỳ lương sau <Icon name="chevron-right" size={16} />
+            Xem gợi ý ngân sách tháng sau <Icon name="chevron-right" size={16} />
           </button>
         )}
       </div>
@@ -134,7 +127,7 @@ function ForecastRow({ f, start, end, dayIndex }: { f: CategoryForecast; start: 
       ? `Dự kiến hết tiền vào ${ddmm(f.date100)}`
       : f.date90
         ? `Dùng tới 90% vào ${ddmm(f.date90)}`
-        : 'Đủ tới cuối kỳ lương';
+        : 'Đủ tới cuối tháng';
   return (
     <li>
       <div className="flex items-baseline justify-between gap-2 text-[13px]">

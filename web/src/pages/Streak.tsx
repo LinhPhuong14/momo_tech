@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { formatVND, isFixedCost, type StreakDay, type StreakProfile, type StreakResponse, type TransactionView } from '@app/shared';
+import { formatVND, isFixedCost, type StreakDay, type StreakProfile, type StreakResponse, type TransactionView, type WeekPlanResponse, type BadgeVoucher, badgeVoucherReward } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { parseAmount } from '../components/BudgetForm';
@@ -7,8 +7,9 @@ import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { GroupCard } from '../components/GroupCard';
 import { FEATURES } from '../app/features';
-import { DailyReportCard, TodayShopping, useWeekPlan, WeekStrip } from '../components/WeekPlan';
+import { TodayShopping, useWeekPlan, WeekStrip } from '../components/WeekPlan';
 import { PageHeader } from '../components/PageHeader';
+import { StreakTipCard } from '../components/StreakTip';
 import { Flame, Medal } from '../components/StreakArt';
 import { useCountUp } from '../components/useCountUp';
 import { Vi } from '../components/Vi';
@@ -22,12 +23,13 @@ const dm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
 /**
  * /streak = Thử thách tuần (gộp thử thách tuần và streak, UAT 30/11): chuỗi ngày, mức từng ngày trong tuần, mục tiêu
- * hôm nay (sửa được), báo cáo hôm qua, gợi ý vừa phần còn lại, heatmap 30 ngày, thang mốc cá nhân hoá.
+ * thẻ cách giữ chuỗi hôm nay (hỏi thêm trợ lý trong bảng trượt), mức chi hôm nay (sửa được) kèm gợi ý vừa phần còn lại, heatmap 30 ngày, thang mốc cá nhân hoá.
+ * Báo cáo hôm qua và danh sách 7 ngày qua đã bỏ (Linh góp ý 02/12).
  */
 export function Streak() {
   const { streak, error, refresh, mood } = useApp();
   const week = useWeekPlan();
-  // Đến từ Hành trình (vd /streak#report-h): cuộn tới đúng phần khi dữ liệu đã có
+  // Đến bằng liên kết có neo (vd /streak#shop-h): cuộn tới đúng phần khi dữ liệu đã có
   useEffect(() => {
     const id = window.location.hash.slice(1);
     if (week.plan && id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -35,11 +37,7 @@ export function Streak() {
   const [history, setHistory] = useState<StreakDay[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const heatRef = useRef<HTMLElement>(null);
-  const pick = (date: string, scroll = false) => {
-    setSelected((cur) => (cur === date ? null : date));
-    if (scroll) heatRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const pick = (date: string) => setSelected((cur) => (cur === date ? null : date));
   const selectedDay = history?.find((d) => d.date === selected) ?? null;
 
   const loadHistory = useCallback(async () => {
@@ -58,18 +56,27 @@ export function Streak() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Thử thách tuần" large />
+      <PageHeader title="Thử thách" large />
       {!streak ? (
-        <LoadState error={error} onRetry={() => void refresh()} what="streak" />
+        <LoadState error={error} onRetry={() => void refresh()} what="chuỗi ngày" />
       ) : (
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-10 pt-4">
           <Hero streak={streak} mood={mood?.mood ?? 'calm'} />
           {week.plan && <WeekStrip plan={week.plan} />}
-          <Today streak={streak} />
-          {week.plan && <DailyReportCard plan={week.plan} />}
-          {week.plan && <TodayShopping plan={week.plan} />}
+          <StreakTipCard />
+          <Today streak={streak} plan={week.plan} />
+          <Link href="/reports" className="press flex min-h-[56px] items-center gap-3 rounded-panel bg-white px-5 py-3 shadow-panel">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blush text-primary">
+              <Icon name="calendar" size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold text-heading">Báo cáo từng ngày</span>
+              <span className="block text-[13px] text-body">Mỗi ngày đã qua: giữ được mức hay không</span>
+            </span>
+            <Icon name="chevron-right" size={18} className="text-body" />
+          </Link>
           {FEATURES.groupStreak && <GroupCard invite />}
-          <section ref={heatRef} className="scroll-mt-4 rounded-panel bg-white p-5 shadow-panel" aria-labelledby="heat-h">
+          <section className="scroll-mt-4 rounded-panel bg-white p-5 shadow-panel" aria-labelledby="heat-h">
             <h2 id="heat-h" className="text-[15px] font-bold">
               30 ngày gần nhất
             </h2>
@@ -84,7 +91,6 @@ export function Streak() {
             )}
           </section>
           <Milestones streak={streak} />
-          {history && <LastWeek days={history} selected={selected} onSelect={(d) => pick(d, true)} />}
         </div>
       )}
     </div>
@@ -108,9 +114,10 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
         </span>
         <p className="num mt-2 flex items-center justify-center gap-2 text-balance text-[28px] font-extrabold leading-tight tracking-[-0.03em]" aria-live="polite">
           {n > 0 && <Flame size={34} />}
-          <span className="sr-only">{n > 0 ? `${n} ngày liên tiếp!` : zeroTitle}</span>
-          <span aria-hidden>{n > 0 ? `${shown} ngày liên tiếp!` : zeroTitle}</span>
+          <span className="sr-only">{n > 0 ? `Chuỗi ${n} ngày!` : zeroTitle}</span>
+          <span aria-hidden>{n > 0 ? `Chuỗi ${shown} ngày!` : zeroTitle}</span>
         </p>
+        {n > 0 && streak.today_status === 'on_track' && <p className="mt-1 text-[14px] font-semibold text-white/90">Tính cả hôm nay, nếu giữ trong mức tới hết ngày.</p>}
         {over && <p className="num mt-1 text-[15px] font-semibold text-white/90">Mai mình bắt đầu lại chuỗi ngày nhé.</p>}
         {/* Chưa có mục tiêu ngày thì chưa có chuỗi để đếm tới mốc */}
         {next && streak.daily_goal !== null && <NextMilestone n={n} next={next} prev={prev} />}
@@ -119,8 +126,8 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
   );
 }
 
-function Today({ streak }: { streak: StreakResponse }) {
-  const { updateStreak, toast } = useApp();
+function Today({ streak, plan }: { streak: StreakResponse; plan: WeekPlanResponse | null }) {
+  const { updateStreak, toast, openBudget } = useApp();
   const [editing, setEditing] = useState(false);
   const [raw, setRaw] = useState('');
   const [busy, setBusy] = useState(false);
@@ -129,10 +136,10 @@ function Today({ streak }: { streak: StreakResponse }) {
   if (goal === null) {
     return (
       <section className="rounded-panel bg-white p-5 shadow-panel">
-        <p className="text-[16px] font-bold">Chưa có mục tiêu chi tiêu ngày</p>
-        <p className="mt-1 text-[14px] text-body">Đặt ngân sách tháng này, Ví sẽ tự chia ra mục tiêu cho từng ngày.</p>
+        <p className="text-[16px] font-bold">Chưa có mức chi mỗi ngày</p>
+        <p className="mt-1 text-[14px] text-body">Đặt ngân sách tháng này, Ví sẽ tự chia ra mức chi cho từng ngày.</p>
         <button
-          onClick={() => navigate('/budget/setup')}
+          onClick={openBudget}
           className="press mt-3 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
         >
           Thiết lập ngân sách
@@ -149,7 +156,7 @@ function Today({ streak }: { streak: StreakResponse }) {
       const s = await api.setStreakGoal(value);
       updateStreak(s);
       setEditing(false);
-      toast(value === null ? `Đã dùng lại mục tiêu tự tính: ${formatVND(s.daily_goal ?? 0)}` : `Đã cập nhật mục tiêu ngày: ${formatVND(value)}`, 'ok');
+      toast(value === null ? `Đã dùng lại mức tự tính: ${formatVND(s.daily_goal ?? 0)}` : `Đã cập nhật mức chi hôm nay: ${formatVND(value)}`, 'ok');
     } catch (e) {
       toast((e as Error).message, 'warn');
     } finally {
@@ -180,7 +187,7 @@ function Today({ streak }: { streak: StreakResponse }) {
           }}
         >
           <label htmlFor="goal" id="today-h" className="text-[13px] font-semibold text-body">
-            Mục tiêu hôm nay
+            Mức chi hôm nay
           </label>
           <div className={`mt-1 flex items-baseline gap-1 rounded-well border bg-canvas px-3 ${raw && !valid ? 'border-danger' : 'border-line focus-within:border-primary'}`}>
             <input
@@ -201,7 +208,7 @@ function Today({ streak }: { streak: StreakResponse }) {
               Hủy
             </button>
             <button disabled={!valid || busy} className="press min-h-[44px] flex-1 rounded-well bg-primary text-[15px] font-bold text-white hover:bg-accent disabled:opacity-50">
-              {busy ? 'Đang lưu…' : 'Lưu mục tiêu'}
+              {busy ? 'Đang lưu…' : 'Lưu mức chi'}
             </button>
           </div>
           {streak.goal_overridden && streak.auto_goal !== null && (
@@ -219,14 +226,14 @@ function Today({ streak }: { streak: StreakResponse }) {
         <>
           <div className="flex items-center justify-between gap-2">
             <p id="today-h" className="num text-[15px] font-bold">
-              Mục tiêu hôm nay: {formatVND(goal)}
+              Mức chi hôm nay: {formatVND(goal)}
             </p>
             <button
               onClick={() => {
                 setRaw('');
                 setEditing(true);
               }}
-              aria-label="Sửa mục tiêu hôm nay"
+              aria-label="Sửa mức chi hôm nay"
               className="grid h-10 w-10 place-items-center rounded-full text-heading hover:bg-well"
             >
               <Icon name="edit" size={18} />
@@ -248,6 +255,7 @@ function Today({ streak }: { streak: StreakResponse }) {
                 : 'Tự tính: số tiền chi tự do trong tháng chia đều cho mỗi ngày.'}{' '}
             Không tính mục Hóa đơn &amp; Tiện ích (điện, nước...).
           </p>
+          {plan && <TodayShopping plan={plan} />}
         </>
       )}
     </section>
@@ -301,7 +309,7 @@ function Heatmap({ days, selected, onSelect }: { days: StreakDay[]; selected: st
     <>
       <div className="mt-4 grid grid-cols-7 gap-2 text-center" aria-hidden>
         {WEEKDAYS.map((w) => (
-          <span key={w} className="text-[11.5px] font-semibold text-body">
+          <span key={w} className="text-[12px] font-semibold text-body">
             {w}
           </span>
         ))}
@@ -325,7 +333,7 @@ function Heatmap({ days, selected, onSelect }: { days: StreakDay[]; selected: st
                 onClick={() => onSelect(d.date)}
                 aria-pressed={isSel}
                 aria-label={`${DAY_NAMES[weekday(d.date)]} ${dm(d.date)}${isToday ? ' (hôm nay)' : ''}: ${STATUS_LABEL[d.status]}${money ? `, chi ${money}` : ''}`}
-                className={`group relative grid aspect-square w-full place-items-center rounded-[10px] text-[12.5px] font-bold transition-transform duration-150 hover:-translate-y-0.5 ${cls} ${isSel ? 'ring-2 ring-heading ring-offset-2' : isToday ? 'ring-2 ring-primary ring-offset-1' : ''}`}
+                className={`group relative grid aspect-square w-full place-items-center rounded-[10px] text-[12.5px] font-bold before:absolute before:-inset-[4px] before:content-[''] transition-transform duration-150 hover:-translate-y-0.5 ${cls} ${isSel ? 'ring-2 ring-heading ring-offset-2' : isToday ? 'ring-2 ring-primary ring-offset-1' : ''}`}
               >
                 <span className="num">{Number(d.date.slice(8, 10))}</span>
                 {/* Tooltip khi rê chuột / focus bàn phím; trên điện thoại chạm để mở chi tiết bên dưới */}
@@ -395,7 +403,7 @@ function DayDetail({ day, onClose }: { day: StreakDay; onClose: () => void }) {
           <p className="num mt-0.5 text-[13px] text-body">
             {day.goal !== null ? (
               <>
-                Đã chi <span className="font-bold text-heading">{formatVND(day.spent)}</span> / mục tiêu {formatVND(day.goal)}
+                Đã chi <span className="font-bold text-heading">{formatVND(day.spent)}</span> / mức {formatVND(day.goal)}
               </>
             ) : (
               'Tháng này chưa có ngân sách'
@@ -409,7 +417,7 @@ function DayDetail({ day, onClose }: { day: StreakDay; onClose: () => void }) {
       </div>
       {error ? (
         <p className="mt-3 text-[13px] text-body">
-          Chưa tải được giao dịch.{' '}
+          Chưa tải được các khoản chi.{' '}
           <button onClick={load} className="font-semibold text-primary underline-offset-2 hover:underline">
             Thử lại
           </button>
@@ -433,7 +441,7 @@ function DayDetail({ day, onClose }: { day: StreakDay; onClose: () => void }) {
                   <span className="block truncate text-[14px] font-semibold">{t.merchant || t.description || t.label}</span>
                   <span className="block truncate text-[12px] text-body">
                     {t.label}
-                    {fixed && ' · chi cố định, không tính vào mục tiêu ngày'}
+                    {fixed && ' · hóa đơn cố định, không tính vào mức chi mỗi ngày'}
                   </span>
                 </span>
                 <span className={`num shrink-0 text-[14px] font-bold ${fixed ? 'text-body' : 'text-heading'}`}>{formatVND(t.amount)}</span>
@@ -451,9 +459,57 @@ function DayDetail({ day, onClose }: { day: StreakDay; onClose: () => void }) {
 
 const PROFILE_LABEL: Record<StreakProfile, string> = { steady: 'Nhịp đều', building: 'Đang tập', recovering: 'Khởi động lại' };
 
+/** Voucher đã nhận theo huy hiệu: mã, giá trị, đơn tối thiểu, hạn dùng; chạm để chép mã. Ưu đãi minh hoạ. */
+function BadgeVouchers({ vouchers }: { vouchers: BadgeVoucher[] }) {
+  const { toast } = useApp();
+  if (vouchers.length === 0) return null;
+  async function copy(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      toast(`Đã chép mã ${code}`, 'ok');
+    } catch {
+      toast(`Mã voucher: ${code}`, 'ok');
+    }
+  }
+  return (
+    <div className="mt-4 border-t border-line pt-4" aria-labelledby="vc-h">
+      <h3 id="vc-h" className="text-[14px] font-bold text-heading">
+        Voucher của bạn
+      </h3>
+      <ul className="mt-2 space-y-2">
+        {vouchers.map((v) => (
+          <li key={v.code} className={`flex items-center gap-3 rounded-well border border-dashed px-3 py-2.5 ${v.expired ? 'border-line bg-well/60 opacity-70' : 'border-gold bg-goldsoft/60'}`}>
+            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${v.expired ? 'bg-well text-body' : 'bg-white text-goldink'}`}>
+              <Icon name="gift" size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="num block text-[14px] font-bold leading-snug text-heading">{v.title}</span>
+              <span className="num block text-[12px] text-body">
+                Huy hiệu {v.days} ngày · đơn từ {formatVND(v.min_spend)} · {v.expired ? `hết hạn ${dm(v.expires)}` : `dùng tới ${dm(v.expires)}`}
+              </span>
+            </span>
+            {!v.expired && (
+              <button
+                type="button"
+                onClick={() => void copy(v.code)}
+                aria-label={`Chép mã ${v.code}`}
+                className="press num min-h-[40px] shrink-0 rounded-full bg-white px-3 text-[12.5px] font-bold tracking-wide text-goldink ring-1 ring-gold/60 hover:bg-gold/20"
+              >
+                {v.code}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[12px] leading-snug text-body">Ưu đãi minh hoạ để thử tính năng, chưa phải voucher thật của MoMo.</p>
+    </div>
+  );
+}
+
 function Milestones({ streak }: { streak: StreakResponse }) {
   // Thang của tuần này, cộng huy hiệu đã đạt ở thang cũ (không bao giờ mất)
   const marks = [...new Set([...streak.milestones, ...streak.badges.map((b) => b.days)])].sort((a, b) => a - b);
+  const nextMark = marks.find((m) => !streak.badges.some((b) => b.days === m)) ?? null;
   return (
     <section className="rounded-panel bg-white p-5 shadow-panel" aria-labelledby="ms-h">
       <div className="flex items-center justify-between gap-2">
@@ -463,6 +519,11 @@ function Milestones({ streak }: { streak: StreakResponse }) {
         <span className="rounded-full bg-goldsoft px-2.5 py-0.5 text-[12px] font-semibold text-goldink">{PROFILE_LABEL[streak.profile]}</span>
       </div>
       <p className="mt-1 text-[13px] leading-snug text-body">{streak.reason}</p>
+      {nextMark !== null && (
+        <p className="num mt-2 flex items-start gap-1.5 rounded-well bg-goldsoft px-3 py-2 text-[13px] font-semibold leading-snug text-goldink">
+          <Icon name="gift" size={16} className="mt-px shrink-0" /> Đạt huy hiệu {nextMark} ngày để nhận voucher giảm {formatVND(badgeVoucherReward(nextMark).value)} khi trả bằng MoMo nhé
+        </p>
+      )}
       <ul className="mt-3 grid grid-cols-3 gap-2">
         {marks.map((m, i) => {
           const got = streak.badges.find((b) => b.days === m);
@@ -476,53 +537,16 @@ function Milestones({ streak }: { streak: StreakResponse }) {
             >
               <Medal days={m} earned={!!got} fresh={fresh} size={52} />
               <span className="mt-1 text-[14px] font-bold">{m} ngày</span>
-              {got && <span className="num text-[11.5px] text-body">{dm(got.earned_at.slice(0, 10))}</span>}
+              {got ? (
+                <span className="num text-[12px] text-body">{dm(got.earned_at.slice(0, 10))}</span>
+              ) : (
+                <span className="num text-[12px] text-body">Voucher {formatVND(badgeVoucherReward(m).value)}</span>
+              )}
             </li>
           );
         })}
       </ul>
-    </section>
-  );
-}
-
-function LastWeek({ days, selected, onSelect }: { days: StreakDay[]; selected: string | null; onSelect: (date: string) => void }) {
-  const week = days.slice(-8, -1).reverse(); // 7 ngày đã qua, mới nhất trước
-  return (
-    <section className="rounded-panel bg-white px-2 py-2 shadow-panel" aria-labelledby="week-h">
-      <h2 id="week-h" className="px-3 pt-3 text-[15px] font-bold">
-        7 ngày qua
-      </h2>
-      <ul className="mt-1">
-        {week.map((d) => (
-          <li key={d.date}>
-            <button
-              type="button"
-              onClick={() => onSelect(d.date)}
-              aria-pressed={d.date === selected}
-              className={`num flex min-h-[48px] w-full items-center justify-between gap-2 rounded-well px-3 py-2.5 text-left text-[14px] transition-colors hover:bg-well/70 ${d.date === selected ? 'bg-well' : ''}`}
-            >
-              <span className="text-heading">
-                {DAY_NAMES[weekday(d.date)]} {dm(d.date)}
-              </span>
-              <span className="flex items-center gap-2 text-body">
-                {d.goal !== null && d.status !== 'no_data' && (
-                  <span>
-                    {formatVND(d.spent)} (mức {formatVND(d.goal)})
-                  </span>
-                )}
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${
-                    d.status === 'met' ? 'bg-success/[0.14] text-successink' : d.status === 'missed' ? 'bg-danger/[0.12] text-dangerink' : 'bg-well text-body'
-                  }`}
-                >
-                  {STATUS_LABEL[d.status]}
-                </span>
-                <Icon name="chevron-right" size={16} className="-mr-1 text-body" />
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <BadgeVouchers vouchers={streak.vouchers ?? []} />
     </section>
   );
 }

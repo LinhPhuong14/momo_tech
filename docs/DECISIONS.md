@@ -282,3 +282,11 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 - **Phương án:** giá mỗi món là một khoảng, nên khi không có ba bữa nào chắc vừa (tổng giá tối đa vượt) mà chọn quán giá thấp vẫn vừa, Ví đưa phương án rẻ nhất và nói rõ tổng là một khoảng; giá thấp nhất của ba bữa rẻ nhất vẫn vượt (khoảng 60.000đ) thì không đưa thẻ, gợi ý tự nấu hoặc chuyển bớt tiền.
   **Lý do:** tính theo giá tối đa thì ba bữa rẻ nhất đã khoảng 111.000đ, tài khoản demo (64.000đ một ngày) sẽ không bao giờ có kế hoạch.
 - **Chưa làm:** kế hoạch tự nấu từ combo đi chợ ("thực đơn tự nấu 3 bữa" vẫn gợi ý một combo như cũ), món chay (catalog mẫu chưa có), đặt món cho đúng bữa người dùng nói ("sáng ăn phở" hiện chỉ đảm bảo có phở trong kế hoạch), kế hoạch nhiều ngày khác nhau từng ngày.
+
+## 2026-12-02 · Đạt huy hiệu chuỗi ngày là nhận một voucher
+
+- **Phương án:** mỗi huy hiệu chuỗi ngày kèm một voucher giảm giá khi trả bằng MoMo; mốc càng xa giá trị càng cao: tới 3 ngày giảm 10.000đ cho đơn từ 50.000đ, tới 7 ngày giảm 20.000đ (đơn từ 80.000đ), tới 14 ngày 30.000đ (từ 120.000đ), tới 30 ngày 50.000đ (từ 200.000đ), xa hơn 80.000đ (từ 300.000đ). Hạn dùng 30 ngày tính từ ngày đạt. Bảng mức nằm ở `shared/src/contract.ts` (`BADGE_VOUCHER_TIERS`) để web hiện trước phần thưởng của mốc chưa đạt; `GET /api/streak` trả thêm `vouchers`.
+  **Lý do:** huy hiệu trước đây chỉ để ngắm. Có phần thưởng cụ thể thì người dùng có lý do giữ chuỗi, và voucher gắn với thanh toán MoMo nên phần thưởng quay lại ví.
+- **Phương án:** voucher suy ra từ huy hiệu đã lưu, không thêm bảng mới. Mã ổn định theo người dùng và huy hiệu (băm một chiều, không lộ mã người dùng), đọc lại bao nhiêu lần cũng ra cùng mã.
+  **Lý do:** không phải sửa schema của cả hai kho dữ liệu; huy hiệu đã lưu vĩnh viễn nên voucher cũng không mất.
+- **Chưa làm:** đây là ưu đãi minh hoạ, chưa nối kho voucher thật của MoMo, và chưa đánh dấu voucher đã dùng. Khi tích hợp, mã voucher do MoMo cấp lúc trao huy hiệu và trạng thái dùng lấy từ MoMo.

@@ -15,7 +15,7 @@ interface Props {
   alerts?: BudgetAlert[];
   onConfirm: (edits: TxChangeEdit[]) => void;
   onCancel: () => void;
-  /** Mở màn tái phân bổ cho danh mục vừa vượt; không truyền (demo) thì ẩn nút. */
+  /** Mở màn tái phân bổ cho mục chi vừa vượt; không truyền (demo) thì ẩn nút. */
   onSuggest?: (category: CategoryKey) => void;
 }
 
@@ -26,7 +26,7 @@ const field = 'min-h-[32px] max-w-[9.5rem] rounded-full border border-line bg-ca
 
 /**
  * Thẻ xem trước khoản chi trong chat (ghi mới, sửa, xoá). Mọi số do API và hàm dùng chung (`txImpact`) tính. Với thẻ ghi
- * mới, người dùng đổi danh mục hoặc bỏ dòng ngay trên thẻ; số tiền và ngày giữ như câu đã nói. Chưa ghi gì cho tới khi bấm.
+ * mới, người dùng đổi mục chi hoặc bỏ dòng ngay trên thẻ; số tiền và ngày giữ như câu đã nói. Chưa ghi gì cho tới khi bấm.
  */
 export function TxChangeCard({ proposal: p, state, note, canReply = false, alerts, onConfirm, onCancel, onSuggest }: Props) {
   const [edits, setEdits] = useState<TxChangeEdit[]>([]);
@@ -80,7 +80,7 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
                   <span aria-hidden>·</span>
                   {editable && !skipped ? (
                     <select
-                      aria-label={`Danh mục của ${it.description}`}
+                      aria-label={`Mục chi của ${it.description}`}
                       value={shown.category}
                       disabled={state === 'applying'}
                       onChange={(ev) => edit(i, { category: ev.target.value as CategoryKey })}
@@ -192,7 +192,7 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
             )}
           </div>
         )}
-        {open && canReply && <p className="mt-1.5 text-center text-[11.5px] text-body">Hoặc trả lời "đồng ý" / "thôi"</p>}
+        {open && canReply && <p className="mt-1.5 text-center text-[12px] text-body">Hoặc trả lời "đồng ý" / "thôi"</p>}
       </footer>
     </section>
   );

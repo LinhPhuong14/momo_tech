@@ -43,10 +43,12 @@ function words(v: number): string {
 function chanceWords(p: number): string {
   if (p < 0.05) return 'gần như không';
   if (p < 0.35) return 'thấp';
-  if (p < 0.65) return 'khoảng một nửa';
+  if (p < 0.65) return 'trung bình';
   if (p < 0.95) return 'khá cao';
   return 'gần như chắc chắn';
 }
+/** Tổng ngân sách của các mục hóa đơn cố định: mô phỏng không tính phần này vào chi hằng ngày. */
+const fixedBudgetOf = (m: SimModel) => m.categories.filter((c) => c.fixed).reduce((t, c) => t + (c.limit ?? 0), 0);
 const signed = (v: number) => (v > 0 ? `+${formatVND(v)}` : v < 0 ? `−${formatVND(-v)}` : '0đ');
 
 interface PlannedRow extends SimPlanned {
@@ -140,17 +142,21 @@ export function Simulate() {
     const days = m.future.length;
     const span = `${ddmm(m.period.start)} – ${ddmm(m.period.end)}`;
     const budget = base.flexibleBudget;
+    // Mô phỏng chỉ tính phần chi hằng ngày, nên nói rõ con số này là tổng ngân sách trừ hóa đơn cố định,
+    // để không lệch với tổng ở Tổng quan (Linh hỏi 02/12: "ngoài một kiểu, trong mô phỏng một kiểu")
+    const bills = fixedBudgetOf(m);
+    const why = budget !== null && bills > 0 ? ` (tổng ${formatVND(budget + bills)} trừ ${formatVND(bills)} hóa đơn cố định)` : '';
     const head =
       m.target === 'next'
-        ? `Kỳ lương sau (${span}): nếu chi như mấy ngày qua, bạn sẽ chi khoảng ${formatVND(base.projected)}${budget !== null ? `, trong khi ngân sách là ${formatVND(budget)}` : ''}.`
+        ? `Tháng sau (${span}): nếu giữ nhịp chi hiện tại, bạn sẽ chi ${formatVND(base.projected)}${budget !== null ? `, trong khi ngân sách chi tiêu là ${formatVND(budget)}${why}` : ''}.`
         : days === 0
-          ? `Hôm nay là ngày cuối kỳ lương (${span}). Bạn đã chi ${formatVND(base.spentSoFar)}${budget !== null ? `, ngân sách là ${formatVND(budget)}` : ''}. Từ mai Ví sẽ mô phỏng cho kỳ lương mới.`
-          : `Còn ${days} ngày nữa là hết kỳ lương (${span}). Bạn đã chi ${formatVND(base.spentSoFar)}. Nếu cứ chi như vậy, cuối kỳ sẽ khoảng ${formatVND(base.projected)}${budget !== null ? `, trong khi ngân sách là ${formatVND(budget)}` : ''}.`;
+          ? `Hôm nay là ngày cuối tháng ngân sách (${span}). Bạn đã chi ${formatVND(base.spentSoFar)}${budget !== null ? `, ngân sách chi tiêu là ${formatVND(budget)}${why}` : ''}. Từ mai Ví sẽ mô phỏng cho tháng mới.`
+          : `Còn ${days} ngày nữa là hết tháng ngân sách (${span}). Bạn đã chi ${formatVND(base.spentSoFar)}. Nếu cứ chi như vậy, cuối tháng sẽ là ${formatVND(base.projected)}${budget !== null ? `, trong khi ngân sách chi tiêu là ${formatVND(budget)}${why}` : ''}.`;
     const tail =
-      base.savingsAmount === null ? '' : base.savingsAmount >= 0 ? ` Có thể còn dư khoảng ${formatVND(base.savingsAmount)}.` : ` Như vậy là vượt khoảng ${formatVND(-base.savingsAmount)}.`;
+      base.savingsAmount === null ? '' : base.savingsAmount >= 0 ? ` Dự kiến còn dư ${formatVND(base.savingsAmount)}.` : ` Như vậy là vượt ${formatVND(-base.savingsAmount)}.`;
     const out: Msg[] = [{ id: nextId(), role: 'vi', text: `${head}${tail} Bạn muốn thử cách nào? Chạm gợi ý bên dưới hoặc nhắn cho Ví.` }];
     if (m.budgetNote) out.push({ id: nextId(), role: 'vi', text: m.budgetNote });
-    if (!isEmpty(restored)) out.push({ id: nextId(), role: 'vi', text: 'Mình giữ lại kịch bản bạn thử lần trước:', chips: changesOf(restored, (k) => m.categories.find((c) => c.key === k)?.label ?? k) });
+    if (!isEmpty(restored)) out.push({ id: nextId(), role: 'vi', text: 'Mình giữ lại lần tính thử trước của bạn:', chips: changesOf(restored, (k) => m.categories.find((c) => c.key === k)?.label ?? k) });
     return out;
   }
 
@@ -214,21 +220,39 @@ export function Simulate() {
       .catch(() => patch(id, { pending: false, text: summaryLine(snapOf(res), snapOf(after)) }));
   }
 
+  /** Giải thích kết quả đang xem (kịch bản hiện tại so với nhịp chi hiện tại), không đổi kịch bản. */
+  function explain(said: string) {
+    if (!model || !base || !res) return;
+    const now = runSim(model, toScenario(scen));
+    const id = nextId();
+    push({ id: nextId(), role: 'user', text: said }, { id, role: 'vi', text: '', pending: true });
+    api
+      .simulateExplain({
+        base: outcome(base),
+        scenario: outcome(now),
+        changes: isEmpty(scen) ? [] : changesOf(scen, label),
+        // Số liệu để Ví giải thích chi tiết: đã chi, còn mấy ngày, mục nào vượt hay còn trong mức (máy chủ ghép câu, không viết lại số)
+        detail: { spent_so_far: now.spentSoFar, days_left: model.period.daysLeft, categories: now.categories.map((c) => ({ label: c.label, limit: c.limit, projected: c.projected })) },
+      })
+      .then((r) => patch(id, { pending: false, text: r.text }))
+      .catch(() => patch(id, { pending: false, text: summaryLine(snapOf(base), snapOf(now)) }));
+  }
+
   function allowance(said: string) {
     if (!model || !res) return;
     push({ id: nextId(), role: 'user', text: said });
     if (res.flexibleBudget === null || model.future.length === 0) {
-      push({ id: nextId(), role: 'vi', text: res.flexibleBudget === null ? 'Bạn chưa đặt ngân sách cho kỳ này nên mình chưa chia được mức chi mỗi ngày.' : 'Kỳ lương này đã hết ngày để chia. Chọn "Kỳ lương sau" nhé.' });
+      push({ id: nextId(), role: 'vi', text: res.flexibleBudget === null ? 'Bạn chưa đặt ngân sách tháng này nên mình chưa chia được mức chi mỗi ngày.' : 'Tháng ngân sách này đã hết ngày để chia. Từ mai Ví chia cho tháng mới nhé.' });
       return;
     }
     const days = res.days.filter((d) => d.actual === null);
     push({
       id: nextId(),
       role: 'vi',
-      text: 'Chia phần ngân sách còn lại theo nhịp chi của bạn (đã tính kịch bản đang thử), cuối tuần được nhiều hơn ngày thường:',
+      text: 'Chia phần ngân sách còn lại theo nhịp chi của bạn (đã tính cả phần bạn đang thử), cuối tuần được nhiều hơn ngày thường:',
       allowance: {
         first: model.target === 'next' ? (days[0]?.allowance ?? null) : res.allowance.today,
-        firstLabel: model.target === 'next' ? 'Ngày đầu kỳ' : 'Hôm nay',
+        firstLabel: model.target === 'next' ? 'Ngày đầu tháng' : 'Hôm nay',
         weekday: res.allowance.weekday,
         weekend: res.allowance.weekend,
         days,
@@ -250,10 +274,15 @@ export function Simulate() {
     try {
       const r = await api.simulateParse(q, target);
       const sc = r.scenario;
+      // Câu hỏi giải thích ("giải thích chi tiết", "sao lại vượt"): giải thích kết quả đang xem, không tạo kịch bản mới (Linh 02/12)
+      if (r.intent === 'question') {
+        explain(q);
+        return;
+      }
       if (r.understood.length === 0) {
         push(
           { id: nextId(), role: 'user', text: q },
-          { id: nextId(), role: 'vi', text: 'Mình chưa hiểu ý này. Bạn thử nói rõ số tiền hoặc phần trăm, vd "bớt ăn uống 20%", "tăng hạn mức ăn uống 300k" hay "mua tai nghe 2 triệu ngày 20".' },
+          { id: nextId(), role: 'vi', text: 'Mình chưa hiểu ý này. Bạn thử nói rõ số tiền hoặc phần trăm, vd "bớt ăn uống 20%", "tăng ngân sách ăn uống 300k" hay "mua tai nghe 2 triệu ngày 20".' },
         );
         return;
       }
@@ -337,7 +366,7 @@ export function Simulate() {
         items: cur.items.map((it) => ({ ...it, limit: it.limit === null && !scen.limitDelta[it.key] ? null : Math.max(0, (it.limit ?? 0) + (scen.limitDelta[it.key] ?? 0)) })),
       });
       await refresh();
-      toast('Đã lưu hạn mức mới', 'ok');
+      toast('Đã lưu ngân sách mới', 'ok');
       upd((s) => ({ ...s, limitDelta: {} }));
       await load(target);
     } catch (e) {
@@ -393,11 +422,11 @@ export function Simulate() {
           },
         ]
       : []),
-    ...(scen.savingsGoal ? [{ key: 'g', text: `Để dành ${short(scen.savingsGoal)}`, remove: () => change('Bỏ mục tiêu để dành', (s) => ({ ...s, savingsGoal: 0 })) }] : []),
+    ...(scen.savingsGoal ? [{ key: 'g', text: `Để dành ${formatVND(scen.savingsGoal)}`, remove: () => change('Bỏ khoản để dành', (s) => ({ ...s, savingsGoal: 0 })) }] : []),
     ...Object.entries(scen.limitDelta)
       .filter(([, v]) => v !== 0)
       .map(([k, v]) => {
-        const text = `Hạn mức ${label(k)} ${v > 0 ? '+' : '−'}${short(Math.abs(v))}`;
+        const text = `Hạn mức ${label(k)} ${v > 0 ? '+' : '−'}${formatVND(Math.abs(v))}`;
         return { key: `l-${k}`, text, remove: () => change(`Bỏ "${text}"`, (s) => ({ ...s, limitDelta: { ...s.limitDelta, [k]: 0 } })) };
       }),
   ];
@@ -443,14 +472,14 @@ export function Simulate() {
           <button onClick={() => setChartOpen((v) => !v)} aria-expanded={chartOpen} className="flex w-full items-center gap-3 text-left">
             <span className="min-w-0 flex-1">
               <span className="block text-[12px] font-semibold text-body">
-                {save === null ? 'Dự kiến chi tới cuối kỳ lương' : 'Nếu cứ chi như mấy ngày qua'}
+                {save === null ? 'Dự kiến chi tới cuối tháng' : 'Nếu giữ nhịp chi hiện tại'}
               </span>
               <span className={`num block whitespace-nowrap text-[21px] font-extrabold leading-tight tracking-[-0.02em] ${save === null ? 'text-heading' : save >= 0 ? 'text-successink' : 'text-cautionink'}`}>
-                {save === null ? words(res.projected) : save >= 0 ? `Dư khoảng ${words(save)}` : `Vượt khoảng ${words(-save)}`}
+                {save === null ? words(res.projected) : save >= 0 ? `Dư ${words(save)}` : `Vượt ${words(-save)}`}
               </span>
               <span className="num block text-[12.5px] text-body">
-                Cuối kỳ chi khoảng {words(res.projected)}
-                {res.flexibleBudget !== null && `, ngân sách ${words(res.flexibleBudget)}`}
+                Cuối tháng chi {words(res.projected)}
+                {res.flexibleBudget !== null && `, ngân sách ${words(res.flexibleBudget)}${model && fixedBudgetOf(model) > 0 ? ' (không tính hóa đơn cố định)' : ''}`}
               </span>
               {res.keepWithinProb !== null && <span className="block text-[12px] text-body">Khả năng đủ ngân sách: {chanceWords(res.keepWithinProb)}</span>}
             </span>
@@ -461,7 +490,7 @@ export function Simulate() {
             <div className="mt-2 border-t border-line pt-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[12px] font-semibold text-body">
-                  {ddmm(model.period.start)} – {ddmm(model.period.end)} · {futureDays > 0 ? `dự báo từ ${ddmm(model.future[0]!.date)}` : 'đã hết kỳ'}
+                  {ddmm(model.period.start)} – {ddmm(model.period.end)} · {futureDays > 0 ? `dự báo từ ${ddmm(model.future[0]!.date)}` : 'đã hết tháng'}
                 </p>
                 <label className="relative">
                   <span className="sr-only">Xem biểu đồ theo</span>
@@ -481,9 +510,9 @@ export function Simulate() {
                 </label>
               </div>
               <ForecastChart series={series} bench={bench} budget={budgetLine} today={model.period.today} ghost={ghost} />
-              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-body">
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-body">
                 <Legend swatch="h-0.5 w-4 rounded bg-heading/50" text="Đã chi" />
-                <Legend swatch="h-0.5 w-4 rounded bg-primary" text={ghost ? 'Dự báo theo kịch bản' : 'Dự báo'} />
+                <Legend swatch="h-0.5 w-4 rounded bg-primary" text={ghost ? 'Dự báo khi tính thử' : 'Dự báo'} />
                 {ghost && <Legend swatch="h-0.5 w-4 rounded bg-body/30" text="Trước khi thay đổi" />}
                 <Legend swatch="w-4 border-t border-dashed border-body" text="Mức chi thường lệ" />
                 {budgetLine !== null && <Legend swatch="w-4 border-t-2 border-dashed border-danger" text={model.budgetSource === 'projected' ? 'Ngân sách ước' : 'Ngân sách'} />}
@@ -506,10 +535,10 @@ export function Simulate() {
               {planned.map((p) => (
                 <li key={p.id} className="num inline-flex shrink-0 items-center gap-0.5 rounded-full bg-goldsoft py-0.5 pl-2.5 pr-0.5 text-[12.5px] font-semibold text-goldink">
                   <button onClick={() => setEditPlanned((v) => (v === p.id ? null : p.id))} aria-expanded={editPlanned === p.id} className="min-h-[28px]">
-                    {p.label ?? label(p.category)} {short(p.amount)} · {ddmm(p.date)}
+                    {p.label ?? label(p.category)} {formatVND(p.amount)} · {ddmm(p.date)}
                   </button>
                   <button
-                    onClick={() => change(`Bỏ khoản ${short(p.amount)} ngày ${ddmm(p.date)}`, (s) => ({ ...s, planned: s.planned.filter((x) => x.id !== p.id) }))}
+                    onClick={() => change(`Bỏ khoản ${formatVND(p.amount)} ngày ${ddmm(p.date)}`, (s) => ({ ...s, planned: s.planned.filter((x) => x.id !== p.id) }))}
                     aria-label={`Bỏ khoản ${formatVND(p.amount)}`}
                     className="grid h-7 w-7 place-items-center rounded-full hover:bg-white"
                   >
@@ -518,7 +547,7 @@ export function Simulate() {
                 </li>
               ))}
               <li className="shrink-0">
-                <button onClick={() => change('Đặt lại kịch bản', () => EMPTY)} className="min-h-[32px] rounded-full px-2.5 text-[12.5px] font-semibold text-body hover:text-primary">
+                <button onClick={() => change('Bỏ phần tính thử', () => EMPTY)} className="min-h-[32px] rounded-full px-2.5 text-[12.5px] font-semibold text-body hover:text-primary">
                   Đặt lại
                 </button>
               </li>
@@ -562,7 +591,7 @@ export function Simulate() {
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
                   <span className="min-w-0">
                     {m.text}
-                    {m.delta !== null && m.delta !== 0 && <span className="text-body"> Dự kiến cuối kỳ {m.delta > 0 ? '+' : '−'}{short(Math.abs(m.delta))}.</span>}
+                    {m.delta !== null && m.delta !== 0 && <span className="text-body"> Dự kiến cuối tháng {m.delta > 0 ? '+' : '−'}{formatVND(Math.abs(m.delta))}.</span>}
                   </span>
                 </p>
               </li>
@@ -572,7 +601,7 @@ export function Simulate() {
                 <div className="min-w-0 max-w-[88%] rounded-2xl rounded-bl-md bg-white px-3 py-2.5 shadow-panel">
                   {m.compare && <Compare before={m.compare.before} after={m.compare.after} />}
                   {m.pending ? (
-                    <p className="shimmer-text mt-1 text-[13.5px] font-semibold">Ví đang xem kịch bản…</p>
+                    <p className="shimmer-text mt-1 text-[13.5px] font-semibold">Ví đang tính…</p>
                   ) : (
                     m.text && <p className={`num text-[14px] leading-snug text-heading ${m.compare ? 'mt-1.5' : ''}`}>{m.text}</p>
                   )}
@@ -597,7 +626,7 @@ export function Simulate() {
                   )}
                   {m.applyLimits && limitChanged && (
                     <button onClick={() => void applyLimits()} disabled={applying} className="press mt-2 min-h-[40px] w-full rounded-well bg-primary text-[13.5px] font-semibold text-white hover:bg-accent disabled:opacity-50">
-                      {applying ? 'Đang lưu…' : 'Lưu hạn mức này cho kỳ'}
+                      {applying ? 'Đang lưu…' : 'Lưu ngân sách này cho tháng'}
                     </button>
                   )}
                 </div>
@@ -638,7 +667,10 @@ export function Simulate() {
             value={ask}
             onChange={(e) => setAsk(e.target.value.slice(0, 300))}
             placeholder={changed ? 'Thử thêm: "cuối tuần chi ít lại"' : 'VD: bớt ăn uống 20%'}
-            aria-label="Nhắn cho Ví về kịch bản"
+            aria-label="Nhắn cho Ví điều bạn muốn thử"
+            enterKeyHint="send"
+            autoComplete="off"
+            autoCapitalize="sentences"
             className="min-h-[44px] min-w-0 flex-1 rounded-full border-0 bg-white px-4 text-[14.5px] text-heading shadow-panel placeholder:text-body/70 focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
           {listen.supported && (
@@ -663,8 +695,8 @@ export function Simulate() {
 /** Câu dự phòng khi chưa có lời nhận xét. */
 function summaryLine(b: Snap, a: Snap): string {
   const d = a.projected - b.projected;
-  const head = d === 0 ? 'Dự kiến cuối kỳ gần như không đổi.' : `Dự kiến cuối kỳ ${d < 0 ? 'giảm' : 'tăng'} ${formatVND(Math.abs(d))}, còn ${formatVND(a.projected)}.`;
-  return a.savings === null ? head : `${head} ${a.savings >= 0 ? `Có thể dư khoảng ${formatVND(a.savings)}.` : `Cần bớt khoảng ${formatVND(-a.savings)} để vừa ngân sách.`}`;
+  const head = d === 0 ? 'Dự kiến cuối tháng gần như không đổi.' : `Dự kiến cuối tháng ${d < 0 ? 'giảm' : 'tăng'} ${formatVND(Math.abs(d))}, còn ${formatVND(a.projected)}.`;
+  return a.savings === null ? head : `${head} ${a.savings >= 0 ? `Dự kiến dư ${formatVND(a.savings)}.` : `Cần bớt ${formatVND(-a.savings)} để vừa ngân sách.`}`;
 }
 
 /** Thẻ trước → sau trong tin nhắn của Ví. */
@@ -681,11 +713,11 @@ function Compare({ before, after }: { before: Snap; after: Snap }) {
   );
   return (
     <div className="space-y-0.5 rounded-well bg-well px-2.5 py-2">
-      {row('Dự kiến chi', short(before.projected), short(after.projected), d === 0 ? null : d < 0)}
+      {row('Dự kiến chi', formatVND(before.projected), formatVND(after.projected), d === 0 ? null : d < 0)}
       {after.savings !== null &&
         before.savings !== null &&
-        row(after.savings >= 0 ? 'Còn dư cuối kỳ' : 'Vượt ngân sách', short(Math.abs(before.savings)), short(Math.abs(after.savings)), after.savings === before.savings ? null : after.savings > before.savings)}
-      {after.keep !== null && before.keep !== null && pct(after.keep) !== pct(before.keep) && row('Khả năng giữ', pct(before.keep), pct(after.keep), after.keep > before.keep)}
+        row(after.savings >= 0 ? 'Còn dư cuối tháng' : 'Vượt ngân sách', formatVND(Math.abs(before.savings)), formatVND(Math.abs(after.savings)), after.savings === before.savings ? null : after.savings > before.savings)}
+      {after.keep !== null && before.keep !== null && pct(after.keep) !== pct(before.keep) && row('Khả năng đủ ngân sách', pct(before.keep), pct(after.keep), after.keep > before.keep)}
     </div>
   );
 }
@@ -796,7 +828,7 @@ function ForecastChart({
     .filter(({ i }) => ti < 0 || Math.abs(i - ti) > 3 || i === ti || i === 0 || i === n - 1)
     .filter(({ i }) => !(ti >= 0 && i !== ti && Math.abs(i - ti) <= 3));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`Biểu đồ chi cộng dồn: dự kiến cuối kỳ ${formatVND(last.mid)}${budget ? `, ngân sách ${formatVND(budget)}` : ''}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`Biểu đồ chi cộng dồn: dự kiến cuối tháng ${formatVND(last.mid)}${budget ? `, ngân sách ${formatVND(budget)}` : ''}`}>
       {band && <path className="sim-morph" d={band} fill="#A50064" fillOpacity={0.1} />}
       {budget !== null && (
         <g>
@@ -873,10 +905,10 @@ function DailyBars({ days }: { days: SpendSimDay[] }) {
           </span>
         ))}
       </div>
-      <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-body">
+      <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-body">
         <Legend swatch="h-2.5 w-2.5 rounded-sm bg-primary/80" text="Nên chi ngày thường" />
         <Legend swatch="h-2.5 w-2.5 rounded-sm bg-gold" text="Nên chi cuối tuần" />
-        <Legend swatch="h-0.5 w-3 rounded bg-heading/70" text="Mức thường chi theo kịch bản" />
+        <Legend swatch="h-0.5 w-3 rounded bg-heading/70" text="Mức thường chi khi tính thử" />
       </p>
     </div>
   );

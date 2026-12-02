@@ -16,7 +16,7 @@ import { APP_NAME, CategoryRow, QuickAction, Wordmark } from '../components/Budg
 import { AddSheet, ReallocSheet } from '../components/Sheets';
 import { ToastStack, useToasts } from '../components/Toasts';
 import { ChatPage } from '../pages/ChatPage';
-import { Link } from '../router';
+import { Link, navigate } from '../router';
 import { connect, type DemoAccount, type DemoClient } from './client';
 import { DEMO_USERS } from './snapshot';
 import { clockVN, greetingVN, monthLabel } from './time';
@@ -65,6 +65,12 @@ function Phone() {
     const slowTimer = setTimeout(() => setSlow(true), 4000);
     try {
       const c = await connect(acc);
+      // Máy chủ chạy: mở đúng app thật với phiên demo của tab này, để người thử thấy cùng một Tổng quan như
+      // người dùng thật (QC bắt bẻ 01/12, NT-002/003). Màn điện thoại riêng dưới đây chỉ còn cho dữ liệu dựng sẵn.
+      if (!c.offline) {
+        navigate('/dashboard', { replace: true });
+        return;
+      }
       setClient(c);
       const [d, s] = await Promise.all([c.dashboard(), c.streak()]);
       setDash(d);
@@ -178,7 +184,7 @@ function Phone() {
             await client.apply(s.fromCategory, s.toCategory, s.transferAmount);
             await refresh();
             setSheet(null);
-            toast(`Đã chuyển ${formatVND(s.transferAmount)} hạn mức từ ${s.fromLabel} sang ${s.toLabel} lúc ${clockVN()}`, 'ok');
+            toast(`Đã chuyển ${formatVND(s.transferAmount)} từ ${s.fromLabel} sang ${s.toLabel} lúc ${clockVN()}`, 'ok');
           }}
           onDismiss={async () => {
             await client.dismiss(sheet.data.exceededCategory);
@@ -235,7 +241,7 @@ function Connecting({ slow, error, onRetry, onBack }: { slow: boolean; error: st
       <Vi mood={error ? 'worried' : 'calm'} size={112} />
       {error ? (
         <>
-          <p className="mt-4 text-[17px] font-bold">Chưa mở được tài khoản demo</p>
+          <p className="mt-4 text-[17px] font-bold">Chưa mở được tài khoản bản thử</p>
           <p className="mt-1 text-[14px] text-body">{error}</p>
           <div className="mt-6 flex gap-2">
             <button onClick={onBack} className="min-h-[44px] rounded-well border border-line bg-white px-4 text-[15px] font-bold">
@@ -291,7 +297,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
             <p className="text-[12px] text-white/80">{greetingVN()}</p>
             <p className="text-[16px] font-bold">{name}</p>
           </div>
-          <button onClick={onSwitch} aria-label="Đổi tài khoản demo" className="grid h-10 w-10 place-items-center rounded-full bg-white/15 hover:bg-white/25">
+          <button onClick={onSwitch} aria-label="Đổi tài khoản bản thử" className="grid h-10 w-10 place-items-center rounded-full bg-white/15 hover:bg-white/25">
             <Icon name="users" size={20} />
           </button>
         </div>
@@ -338,7 +344,7 @@ function Home({ account, dash, mood, streak, onAdd, onChat, onSuggest, onReset, 
 
       <section className="mt-5 px-4" aria-labelledby="cats-h">
         <h2 id="cats-h" className="px-1 text-[17px] font-bold">
-          Danh mục
+          Mục chi
         </h2>
         <div className="mt-2 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
           {dash.categories.map((c: CategoryBudgetView, i: number) => (
@@ -361,7 +367,7 @@ function BottomNav({ tab, onTab, onAdd }: { tab: Tab; onTab: (t: Tab) => void; o
     <button
       onClick={() => onTab(t)}
       aria-current={tab === t ? 'page' : undefined}
-      className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11.5px] font-semibold ${tab === t ? 'text-primary' : 'text-body'}`}
+      className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[12px] font-semibold ${tab === t ? 'text-primary' : 'text-body'}`}
     >
       <Icon name={icon} size={22} />
       {label}
@@ -369,7 +375,7 @@ function BottomNav({ tab, onTab, onAdd }: { tab: Tab; onTab: (t: Tab) => void; o
   );
   return (
     <nav aria-label="Điều hướng app" className="relative flex items-end border-t border-line bg-white px-6 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-      {item('home', 'home', 'Trang chủ')}
+      {item('home', 'home', 'Tổng quan')}
       <div className="flex flex-1 justify-center">
         <button
           onClick={onAdd}

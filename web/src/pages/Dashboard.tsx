@@ -10,12 +10,14 @@ import { FEATURES } from '../app/features';
 import { WrappedPromo } from '../components/WrappedPromo';
 import { InsightPanel } from '../components/InsightPanel';
 import { Icon } from '../components/Icon';
+import { NotificationBell } from '../components/Notifications';
 import { Flame } from '../components/StreakArt';
 import { useCountUp } from '../components/useCountUp';
 import { Vi } from '../components/Vi';
 import { greetingVN, monthLabel, monthSlash } from '../demo/time';
 import { Link, navigate, useLocation } from '../router';
 import { reallocationHref, suggestionsHref } from '../app/links';
+import { isDemoSession } from '../session';
 import { SUGGEST_KEYS } from './Suggestions';
 
 /**
@@ -86,16 +88,23 @@ export function Dashboard() {
           <div className="ml-1 min-w-0 flex-1">
             <p className="text-[12.5px] text-body">{greetingVN()}</p>
             <p className="truncate text-[17px] font-semibold tracking-[-0.01em]">{name}</p>
+            {/* Tài khoản demo: một chip nhỏ thay cho cả màn demo riêng (QC bắt bẻ 01/12, NT-002) */}
+            {isDemoSession() && (
+              <Link href="/demo" className="-ml-1 mt-0.5 inline-flex min-h-[32px] items-center gap-1 rounded-full px-1 text-[12px] font-semibold text-primary hover:underline">
+                <span className="rounded-full bg-white px-2 py-0.5">Bản thử</span> Đổi tài khoản
+              </Link>
+            )}
           </div>
           {streak && streak.daily_goal !== null && (
             <Link
               href="/streak"
-              aria-label={`Streak ${streak.streak_count} ngày`}
+              aria-label={`Chuỗi ${streak.streak_count} ngày, mở Thử thách`}
               className="press num inline-flex h-11 items-center gap-1 rounded-full bg-white pl-2.5 pr-3.5 text-[15px] font-semibold text-heading shadow-[0_6px_16px_-8px_rgba(165,0,100,0.35)] hover:bg-white/90"
             >
-              <Flame size={20} lit={streak.streak_count > 0} className="text-primary/50" /> {streak.streak_count}
+              <Flame size={20} lit={streak.streak_count > 0} className="text-primary/50" /> {streak.streak_count} ngày
             </Link>
           )}
+          <NotificationBell />
           <Link href="/settings" aria-label="Cài đặt" className="press grid h-11 w-11 place-items-center rounded-full bg-white text-heading shadow-[0_6px_16px_-8px_rgba(165,0,100,0.35)] hover:bg-white/90">
             <Icon name="settings" size={20} />
           </Link>
@@ -153,13 +162,13 @@ export function Dashboard() {
                 href={isPast ? `/transactions?month=${month}` : '/transactions'}
                 className="-mr-2 inline-flex min-h-[40px] items-center gap-0.5 rounded-full px-2 text-[14px] font-semibold text-primary hover:bg-blush"
               >
-                Xem giao dịch <Icon name="chevron-right" size={16} />
+                Xem khoản chi <Icon name="chevron-right" size={16} />
               </Link>
             )}
           </div>
           {view.totalSpent === 0 && (
             <p className="mt-2 rounded-well bg-well px-4 py-3 text-[14px] text-body">
-              {isPast ? `Tháng ${monthSlash(month)} không có giao dịch.` : 'Chưa có giao dịch tháng này. Thêm giao dịch đầu tiên!'}
+              {isPast ? `Tháng ${monthSlash(month)} không có khoản chi nào.` : 'Chưa có khoản chi tháng này. Thêm khoản chi đầu tiên nhé!'}
             </p>
           )}
           <div className="mt-2 divide-y divide-line rounded-panel bg-white px-4 shadow-panel">
@@ -180,7 +189,7 @@ function needsHelp(c: CategoryBudgetView): boolean {
   return c.status === 'over' || (c.status === 'danger' && !isFixedCost(c.key));
 }
 
-/** Một nút trên mỗi dòng: "Xem gợi ý" khi cần gỡ, "Khám phá" khi còn dư và có gợi ý cho danh mục đó (US-04). */
+/** Một nút trên mỗi dòng: "Xem gợi ý" khi cần gỡ, "Khám phá" khi còn dư và có gợi ý cho mục chi đó (US-04). */
 function rowAction(c: CategoryBudgetView): { onAction?: () => void; actionLabel?: string } {
   if (needsHelp(c)) return { onAction: () => navigate(reallocationHref(c.key)), actionLabel: 'Xem gợi ý' };
   const left = c.remaining ?? 0;
@@ -192,7 +201,7 @@ function rowAction(c: CategoryBudgetView): { onAction?: () => void; actionLabel?
 export function MonthSwitch({ month, current, onChange, payday = 1 }: { month: string; current: string; onChange: (m: string) => void; payday?: number }) {
   const canPrev = month > shiftMonth(current, -MONTHS_BACK);
   const canNext = month < current;
-  const btn = 'grid h-10 w-10 place-items-center rounded-full text-heading hover:bg-well disabled:pointer-events-none disabled:opacity-30';
+  const btn = 'grid h-11 w-11 place-items-center rounded-full text-heading hover:bg-well disabled:pointer-events-none disabled:opacity-30';
   return (
     <div className="-mx-2 -mt-2 flex items-center justify-between">
       <button onClick={() => onChange(shiftMonth(month, -1))} disabled={!canPrev} aria-label="Xem tháng trước" className={btn}>
@@ -200,7 +209,7 @@ export function MonthSwitch({ month, current, onChange, payday = 1 }: { month: s
       </button>
       <p className="flex items-center gap-2 text-[15px] font-bold text-heading" aria-live="polite">
         {periodLabel(month, payday)}
-        {month !== current && <span className="rounded-full bg-well px-2 py-0.5 text-[11.5px] font-semibold text-body">Đã qua</span>}
+        {month !== current && <span className="rounded-full bg-well px-2 py-0.5 text-[12px] font-semibold text-body">Đã qua</span>}
       </p>
       <button onClick={() => onChange(shiftMonth(month, 1))} disabled={!canNext} aria-label="Xem tháng sau" className={btn}>
         <Icon name="chevron-right" size={20} />
@@ -209,7 +218,7 @@ export function MonthSwitch({ month, current, onChange, payday = 1 }: { month: s
   );
 }
 
-/** payday 1: "Tháng 11/2026"; ngày lương khác: "Kỳ 10/11 – 09/12" (kỳ mang khoá tháng chứa ngày đầu kỳ). */
+/** payday 1: "Tháng 11/2026"; ngày lương khác: "Tháng 10/11 – 09/12" (tháng ngân sách mang khoá tháng chứa ngày đầu kỳ). */
 export function periodLabel(month: string, payday = 1): string {
   if (payday <= 1) return `Tháng ${monthSlash(month)}`;
   // Ngày lương 29 đến 31: tháng ngắn hơn thì kỳ bắt đầu ngày cuối tháng (31 = "Cuối tháng"), giống API
@@ -219,10 +228,11 @@ export function periodLabel(month: string, payday = 1): string {
   const next = startOf(y, m);
   const end = new Date(next.getTime() - 86_400_000);
   const f = (d: Date) => `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-  return `Kỳ ${f(start)} – ${f(end)}`;
+  return `Tháng ${f(start)} – ${f(end)}`;
 }
 
 function Summary({ view, isPast, onBack }: { view: DashboardResponse; isPast: boolean; onBack: () => void }) {
+  const { openBudget } = useApp();
   const noBudget = view.categories.every((c) => c.limit === null);
   const left = view.totalLimit - view.totalSpent;
   const shownLeft = useCountUp(left, `left-${view.month}`);
@@ -238,9 +248,9 @@ function Summary({ view, isPast, onBack }: { view: DashboardResponse; isPast: bo
     ) : (
       <>
         <p className="mt-2 text-[17px] font-bold">Chưa có ngân sách {monthLabel(view.month).toLowerCase()}</p>
-        <p className="mt-1 text-[14px] leading-snug text-body">Đặt hạn mức cho từng danh mục để Ví báo trước khi bạn sắp chi quá tay.</p>
+        <p className="mt-1 text-[14px] leading-snug text-body">Đặt ngân sách cho từng mục chi để Ví báo trước khi bạn sắp chi quá tay.</p>
         <button
-          onClick={() => navigate('/budget/setup')}
+          onClick={openBudget}
           className="press mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
         >
           Thiết lập ngân sách <Icon name="arrow-right" size={18} />
@@ -271,10 +281,10 @@ function Summary({ view, isPast, onBack }: { view: DashboardResponse; isPast: bo
       ) : (
         // Một hàng ba lối tắt gọn thay cho bốn nút viên thuốc; thêm chi tiêu đã có nút + ở giữa thanh dưới.
         // Icon trên, nhãn dưới: chữ phóng to 200% chỉ làm nhãn xuống dòng, không đẩy nút ra khỏi màn (QC 20 kịch bản, S4).
-        <nav aria-label="Lối tắt" className="mt-4 grid grid-cols-3 gap-1 border-t border-line pt-2">
-          <Shortcut icon="chat" label="Hỏi trợ lý" tone="text-mintink" onClick={() => navigate('/chat')} />
+        // Trợ lý đã có ở thanh dưới nên bỏ lối tắt trùng; "Ngân sách" mở bảng sửa tại chỗ như bước Chốt ngân sách (Linh 02/12).
+        <nav aria-label="Lối tắt" className="mt-4 grid grid-cols-2 gap-1 border-t border-line pt-2">
           <Shortcut icon="tag" label="Gợi ý chi tiêu" tone="text-goldink" onClick={() => navigate('/suggestions')} />
-          <Shortcut icon="settings" label="Ngân sách" tone="text-primary" onClick={() => navigate('/budget/setup')} />
+          <Shortcut icon="settings" label="Ngân sách" tone="text-primary" onClick={openBudget} />
         </nav>
       )}
     </>

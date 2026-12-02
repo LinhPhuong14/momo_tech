@@ -135,9 +135,11 @@ export function Wrapped() {
       {total > 1 && (
         <>
           {/* Vùng chạm lớn cho điện thoại; trên bàn phím dùng ← → */}
-          <button aria-label="Thẻ trước" onClick={() => go(-1)} disabled={i === 0} className="absolute bottom-24 left-0 top-24 w-1/3 cursor-w-resize disabled:cursor-default" />
+          <button aria-hidden tabIndex={-1} onClick={() => go(-1)} disabled={i === 0} className="absolute bottom-24 left-0 top-24 w-1/3 cursor-w-resize disabled:cursor-default" />
+          {/* Hai vùng chạm trên chỉ cho ngón tay; trình đọc màn hình và bàn phím dùng hai nút có tên bên dưới (NT-007) */}
           <button
-            aria-label="Thẻ sau"
+            aria-hidden
+            tabIndex={-1}
             onClick={() => go(1)}
             disabled={i === total - 1}
             className={`absolute bottom-24 right-0 top-24 w-1/3 cursor-e-resize disabled:cursor-default ${i === total - 1 ? 'pointer-events-none' : ''}`}

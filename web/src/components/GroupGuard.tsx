@@ -62,7 +62,7 @@ export function GroupGuardNotice({
       <p className="flex items-start gap-2 text-[14px] font-semibold text-goldink">
         <Icon name="users" size={18} className="mt-0.5 shrink-0" />
         <span>
-          Khoản này đưa bạn lên <span className="num">{formatVND(after)}</span> / <span className="num">{formatVND(g.cap)}</span> hạn mức chung. Nếu không được duyệt, {streakText}.
+          Khoản này đưa bạn lên <span className="num">{formatVND(after)}</span> / <span className="num">{formatVND(g.cap)}</span> mức chi chung của nhóm. Nếu không được duyệt, {streakText}.
         </span>
       </p>
       {g.requested ? (

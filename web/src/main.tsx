@@ -22,14 +22,14 @@ function App() {
   const route = APP_ROUTES[path];
 
   useEffect(() => {
+    // /auth tự đặt tiêu đề theo thẻ đang mở (Đăng nhập / Đăng ký); /onboarding theo bước
+    if (path === '/auth' || path === '/onboarding') return;
     document.title = route
       ? `${route.title} | ${APP_NAME}`
-      : path === '/auth'
-        ? `Đăng nhập | ${APP_NAME}`
-        : path.startsWith('/demo')
-          ? 'Demo | Ví Nhỏ'
+      : path.startsWith('/demo')
+          ? `Bản thử | ${APP_NAME}`
           : path === '/' || path === ''
-            ? 'Ví Nhỏ | Trợ lý ngân sách theo danh mục'
+            ? `${APP_NAME} | Chi tiêu không quá tay`
             : path === '/vi-va-momo'
               ? `Ví và MoMo | ${APP_NAME}`
             : `Không tìm thấy trang | ${APP_NAME}`;

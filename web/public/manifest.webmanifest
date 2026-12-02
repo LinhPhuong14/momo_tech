@@ -1,7 +1,7 @@
 {
-  "name": "Ví Nhỏ: Trợ lý ngân sách",
+  "name": "Ví Nhỏ: Chi tiêu không quá tay",
   "short_name": "Ví Nhỏ",
-  "description": "Ngân sách theo danh mục, cảnh báo ở ngưỡng 90%, tái phân bổ hạn mức một chạm.",
+  "description": "Ví Nhỏ báo trước khi một mục sắp hết tiền và gợi ý chuyển bớt từ mục khác chỉ với một lần bấm.",
   "lang": "vi",
   "start_url": "/dashboard",
   "scope": "/",

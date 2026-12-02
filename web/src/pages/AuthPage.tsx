@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { api, ApiRequestError, NetworkError } from '../api';
 import { HOME_ROUTE } from '../app/routes';
 import { AUTH_STAGE_COPY } from '../app/stageCopy';
@@ -28,6 +28,9 @@ export function AuthPage() {
   const { query } = useLocation();
   const redirect = safeRedirect(query.get('redirect'), HOME_ROUTE);
   const [mode, setMode] = useState<Mode>(query.get('tab') === 'register' ? 'register' : 'login');
+  useEffect(() => {
+    document.title = `${mode === 'register' ? 'Đăng ký' : 'Đăng nhập'} | ${APP_NAME}`;
+  }, [mode]);
   const [values, setValues] = useState({ name: '', email: '', password: '' });
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState<'form' | DemoAccount | null>(null);
@@ -185,7 +188,9 @@ export function AuthPage() {
             inputRef={refs.password}
             autoComplete={isRegister ? 'new-password' : 'current-password'}
             placeholder={isRegister ? 'Tối thiểu 6 ký tự' : ''}
+            reveal
           />
+          {!isRegister && <Forgot />}
           <button
             disabled={busy !== null}
             className="press inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta transition-colors hover:bg-accent disabled:opacity-60"
@@ -199,7 +204,7 @@ export function AuthPage() {
           <div className="flex items-center gap-3">
             <span className="h-px flex-1 bg-line" aria-hidden />
             <h2 id="demo-h" className="text-[13px] font-semibold text-body">
-              hoặc dùng tài khoản demo
+              hoặc dùng tài khoản bản thử
             </h2>
             <span className="h-px flex-1 bg-line" aria-hidden />
           </div>
@@ -242,6 +247,7 @@ function Field({
   inputMode,
   autoComplete,
   placeholder,
+  reveal = false,
 }: {
   id: FieldName;
   label: string;
@@ -253,16 +259,20 @@ function Field({
   inputMode?: 'email' | 'text';
   autoComplete?: string;
   placeholder?: string;
+  /** Ô mật khẩu: nút Hiện/Ẩn như màn Tài khoản (QC bắt bẻ 01/12, NT-020). */
+  reveal?: boolean;
 }) {
+  const [show, setShow] = useState(false);
   return (
     <div>
       <label htmlFor={id} className="text-[13px] font-semibold text-body">
         {label}
       </label>
+      <div className="relative">
       <input
         id={id}
         ref={inputRef}
-        type={type}
+        type={reveal && show ? 'text' : type}
         inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -274,11 +284,40 @@ function Field({
         aria-describedby={error ? `${id}-err` : undefined}
         className={`mt-1 block min-h-[48px] w-full rounded-well border bg-canvas px-4 text-base text-heading outline-none transition-colors placeholder:text-body/60 focus:border-primary ${
           error ? 'border-danger' : 'border-line'
-        }`}
+        } ${reveal ? 'pr-20' : ''}`}
       />
+      {reveal && (
+        <button
+          type="button"
+          onClick={() => setShow((v) => !v)}
+          aria-pressed={show}
+          aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+          className="absolute right-1.5 top-1/2 min-h-[40px] -translate-y-1/2 rounded-[10px] px-3 text-[13px] font-bold text-primary hover:bg-blush"
+        >
+          {show ? 'Ẩn' : 'Hiện'}
+        </button>
+      )}
+      </div>
       {error && (
         <p id={`${id}-err`} className="mt-1 text-[13px] font-semibold text-danger">
           {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Bản thử chưa gửi email nên chưa đặt lại mật khẩu được: nói thật và chỉ lối khác, không giả vờ đã gửi (NT-020). */
+function Forgot() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="-mt-2">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls="forgot-note" className="min-h-[40px] text-[14px] font-semibold text-primary hover:underline">
+        Quên mật khẩu?
+      </button>
+      {open && (
+        <p id="forgot-note" className="rounded-well bg-well px-3 py-2 text-[13.5px] leading-snug text-body">
+          Bản thử chưa gửi được email đặt lại mật khẩu. Bạn tạo tài khoản mới ở thẻ Đăng ký, hoặc dùng tài khoản bản thử bên dưới nhé.
         </p>
       )}
     </div>

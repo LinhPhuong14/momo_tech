@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type AnchorHTMLAttributes } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type AnchorHTMLAttributes } from 'react';
 
 /**
  * Router của app (T10): đường dẫn + query string theo History API, không dùng thư viện.
@@ -65,4 +65,34 @@ export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchor
       {...rest}
     />
   );
+}
+
+let layerSeq = 0;
+/**
+ * Hộp/sheet đang mở chiếm một bước lịch sử (cùng URL): nút Back của điện thoại đóng hộp trước, không rời màn
+ * (QC bắt bẻ 01/12, NT-001). Đóng bằng nút trong hộp thì gỡ bước đó; nếu đã chuyển sang màn khác thì để nguyên.
+ */
+export function useBackToClose(onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const id = ++layerSeq;
+    const prev = (window.history.state ?? {}) as Record<string, unknown>;
+    window.history.pushState({ ...prev, layer: id }, '');
+    let popped = false;
+    const on = () => {
+      if ((window.history.state as { layer?: number } | null)?.layer === id) return;
+      popped = true;
+      close.current();
+    };
+    window.addEventListener('popstate', on);
+    return () => {
+      window.removeEventListener('popstate', on);
+      if (popped) return;
+      // Chờ hết lượt hiện tại: nếu code vừa navigate() sang màn khác thì bước của hộp không còn ở đỉnh, bỏ qua.
+      setTimeout(() => {
+        if ((window.history.state as { layer?: number } | null)?.layer === id) window.history.back();
+      }, 0);
+    };
+  }, []);
 }

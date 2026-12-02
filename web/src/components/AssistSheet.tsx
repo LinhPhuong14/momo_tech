@@ -32,12 +32,12 @@ export function SimResult({ r }: { r: SimulateSpendResponse }) {
         {r.streak.dailyGoal !== null && r.streak.affected && (
           <Row
             label="Streak"
-            value={r.streak.breaks ? (r.streak.count > 0 ? `Gãy chuỗi ${r.streak.count} ngày` : 'Vượt mục tiêu ngày') : 'Vẫn giữ'}
-            hint={`mục tiêu hôm nay ${formatVND(r.streak.dailyGoal)}`}
+            value={r.streak.breaks ? (r.streak.count > 0 ? `Gãy chuỗi ${r.streak.count} ngày` : 'Vượt mức chi hôm nay') : 'Vẫn giữ'}
+            hint={`mức chi hôm nay ${formatVND(r.streak.dailyGoal)}`}
             bad={r.streak.breaks}
           />
         )}
-        {!r.streak.affected && <Row label="Streak" value="Không ảnh hưởng" hint="chi cố định" />}
+        {!r.streak.affected && <Row label="Streak" value="Không ảnh hưởng" hint="hóa đơn cố định" />}
       </dl>
       {r.suggestions.length > 0 && (
         <div className="mt-2 border-t border-line pt-2">
@@ -52,7 +52,7 @@ export function SimResult({ r }: { r: SimulateSpendResponse }) {
           </ul>
         </div>
       )}
-      {r.noSource && <p className="mt-2 text-[12.5px] text-body">Các danh mục khác cũng không còn dư để bù.</p>}
+      {r.noSource && <p className="mt-2 text-[12.5px] text-body">Các mục chi khác cũng không còn dư để bù.</p>}
       {r.vouchers && r.vouchers.length > 0 && <VoucherList vouchers={r.vouchers} title="Trả bằng MoMo để được giảm" compact />}
     </div>
   );
@@ -64,7 +64,7 @@ function Row({ label, value, hint, bad = false }: { label: string; value: string
       <dt className="text-body">{label}</dt>
       <dd className="text-right">
         <span className={`font-bold ${bad ? 'text-dangerink' : 'text-heading'}`}>{value}</span>
-        {hint && <span className="block text-[11.5px] text-body">{hint}</span>}
+        {hint && <span className="block text-[12px] text-body">{hint}</span>}
       </dd>
     </div>
   );
@@ -253,7 +253,7 @@ export function QuickCapture({
                     onChange={(e) => patch(i, { amount: digits(e.target.value) })}
                     className={`num ${field} font-bold`}
                   />
-                  <select aria-label={`Danh mục khoản ${i + 1}`} value={x.category} onChange={(e) => patch(i, { category: e.target.value as CategoryKey, label: categories.find((c) => c.key === e.target.value)?.label ?? x.label })} className={field}>
+                  <select aria-label={`Mục chi khoản ${i + 1}`} value={x.category} onChange={(e) => patch(i, { category: e.target.value as CategoryKey, label: categories.find((c) => c.key === e.target.value)?.label ?? x.label })} className={field}>
                     {[...categories, ...(categories.some((c) => c.key === x.category) ? [] : [{ key: x.category, label: x.label }])].map((c) => (
                       <option key={c.key} value={c.key}>
                         {c.label}

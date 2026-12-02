@@ -101,7 +101,7 @@ function PrimaryCta({ children, className = '', size = 'md' }: { children?: Reac
   );
 }
 
-function DemoLink({ className = '', children = 'Dùng thử demo' }: { className?: string; children?: React.ReactNode }) {
+function DemoLink({ className = '', children = 'Dùng bản thử' }: { className?: string; children?: React.ReactNode }) {
   return (
     <Link
       href="/demo"
@@ -197,7 +197,7 @@ function Header() {
             )}
             <li>
               <Link href="/demo" className="block py-3 text-heading">
-                Dùng thử demo
+                Dùng bản thử
               </Link>
             </li>
           </ul>
@@ -210,7 +210,7 @@ function Header() {
 
 // ───────── Hero + preview ─────────
 
-const HERO_TAGS = ['Chia tiền theo từng mục chi', 'Báo khi sắp hết và khi đã vượt', 'Chuyển bớt tiền 1 chạm', 'Hỏi đáp bằng tiếng Việt', 'Chuỗi ngày, mục tiêu theo bạn'];
+const HERO_TAGS = ['Chia tiền theo từng mục chi', 'Báo khi sắp hết và khi đã vượt', 'Chuyển bớt tiền 1 chạm', 'Hỏi đáp bằng tiếng Việt', 'Chuỗi ngày, mức chi theo bạn'];
 
 function Hero() {
   return (
@@ -231,7 +231,7 @@ function Hero() {
               <DemoLink />
             </div>
             <p className="mt-4 text-[14px] text-body">
-              {signedIn() ? 'Bạn đang đăng nhập · Mở ứng dụng để xem ngân sách hôm nay' : 'Đăng ký bằng email · Demo có sẵn 2 tài khoản mẫu'}
+              {signedIn() ? 'Bạn đang đăng nhập · Mở ứng dụng để xem ngân sách hôm nay' : 'Đăng ký bằng email · Bản thử có sẵn 2 tài khoản mẫu'}
             </p>
             <ul className="mx-auto mt-7 flex max-w-[460px] flex-wrap justify-center gap-2 border-t border-line/80 pt-6 xl:mx-0 xl:justify-start" aria-label="Tính năng chính">
               {HERO_TAGS.map((t) => (
@@ -264,14 +264,14 @@ function HeroArt() {
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15">
           <div className="h-full w-[73%] rounded-full bg-gradient-to-r from-gold to-white" />
         </div>
-        <p className="num mt-2 text-[11.5px] text-white/60">Đã chi 4.610.000đ / 6.300.000đ</p>
+        <p className="num mt-2 text-[12px] text-white/60">Đã chi 4.610.000đ / 6.300.000đ</p>
       </div>
 
       {/* màn chính: Ví + câu nói + 2 danh mục */}
       <div className="relative mx-auto w-[92%] rotate-[2deg] rounded-[24px] border border-line bg-white p-3 shadow-lift sm:absolute sm:bottom-[10%] sm:right-[4%] sm:mx-0 sm:w-[66%] sm:rotate-[3deg] sm:p-4">
         <div className="flex items-center gap-3 rounded-[16px] bg-well p-3">
           <span className="vi-halo shrink-0">
-            <Vi mood="calm" size={58} labelled={false} />
+            <Vi flat mood="calm" size={58} labelled={false} />
           </span>
           <p className="text-[14px] font-bold leading-snug sm:text-[clamp(0.8rem,1.6vw,0.95rem)]">Mọi thứ vẫn xanh, tháng này còn {formatVND(1_690_000)}.</p>
         </div>
@@ -382,7 +382,7 @@ function MoodPreview() {
           {/* màn hình chính của app */}
           <div className="rounded-panel bg-well p-4 md:p-5">
             <div className="flex items-center gap-4 rounded-panel bg-white p-4 shadow-panel">
-              <Vi mood={m.mood} size={92} labelled={false} />
+              <Vi flat mood={m.mood} size={92} labelled={false} />
               <div className="min-w-0">
                 <p key={m.line} className="say-in text-[17px] font-bold leading-snug text-heading" aria-live="polite">
                   {m.line}
@@ -423,7 +423,7 @@ function MoodPreview() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <p className="text-[13px] text-body">Số liệu minh họa · Bản dùng thử có sẵn dữ liệu mẫu</p>
-              <Link href="/demo" className="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary hover:text-accent">
+              <Link href="/demo" className="inline-flex min-h-[40px] items-center gap-1.5 text-[14px] font-bold text-primary hover:text-accent">
                 Dùng thử ngay <Icon name="arrow-right" size={16} />
               </Link>
             </div>
@@ -439,13 +439,13 @@ function WeekDots({ compact = false }: { compact?: boolean }) {
   const days = ['T5', 'T6', 'T7', 'CN', 'T2', 'T3', 'T4'];
   const kept = [false, true, true, true, true, true, true];
   return (
-    <ol className={`flex gap-1.5 ${compact ? '' : 'mt-4'}`} aria-label="6 trên 7 ngày gần nhất đạt mục tiêu">
+    <ol className={`flex gap-1.5 ${compact ? '' : 'mt-4'}`} aria-label="6 trên 7 ngày gần nhất chi trong mức">
       {days.map((d, i) => (
         <li key={d} className="flex flex-1 flex-col items-center gap-1">
           <span className={`grid aspect-square w-full max-w-[40px] place-items-center rounded-[10px] ${kept[i] ? 'bg-primary text-white' : 'bg-well text-body'}`}>
             {kept[i] ? <Icon name="check" size={16} /> : <Icon name="x" size={14} />}
           </span>
-          <span className="text-[11px] font-semibold text-body">{d}</span>
+          <span className="text-[12px] font-semibold text-body">{d}</span>
         </li>
       ))}
     </ol>
@@ -532,7 +532,7 @@ function Features() {
               ] as const
             ).map(([mood, name, rule]) => (
               <li key={mood} className="flex flex-col items-center rounded-well bg-white/[0.07] px-2 pb-3 pt-2 text-center ring-1 ring-white/10">
-                <Vi mood={mood} size={64} labelled={false} />
+                <Vi flat mood={mood} size={64} labelled={false} />
                 <p className="mt-1 text-[14px] font-bold">{name}</p>
                 <p className="text-[12px] text-white/65">{rule}</p>
               </li>
@@ -656,7 +656,7 @@ function BalanceCard() {
       <div className="flex items-center justify-between">
         <span className="rounded-full bg-white/10 px-3 py-1 text-[13px] font-semibold text-white/85 ring-1 ring-white/15">Tháng 11/2026</span>
         <span className="vi-halo">
-          <Vi mood="calm" size={52} labelled={false} />
+          <Vi flat mood="calm" size={52} labelled={false} />
         </span>
       </div>
       <p className="mt-6 text-[13px] font-semibold text-white/65">Còn chi được</p>
@@ -706,7 +706,7 @@ const MODULES: { icon: string; title: string; term: string; body: string; tools:
     title: 'Tra cứu số liệu',
     term: 'Trả lời từ số liệu thật',
     body: 'Trả lời từ chính các khoản chi và ngân sách của bạn, không đoán.',
-    tools: 'Tổng quan tháng · Từng mục chi · Chi theo kỳ lương · Khoản chi gần đây',
+    tools: 'Tổng quan tháng · Từng mục chi · Tháng theo ngày lương · Khoản chi mới nhất',
   },
   {
     icon: 'refresh',
@@ -917,11 +917,11 @@ function FinalCta() {
             </p>
             <div className="mt-7 flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
               <PrimaryCta />
-              <DemoLink>Hoặc xem demo</DemoLink>
+              <DemoLink>Hoặc xem bản thử</DemoLink>
             </div>
           </div>
           <span className="vi-halo self-center md:mr-10">
-            <Vi mood="celebrate" size={176} />
+            <Vi flat mood="celebrate" size={176} />
           </span>
         </div>
       </div>
@@ -938,20 +938,20 @@ function Footer() {
           <span>Bài dự thi MoMo Tech Contest 2026</span>
         </div>
         <nav aria-label="Chân trang">
-          <ul className="flex flex-wrap gap-5 font-semibold">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1 font-semibold">
             <li>
-              <Link href={startHref()} className="hover:text-primary">
+              <Link href={startHref()} className="inline-flex min-h-[40px] items-center hover:text-primary">
                 {startLabel()}
               </Link>
             </li>
             <li>
-              <Link href="/demo" className="hover:text-primary">
-                Dùng thử demo
+              <Link href="/demo" className="inline-flex min-h-[40px] items-center hover:text-primary">
+                Dùng bản thử
               </Link>
             </li>
             {NAV.map((n) => (
               <li key={n.href}>
-                <a href={n.href} className="hover:text-primary">
+                <a href={n.href} className="inline-flex min-h-[40px] items-center hover:text-primary">
                   {n.label}
                 </a>
               </li>

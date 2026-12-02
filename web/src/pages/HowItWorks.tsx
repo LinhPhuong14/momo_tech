@@ -10,35 +10,33 @@ import { Link } from '../router';
  */
 
 const DIFF: { icon: string; title: string; body: string }[] = [
-  { icon: 'transfer', title: 'Cảnh báo đi kèm cách sửa', body: 'Chạm 90% hay vượt hạn mức là có ngay nguồn bù từ danh mục còn dư, theo thứ tự ưu tiên bạn đặt. Một chạm là xong, không phải tự mở màn ngân sách.' },
-  { icon: 'calendar', title: 'Kỳ theo ngày lương', body: 'Ngân sách, mục tiêu ngày và chuỗi ngày tính từ ngày lương thật của bạn thay vì ngày 1 dương lịch.' },
-  { icon: 'trend', title: 'Mô phỏng theo nhịp chi của chính bạn', body: 'Mỗi ngày tới được lấy mẫu từ những ngày cùng thứ, cùng giai đoạn sau lương trong lịch sử. Hỏi "nếu…" bằng lời rồi thấy cuối kỳ còn bao nhiêu, đổi ngay khi bấm.' },
+  { icon: 'transfer', title: 'Cảnh báo đi kèm cách sửa', body: 'Dùng tới 90% hay vượt ngân sách của mục là có ngay nguồn bù từ mục chi còn dư, theo thứ tự ưu tiên bạn đặt. Một chạm là xong, không phải tự mở màn ngân sách.' },
+  { icon: 'calendar', title: 'Tháng theo ngày lương', body: 'Ngân sách, mức chi mỗi ngày và chuỗi ngày tính từ ngày lương thật của bạn thay vì ngày 1 dương lịch.' },
+  { icon: 'trend', title: 'Mô phỏng theo nhịp chi của chính bạn', body: 'Mỗi ngày tới được lấy mẫu từ những ngày cùng thứ, cùng giai đoạn sau lương trong lịch sử. Hỏi "nếu…" bằng lời rồi thấy cuối tháng còn bao nhiêu, đổi ngay khi bấm.' },
   { icon: 'users', title: 'Chia tiền nhóm tự đối chiếu', body: 'Dán tin nhắn chốt đơn, Ví tách ai nợ bao nhiêu, tạo VietQR cho từng người, rồi tự đánh dấu khi tiền về khớp tên, số tiền, nội dung.' },
   { icon: 'mic', title: 'Trợ lý nói chuyện được', body: 'Hỏi bằng giọng, Ví đọc trả lời từng câu và dừng ngay khi bạn nói chen, như nói chuyện với người.' },
-  { icon: 'flame', title: 'Thử thách tuần', body: 'Mỗi ngày từ Thứ hai tới Chủ nhật có mức riêng theo nhịp chi thật và cả khoản sắp chi; sáng hôm sau có báo cáo hôm qua, kèm ưu đãi vừa mức chi hôm nay.' },
+  { icon: 'flame', title: 'Thử thách tuần', body: 'Mỗi ngày từ Thứ hai tới Chủ nhật có mức riêng theo nhịp chi thật và cả khoản sắp chi; có trang báo cáo từng ngày, kèm ưu đãi vừa mức chi hôm nay.' },
 ];
 
 const JOURNEY: { title: string; body: string }[] = [
-  { title: 'Đặt ngân sách', body: 'Ví đề xuất hạn mức từng danh mục theo các kỳ trước.' },
-  { title: 'Tình trạng', body: 'Danh mục nào ổn, sắp chạm, đã vượt; vượt thì có nguồn bù một chạm.' },
-  { title: 'Mô phỏng', body: 'Cuối kỳ còn bao nhiêu, thử kịch bản bằng thanh kéo hoặc nói với Ví.' },
-  { title: 'Thử thách tuần', body: 'Mức chi riêng cho từng ngày, tính cả khoản sắp chi.' },
-  { title: 'Trợ lý mua sắm', body: 'Ưu đãi và quán vừa mức chi hôm nay, ưu tiên đối tác có voucher MoMo.' },
-  { title: 'Báo cáo hôm qua', body: 'Sáng hôm sau: giữ được mức chưa, tiết kiệm nhờ ưu đãi, tiến độ tuần.' },
+  { title: 'Đặt ngân sách', body: 'Ví đề xuất ngân sách từng mục chi theo các tháng trước.' },
+  { title: 'Mô phỏng', body: 'Cuối tháng còn bao nhiêu; tính thử bằng nút chạm hoặc nói với Ví.' },
+  { title: 'Chốt ngân sách', body: 'Thấy vừa thì lưu ngân sách cho tháng, mục nào vượt thì có nguồn bù một chạm.' },
+  { title: 'Ghi chép chi tiêu', body: 'Ghi từng khoản chi; mỗi ngày có mức chi riêng, giữ được là thêm một ngày vào chuỗi.' },
 ];
 
 const LLM_ROWS: { task: string; rule: string; llm: string; guard: string }[] = [
   {
     task: 'Câu hỏi tự do, nhiều bước',
     rule: 'Chỉ trả lời được câu đúng mẫu trong menu.',
-    llm: 'Agent tự chọn và ghép 25 công cụ chỉ đọc, vd so tuần này với tuần trước rồi đề xuất danh mục nên cắt.',
+    llm: 'Agent tự chọn và ghép 25 công cụ chỉ đọc, vd so tuần này với tuần trước rồi đề xuất mục chi nên cắt.',
     guard: 'Số trong câu trả lời phải khớp số công cụ trả về, lệch tối đa 1% hoặc 1.000đ; câu lệch bị chặn trước khi hiện.',
   },
   {
     task: 'Hỏi "nếu…" để mô phỏng',
     rule: 'Người dùng tự kéo từng nút.',
-    llm: '"Bớt ăn ngoài 20%, mua tai nghe 2 triệu ngày 15" thành kịch bản; các nút tự chỉnh.',
-    guard: 'Kịch bản bị kẹp vào danh mục có thật và ngày trong kỳ; kết quả mô phỏng do code tính.',
+    llm: '"Bớt ăn ngoài 20%, mua tai nghe 2 triệu ngày 15" thành phần tính thử; các nút tự chỉnh.',
+    guard: 'Phần tính thử bị kẹp vào mục chi có thật và ngày trong tháng; kết quả do code tính.',
   },
   {
     task: 'Đọc ảnh và lời nói',
@@ -55,14 +53,14 @@ const LLM_ROWS: { task: string; rule: string; llm: string; guard: string }[] = [
   {
     task: 'Lời lẽ',
     rule: 'Một câu mẫu cho mọi người.',
-    llm: 'Nhận xét kịch bản, nhắc nợ theo giọng lịch sự / thân thiện / vui, giọng đọc tiếng Việt tự nhiên.',
+    llm: 'Nhận xét phần tính thử, nhắc nợ theo giọng lịch sự / thân thiện / vui, giọng đọc tiếng Việt tự nhiên.',
     guard: 'Mô hình chỉ thấy chỗ trống {TEN} {SO_TIEN}, không thấy tên, số tiền hay số tài khoản.',
   },
 ];
 
 const TECH: { term: string; body: string }[] = [
   { term: 'Tool calling', body: 'Mô hình lập kế hoạch rồi gọi các công cụ chỉ đọc trên dữ liệu của đúng người dùng; tham số công cụ được kiểm bằng schema.' },
-  { term: 'Bộ tính tất định', body: 'Mọi con số tài chính do code tính từ giao dịch thật. Mô hình chỉ diễn đạt lại kết quả công cụ trả về.' },
+  { term: 'Bộ tính tất định', body: 'Mọi con số tài chính do code tính từ khoản chi thật. Mô hình chỉ diễn đạt lại kết quả công cụ trả về.' },
   { term: 'Number guard', body: 'Đối chiếu mọi số tiền trong câu trả lời với số công cụ trả về; câu lệch bị chặn và thay bằng mẫu câu đúng số.' },
   { term: 'Lọc chèn lệnh', body: 'Chặn trước khi tới mô hình các câu chèn lệnh, đòi đổi vai, đòi lộ hướng dẫn hệ thống hoặc hỏi dữ liệu người khác.' },
   { term: 'Giới hạn và dự phòng', body: 'Mỗi lượt tối đa 4 giây và 6 lần gọi công cụ, tự sửa một lần khi bị chặn; lỗi hay quá giờ thì lui về câu trả lời tất định.' },
@@ -76,7 +74,7 @@ const ROADMAP: { phase: string; title: string; items: string[] }[] = [
     title: 'Mini-app trong MoMo',
     items: [
       'Thay nhập tay và CSV bằng luồng giao dịch đã được MoMo tự ghi và phân loại.',
-      'Ví là lớp hành động trên đó: tái phân bổ, mô phỏng, chuỗi ngày, trợ lý.',
+      'Ví là lớp hành động trên đó: bù phần vượt, tính thử, chuỗi ngày, trợ lý.',
       'Đăng nhập bằng tài khoản MoMo, không cần đăng ký riêng.',
     ],
   },
@@ -86,25 +84,25 @@ const ROADMAP: { phase: string; title: string; items: string[] }[] = [
     items: [
       'Nút "Chia cho nhóm" ngay sau mỗi giao dịch MoMo; trả lại bằng chuyển tiền MoMo hoặc VietQR, đối chiếu từ dữ liệu tiền về thật.',
       'Số dư ngân hàng lấy qua liên kết ngân hàng sẵn có của MoMo thay cho bản mô phỏng.',
-      'Ưu đãi MoMo thật thay dữ liệu mẫu, gợi ý theo kịch bản mô phỏng của từng người.',
+      'Ưu đãi MoMo thật thay dữ liệu mẫu, gợi ý theo phần tính thử của từng người.',
     ],
   },
   {
     phase: 'Giai đoạn 3',
     title: 'Mở rộng đối tượng',
     items: [
-      'Sinh viên: kỳ theo tiền gia đình gửi hoặc học bổng; chia tiền phòng trọ.',
-      'Người thu nhập không đều: kỳ linh hoạt theo lần nhận tiền.',
+      'Sinh viên: tháng ngân sách theo ngày gia đình gửi tiền hoặc nhận học bổng; chia tiền phòng trọ.',
+      'Người thu nhập không đều: tháng ngân sách bắt đầu theo lần nhận tiền.',
       'Gia đình và cặp đôi: ngân sách chung; giữ chuỗi cùng nhau, chỉ báo "sắp vượt" chứ không lộ số tiền.',
     ],
   },
 ];
 
 const KPIS: { name: string; how: string; now: string }[] = [
-  { name: 'Tỉ lệ người dùng giữ chi trong ngân sách tới cuối kỳ', how: 'So nhóm có Ví với nhóm chỉ có cảnh báo, thử nghiệm A/B 4 tuần', now: 'Kế hoạch' },
-  { name: 'Cảnh báo dẫn tới hành động trong 24 giờ', how: 'Tái phân bổ, giảm chi danh mục đó, hoặc dời khoản dự định', now: 'Đã lưu lịch sử tái phân bổ' },
+  { name: 'Tỉ lệ người dùng giữ chi trong ngân sách tới cuối tháng', how: 'So nhóm có Ví với nhóm chỉ có cảnh báo, thử nghiệm A/B 4 tuần', now: 'Kế hoạch' },
+  { name: 'Cảnh báo dẫn tới hành động trong 24 giờ', how: 'Bù phần vượt, giảm chi mục đó, hoặc dời khoản dự định', now: 'Đã lưu lịch sử bù phần vượt' },
   { name: 'Độ dài chuỗi ngày và tỉ lệ quay lại mỗi tuần', how: 'Theo hồ sơ thói quen', now: 'Đã tính trong app' },
-  { name: 'Tỉ lệ giữ nguyên gợi ý danh mục / nhãn', how: 'Đo chất lượng gợi ý, không lưu nội dung giao dịch', now: 'Đã ghi log' },
+  { name: 'Tỉ lệ giữ nguyên gợi ý mục chi / nhãn', how: 'Đo chất lượng gợi ý, không lưu nội dung khoản chi', now: 'Đã ghi log' },
   { name: 'Thời gian thu hồi tiền nhóm', how: 'Từ lúc chia tới khi mọi người trả xong', now: 'Đã có dữ liệu trong khoản chia' },
 ];
 
@@ -116,7 +114,7 @@ export function HowItWorks() {
           <Icon name="arrow-left" size={18} /> {APP_NAME}
         </Link>
         <Link href="/demo" className="rounded-full bg-primary px-4 py-2 text-[14px] font-semibold text-white hover:bg-accent">
-          Dùng thử demo
+          Dùng bản thử
         </Link>
       </header>
 
@@ -125,7 +123,7 @@ export function HowItWorks() {
           <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-primary">Ví và MoMo</p>
           <h1 className="mt-2 text-[clamp(28px,4.4vw,40px)] font-bold leading-[1.12] tracking-[-0.02em]">Một lớp hành động trên dữ liệu chi tiêu MoMo đã có</h1>
           <p className="mt-3 max-w-[64ch] text-[16px] leading-relaxed text-body">
-            MoMo đã ghi và phân loại giao dịch, cho đặt ngân sách và cảnh báo khi sắp vượt. {APP_NAME} không làm lại phần đó. Ví giúp người dùng làm gì ngay khi
+            MoMo đã ghi và phân loại khoản chi, cho đặt ngân sách và cảnh báo khi sắp vượt. {APP_NAME} không làm lại phần đó. Ví giúp người dùng làm gì ngay khi
             thấy cảnh báo, thử trước khi chi, và giữ thói quen đủ lâu để thay đổi.
           </p>
         </section>
@@ -233,13 +231,13 @@ export function HowItWorks() {
         </Section>
 
         <section className="rounded-panel bg-white p-6 text-center shadow-panel">
-          <h2 className="text-[20px] font-bold tracking-[-0.01em]">Thử hai kịch bản chính trong 2 phút</h2>
+          <h2 className="text-[20px] font-bold tracking-[-0.01em]">Thử hai tình huống chính trong 2 phút</h2>
           <p className="mx-auto mt-2 max-w-[60ch] text-[14.5px] text-body">
-            demo1: Ăn uống đang 88%, thêm một bữa lẩu 390.000đ là vượt, Ví đề xuất lấy bù từ Giải trí. demo2: đang giữ chuỗi 6 ngày, chi trong mục tiêu là chạm mốc 7.
-            Mỗi lần mở demo là một bản dữ liệu riêng.
+            demo1: Ăn uống đang 88%, thêm một bữa lẩu 390.000đ là vượt, Ví đề xuất lấy bù từ Giải trí. demo2: đang giữ chuỗi 6 ngày, chi trong mức là chạm mốc 7.
+            Mỗi lần mở bản thử là một bản dữ liệu riêng.
           </p>
           <Link href="/demo" className="mt-4 inline-flex min-h-[46px] items-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white hover:bg-accent">
-            Mở demo
+            Mở bản thử
           </Link>
         </section>
       </main>

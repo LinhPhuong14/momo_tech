@@ -23,6 +23,7 @@ import { ViAvatar, type VoiceState } from '../components/ViAvatar';
 import { VoiceOrb } from '../components/VoiceOrb';
 import { useBargeIn } from '../voice/useBargeIn';
 import { useListen, useSpeak, type SpeechStream } from '../voice/useSpeech';
+import { navigate, useLocation } from '../router';
 
 const MODE_KEY = 'vi.chat.mode';
 /** Thời gian tối thiểu mỗi bước xử lý được hiện (ms). */
@@ -85,7 +86,7 @@ function settleProposals(ms: Msg[], r: ChatResponse): Msg[] {
   });
 }
 
-const GREETING = 'Chào bạn, mình là Ví! Mình xem giúp ngân sách, dự báo cuối kỳ và gợi ý chỗ chi vừa túi tiền. Bạn cứ hỏi nhé!';
+const GREETING = 'Chào bạn, mình là Ví! Mình xem giúp ngân sách, dự báo cuối tháng và gợi ý chỗ chi vừa túi tiền. Bạn cứ hỏi nhé!';
 
 interface Props {
   /** Mặc định gọi API thật; demo truyền client có dự phòng. */
@@ -94,6 +95,8 @@ interface Props {
   mood?: Mood;
   /** true: lấp đầy khung cha (demo); false: chiếm cả màn hình (route /chat). */
   embedded?: boolean;
+  /** Câu hỏi gửi sẵn một lần khi mở (bảng trượt từ Thử thách tuần). */
+  ask?: string;
   /** Sau khi một thay đổi ngân sách hay khoản chi được áp dụng (tải lại Tổng quan). */
   onBudgetChanged?: () => void;
   /** Mở màn gợi ý bù cho danh mục vừa vượt sau khi lưu khoản chi từ chat; không truyền thì ẩn nút. */
@@ -101,7 +104,7 @@ interface Props {
 }
 
 /** T34: màn chat (US-06). */
-export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChanged, onSuggest }: Props) {
+export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChanged, onSuggest, ask }: Props) {
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [msgs, setMsgs] = useState<Msg[]>([{ role: 'bot', text: GREETING }]);
   const [input, setInput] = useState('');
@@ -120,7 +123,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     onInterim: (t) => (avatarRef.current ? setHeard(t) : setInput(t)),
     onFinal: (t) => {
       setHeard(t);
-      void submit(t);
+      void submit(t, false, true); // câu từ micro: máy chủ phân loại ý định và nhận sản phẩm từ bản ghi giọng nói
     },
   });
   const fullRef = useRef(full);
@@ -175,7 +178,22 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     setInput('');
   }
 
-  async function submit(text: string, retry = false) {
+  // Mở từ nút hỏi sẵn (vd Thử thách tuần: /chat?q=...): gửi câu hỏi một lần rồi bỏ ?q khỏi địa chỉ,
+  // để tải lại trang hay bấm Quay lại không gửi lại (Linh góp ý 02/12).
+  // Mở trong bảng trượt (prop `ask`, vd thẻ "Làm sao để đạt streak hôm nay"): gửi `ask` một lần, không đụng địa chỉ.
+  const { query } = useLocation();
+  const fromUrl = ask ? null : query.get('q');
+  const asked = ask ?? fromUrl;
+  const askedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!asked || askedRef.current === asked) return;
+    askedRef.current = asked;
+    if (fromUrl) navigate('/chat', { replace: true });
+    void submit(asked.slice(0, 500));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+
+  async function submit(text: string, retry = false, fromMic = false) {
     const t = text.trim();
     if (!t || busy || full) return;
     setInput('');
@@ -259,6 +277,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
               }
             },
             pendingId,
+            fromMic,
           );
         } catch (err) {
           setMsgs((ms) => ms.filter((m) => !m.live));
@@ -583,6 +602,10 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           onChange={(e) => setInput(e.target.value)}
           disabled={full}
           aria-label="Câu hỏi cho trợ lý"
+          // Bàn phím điện thoại hiện phím "Gửi", không gợi ý mật khẩu/địa chỉ (QC bắt bẻ 01/12, NT-021)
+          enterKeyHint="send"
+          autoComplete="off"
+          autoCapitalize="sentences"
           placeholder={full ? 'Đã hết lượt, bấm “Bắt đầu phiên mới”' : 'Hỏi Ví, hoặc nhắn "cà phê 45k"...'}
           className="min-w-0 flex-1 rounded-full bg-transparent px-3 py-2 text-base text-heading outline-none placeholder:text-body focus-visible:bg-well/60"
         />

@@ -1,4 +1,6 @@
 import { useEffect, useId, type CSSProperties } from 'react';
+import { badgeVoucherReward, formatVND } from '@app/shared';
+import { Icon } from './Icon';
 
 /**
  * Đồ hoạ streak: ngọn lửa động, huy hiệu mốc ngày, và màn chúc mừng khi chạm mốc.
@@ -110,8 +112,11 @@ export function MilestoneBurst({ days, onDone }: { days: number; onDone: () => v
           ))}
         </span>
         <Medal days={days} earned fresh size={88} />
-        <p className="num mt-3 text-[22px] font-extrabold tracking-[-0.02em]">{days} ngày liên tiếp!</p>
+        <p className="num mt-3 text-[22px] font-extrabold tracking-[-0.02em]">Chuỗi {days} ngày!</p>
         <p className="mt-1 text-[14px] text-body">Bạn vừa mở khoá huy hiệu mốc {days} ngày.</p>
+        <p className="num mt-2 inline-flex items-center gap-1.5 rounded-full bg-goldsoft px-3 py-1 text-[13px] font-semibold text-goldink">
+          <Icon name="gift" size={14} /> Kèm voucher giảm {formatVND(badgeVoucherReward(days).value)}
+        </p>
       </div>
     </div>
   );

@@ -21,7 +21,7 @@ import { navigate, useLocation } from '../router';
 export function Reallocation() {
   const { query } = useLocation();
   const category = (query.get('category') ?? '') as CategoryKey;
-  // Đổi ?category= thì làm mới cả màn (không giữ trạng thái "đã áp dụng" của danh mục trước)
+  // Đổi ?category= thì làm mới cả màn (không giữ trạng thái "đã áp dụng" của mục chi trước)
   return <ReallocationFor key={category} category={category} />;
 }
 
@@ -55,7 +55,7 @@ function ReallocationFor({ category: key }: { category: CategoryKey }) {
       await refresh();
       const at = clockVN();
       setApplied({ s, at, id: r.reallocation?.id ?? null });
-      toast(`Đã chuyển ${formatVND(s.transferAmount)} hạn mức từ ${s.fromLabel} sang ${s.toLabel} lúc ${at}`, 'ok');
+      toast(`Đã chuyển ${formatVND(s.transferAmount)} từ ${s.fromLabel} sang ${s.toLabel} lúc ${at}`, 'ok');
     } catch (e) {
       // Ví dụ 409: nguồn không còn đủ vì vừa đổi ở tab khác → tải lại gợi ý
       toast((e as Error).message, 'warn');
@@ -112,7 +112,7 @@ function ReallocationFor({ category: key }: { category: CategoryKey }) {
   );
 }
 
-// ───────── Đang vượt: gợi ý chuyển từ danh mục khác ─────────
+// ───────── Đang vượt: gợi ý chuyển từ mục chi khác ─────────
 
 function Over({
   data,
@@ -127,6 +127,7 @@ function Over({
   onApply: (s: Suggestion) => void;
   onDismiss: () => void;
 }) {
+  const { openBudget } = useApp();
   return (
     <div className="px-4 pb-8 pt-4">
       <div className="flex items-center gap-3 rounded-panel bg-danger/10 p-4">
@@ -135,16 +136,16 @@ function Over({
           <p className="text-[17px] font-bold leading-snug text-heading">
             {label} vượt ngân sách <span className="num text-danger">{formatVND(data.excess)}</span>
           </p>
-          <p className="mt-0.5 text-[13px] text-body">Ví lấy bớt hạn mức từ mục còn dư để bù, ưu tiên các mục bạn chọn làm dự phòng.</p>
+          <p className="mt-0.5 text-[13px] text-body">Ví lấy bớt từ mục còn dư để bù, ưu tiên các mục bạn chọn làm dự phòng.</p>
         </div>
       </div>
 
       {data.noSource ? (
         <div className="mt-4 rounded-panel bg-white p-4 shadow-panel">
           <p className="text-[16px] font-bold">Các mục khác cũng không còn dư</p>
-          <p className="mt-1 text-[14px] text-body">Không mục nào còn dư để lấy sang. Nếu cần, bạn tăng tổng ngân sách kỳ lương này ở Cài đặt.</p>
+          <p className="mt-1 text-[14px] text-body">Không mục nào còn dư để lấy sang. Nếu cần, bạn tăng ngân sách tháng này.</p>
           <button
-            onClick={() => navigate('/budget/setup')}
+            onClick={openBudget}
             className="press mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
           >
             Điều chỉnh tổng ngân sách tháng này
@@ -152,7 +153,7 @@ function Over({
         </div>
       ) : (
         <>
-          <h2 className="mt-5 px-1 text-[15px] font-bold">Chọn chỗ lấy hạn mức để bù:</h2>
+          <h2 className="mt-5 px-1 text-[15px] font-bold">Chọn mục lấy tiền để bù:</h2>
           <ul className="mt-2 space-y-3">
             {data.suggestions.map((s, i) => (
               <li key={s.fromCategory} className={`rounded-panel border bg-white p-4 shadow-panel ${i === 0 ? 'border-primary/40' : 'border-line'}`}>
@@ -275,6 +276,7 @@ function Applied({
 // ───────── Chưa vượt (vào từ toast 90% hoặc link) ─────────
 
 function NotOver({ cat, mood }: { cat: CategoryBudgetView; mood: Mood }) {
+  const { openBudget } = useApp();
   const left = cat.remaining ?? 0;
   const near = cat.status === 'danger';
   return (
@@ -290,16 +292,16 @@ function NotOver({ cat, mood }: { cat: CategoryBudgetView; mood: Mood }) {
         )}
         <p className="mt-1 max-w-[34ch] text-[14px] leading-snug text-body">
           {cat.limit === null
-            ? 'Đặt hạn mức để Ví báo trước khi bạn sắp chi quá tay.'
+            ? 'Đặt ngân sách để Ví báo trước khi bạn sắp chi quá tay.'
             : near
               ? 'Chưa vượt nên chưa cần chuyển ngân sách. Nếu vượt, Ví sẽ gợi ý lấy bớt từ mục khác ngay.'
-              : 'Danh mục này vẫn ổn, chưa cần bù.'}
+              : 'Mục chi này vẫn ổn, chưa cần bù.'}
         </p>
       </div>
       <div className="mt-6 space-y-2">
         {cat.limit === null ? (
           <button
-            onClick={() => navigate('/budget/setup')}
+            onClick={openBudget}
             className="press min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
           >
             Thiết lập ngân sách
@@ -329,7 +331,7 @@ function NotFound() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
       <Vi mood="worried" size={96} />
-      <p className="mt-4 text-[17px] font-bold">Không tìm thấy danh mục này</p>
+      <p className="mt-4 text-[17px] font-bold">Không tìm thấy mục chi này</p>
       <p className="mt-1 text-[14px] text-body">Link có thể đã cũ. Mở lại từ Tổng quan nhé.</p>
       <button
         onClick={() => navigate(HOME_ROUTE)}

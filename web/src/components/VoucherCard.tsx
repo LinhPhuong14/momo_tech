@@ -3,13 +3,13 @@ import { Icon } from './Icon';
 
 /** "Ví dụ minh hoạ" cho dữ liệu mẫu (vouchers.json, verified=false): không để người dùng tưởng là ưu đãi thật. */
 export function SampleTag({ v }: { v: Pick<MomoVoucher, 'sample'> }) {
-  return v.sample ? <span className="rounded-full bg-well px-1.5 py-px text-[11px] font-semibold text-body">Ví dụ minh hoạ</span> : null;
+  return v.sample ? <span className="rounded-full bg-well px-1.5 py-px text-[12px] font-semibold text-body">Ví dụ minh hoạ</span> : null;
 }
 
 /** Nhãn nhỏ trên thẻ gợi ý: "MoMo −15k". */
 export function VoucherBadge({ v }: { v: MomoVoucher }) {
   return (
-    <span className="num inline-flex items-center gap-1 rounded-full bg-primary px-1.5 py-px text-[11px] font-bold text-white" title={`${v.title}${v.sample ? ' (ví dụ minh hoạ)' : ''}`}>
+    <span className="num inline-flex items-center gap-1 rounded-full bg-primary px-1.5 py-px text-[12px] font-bold text-white" title={`${v.title}${v.sample ? ' (ví dụ minh hoạ)' : ''}`}>
       MoMo {v.saving ? `−${Math.round(v.saving / 1000)}k` : 'ưu đãi'}
     </span>
   );
@@ -51,7 +51,7 @@ export function VoucherList({ vouchers, title = 'Ưu đãi khi trả bằng MoMo
         ))}
       </ul>
       {vouchers.some((v) => v.sample) && !compact && (
-        <p className="mt-1.5 text-[11.5px] leading-snug text-body">Ưu đãi minh hoạ để thử tính năng, chưa lấy từ chương trình khuyến mãi thật của MoMo.</p>
+        <p className="mt-1.5 text-[12px] leading-snug text-body">Ưu đãi minh hoạ để thử tính năng, chưa lấy từ chương trình ưu đãi thật của MoMo.</p>
       )}
     </section>
   );

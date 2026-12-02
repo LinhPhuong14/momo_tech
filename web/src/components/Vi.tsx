@@ -13,6 +13,8 @@ interface Props {
   labelled?: boolean;
   /** Chế độ avatar: đang nghe / đang nghĩ / đang nói. Khi nói, miệng nhép theo `--lvl` của phần tử cha. */
   activity?: 'listening' | 'thinking' | 'speaking' | null;
+  /** Chỉ dùng ảnh tĩnh, không tải three.js (trang giới thiệu: nhẹ và không tốn GPU, QC bắt bẻ 01/12, NT-042). */
+  flat?: boolean;
 }
 
 /**
@@ -20,8 +22,8 @@ interface Props {
  * tạo dáng theo tâm trạng (vẫy tay, chắp tay lo, ôm má hoảng, nhảy tung xu) và nhép miệng khi nói.
  * Máy không có WebGL, hoặc lúc đang tải, hiện ảnh tĩnh chụp từ chính model đó.
  */
-export function Vi({ mood, size = 96, className = '', labelled = true, activity = null }: Props) {
-  const [gl] = useState(hasWebGL);
+export function Vi({ mood, size = 96, className = '', labelled = true, activity = null, flat = false }: Props) {
+  const [gl] = useState(() => !flat && hasWebGL());
   const still = <img src={`/mascot/vi-${mood}.webp`} width={size} height={size} alt="" draggable={false} className="block" />;
   return (
     <span

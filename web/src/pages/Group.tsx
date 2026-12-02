@@ -121,7 +121,7 @@ function NoGroup({ run, busy }: { run: Run; busy: boolean }) {
         <div>
           <p className="text-[17px] font-bold leading-snug">Giữ chuỗi chi tiêu cùng nhau</p>
           <p className="mt-1 text-[14px] leading-relaxed text-body">
-            Cả nhóm cùng đặt hạn mức ngày. Ngày nào mọi người đều giữ được, quả trứng của nhóm lớn thêm một chút. Ai chi ít còn được xu để mua đồ cho thú.
+            Cả nhóm cùng đặt mức chi mỗi ngày. Ngày nào mọi người đều giữ được, quả trứng của nhóm lớn thêm một chút. Ai chi ít còn được xu để mua đồ cho thú.
           </p>
         </div>
       </div>
@@ -209,11 +209,11 @@ function Hero({ g }: { g: G }) {
         </div>
       </div>
       {g.days.length > 0 && (
-        <ol className="mt-4 flex gap-1" aria-label="Các ngày đã chốt gần đây">
+        <ol className="mt-4 flex gap-1" aria-label="Các ngày đã chốt">
           {g.days.map((d) => (
             <li key={d.date} className="flex flex-1 flex-col items-center gap-1" aria-label={`${d.date}: ${d.status === 'kept' ? 'giữ chuỗi' : 'đứt chuỗi'}`}>
               <span className={`h-6 w-full rounded-[6px] ${d.status === 'kept' ? 'bg-gold' : 'bg-white/20'}`} />
-              <span className="text-[10px] font-semibold text-white/70">{DOW[new Date(`${d.date}T00:00:00Z`).getUTCDay()]}</span>
+              <span className="text-[12px] font-semibold text-white/70">{DOW[new Date(`${d.date}T00:00:00Z`).getUTCDay()]}</span>
             </li>
           ))}
         </ol>
@@ -259,7 +259,7 @@ function Today({ g, run, busy }: { g: G; run: Run; busy: boolean }) {
                     {m.me && <span className="font-semibold text-body"> (bạn)</span>}
                   </p>
                   <p className="num text-[13px] text-body">
-                    {m.spent_today !== null ? `${formatVND(m.spent_today)} / ${formatVND(m.cap)}` : `Đã dùng ${m.pct_today}% hạn mức`}
+                    {m.spent_today !== null ? `${formatVND(m.spent_today)} / ${formatVND(m.cap)}` : `Đã dùng ${m.pct_today}% mức chi`}
                   </p>
                 </div>
                 {!m.me && (
@@ -402,7 +402,7 @@ function Coins({ g, coins, run, busy }: { g: G; coins: number; run: Run; busy: b
         </span>
       }
     >
-      <p className="mt-1.5 text-[13px] leading-relaxed text-body">Mỗi ngày có ghi chi tiêu và chi dưới hạn mức: 1 xu cho mỗi 10.000đ còn dư (tối đa 20). Xu chỉ dùng trong app, không đổi ra tiền.</p>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-body">Mỗi ngày có ghi chi tiêu và chi không quá mức: 1 xu cho mỗi 10.000đ còn dư (tối đa 20). Xu chỉ dùng trong app, không đổi ra tiền.</p>
       <ul className="mt-3 grid grid-cols-3 gap-2">
         {PET_SHOP.map((it) => {
           const owned = it.kind === 'accessory' && g.pet.accessories.includes(it.code);
@@ -501,7 +501,7 @@ function Manage({ g, run, busy }: { g: G; run: Run; busy: boolean }) {
         className="mt-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (capOk) void run(() => api.updateGroup({ cap: capN! }), 'Đã lưu hạn mức riêng');
+          if (capOk) void run(() => api.updateGroup({ cap: capN! }), 'Đã lưu mức chi riêng');
         }}
       >
         <label className={label} htmlFor="mycap">
@@ -520,8 +520,8 @@ function Manage({ g, run, busy }: { g: G; run: Run; busy: boolean }) {
       </form>
       <label className="mt-4 flex min-h-[48px] cursor-pointer items-center justify-between gap-3">
         <span>
-          <span className="block text-[15px] font-semibold">Cho nhóm xem số tiền của tôi</span>
-          <span className="block text-[13px] text-body">Tắt: mọi người chỉ thấy % hạn mức bạn đã dùng.</span>
+          <span className="block text-[15px] font-semibold">Cho nhóm xem số tiền của mình</span>
+          <span className="block text-[13px] text-body">Tắt: mọi người chỉ thấy % mức chi bạn đã dùng.</span>
         </span>
         <input
           type="checkbox"

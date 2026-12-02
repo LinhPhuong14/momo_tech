@@ -81,17 +81,17 @@ export function BudgetSetup() {
 
 /** Lý do từng dòng đề xuất; số liệu do API tính. Đề xuất không thấp hơn mức chi thường, nên tổng có thể cao hơn hiện tại. */
 function ProposalNote({ p, saved }: { p: BudgetProposalResponse | null; saved: boolean }) {
-  if (saved) return <p className="mb-3 rounded-well bg-well px-3 py-2.5 text-[13px] font-semibold text-heading">Kỳ sau đã có ngân sách. Bạn có thể sửa lại ở đây.</p>;
+  if (saved) return <p className="mb-3 rounded-well bg-well px-3 py-2.5 text-[13px] font-semibold text-heading">Tháng sau đã có ngân sách. Bạn có thể sửa lại ở đây.</p>;
   if (!p?.ready) return <p className="mb-3 rounded-well bg-well px-3 py-2.5 text-[13px] text-body">Chưa đủ dữ liệu chi tiêu để đề xuất. Đã điền sẵn theo ngân sách hiện tại.</p>;
   const changed = p.items.filter((i) => i.reason);
   return (
     <div className="mb-3 rounded-well border border-mint/60 bg-mintsoft/60 px-3 py-2.5">
       <p className="num text-[13.5px] font-bold text-heading">
-        Ví đề xuất dựa trên {p.basedOn.length} kỳ gần nhất: tổng {formatVND(p.totalProposed)}
+        Ví đề xuất dựa trên {p.basedOn.length} tháng gần nhất: tổng {formatVND(p.totalProposed)}
         {p.totalProposed < p.totalCurrent
           ? `, ít hơn hiện tại ${formatVND(p.totalCurrent - p.totalProposed)} có thể để dành`
           : p.totalProposed > p.totalCurrent
-            ? `, nhiều hơn hiện tại ${formatVND(p.totalProposed - p.totalCurrent)} vì bạn đang chi nhiều hơn ngân sách. Muốn giữ tổng cũ thì bớt ở danh mục ưu tiên thấp`
+            ? `, nhiều hơn hiện tại ${formatVND(p.totalProposed - p.totalCurrent)} vì bạn đang chi nhiều hơn ngân sách. Muốn giữ tổng cũ thì bớt ở mục dự phòng`
             : ''}
         . Sửa dòng nào cũng được trước khi lưu.
       </p>

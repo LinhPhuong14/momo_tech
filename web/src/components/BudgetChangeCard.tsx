@@ -32,7 +32,7 @@ export function BudgetChangeCard({ proposal: p, state, note, canReply = false, o
           <Icon name={p.transfer ? 'transfer' : 'edit'} size={17} />
         </span>
         <div className="min-w-0">
-          <p className="text-[14px] font-bold leading-tight text-heading">{p.transfer ? 'Chuyển hạn mức' : 'Đổi ngân sách'}</p>
+          <p className="text-[14px] font-bold leading-tight text-heading">{p.transfer ? 'Chuyển tiền giữa các mục' : 'Đổi ngân sách'}</p>
           <p className="text-[12px] text-body">
             {p.period_label} · {open ? 'chờ bạn xác nhận' : state === 'applied' ? 'đã áp dụng' : 'không áp dụng'}
           </p>
@@ -88,7 +88,7 @@ export function BudgetChangeCard({ proposal: p, state, note, canReply = false, o
             {state === 'applied' ? 'Đã áp dụng, Tổng quan đã cập nhật' : state === 'cancelled' ? 'Đã huỷ, ngân sách giữ nguyên' : (note ?? 'Đề xuất đã hết hạn')}
           </p>
         )}
-        {open && canReply && <p className="mt-1.5 text-center text-[11.5px] text-body">Hoặc trả lời "đồng ý" / "thôi"</p>}
+        {open && canReply && <p className="mt-1.5 text-center text-[12px] text-body">Hoặc trả lời "đồng ý" / "thôi"</p>}
       </footer>
     </section>
   );
@@ -104,7 +104,7 @@ function Row({ item: i, daysLeft }: { item: BudgetChangeItem; daysLeft: number }
       <div className="num min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <p className="truncate text-[14px] font-semibold text-heading">{i.label}</p>
-          <span className="shrink-0 rounded-full bg-well px-1.5 py-px text-[11.5px] font-bold text-heading">
+          <span className="shrink-0 rounded-full bg-well px-1.5 py-px text-[12px] font-bold text-heading">
             {delta > 0 ? '+' : '−'}
             {formatVND(Math.abs(delta))}
           </span>

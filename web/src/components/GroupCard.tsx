@@ -36,7 +36,7 @@ export function GroupCard({ invite = false, className = '' }: { invite?: boolean
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-bold">Giữ chuỗi cùng bạn bè</span>
-          <span className="block text-[13px] leading-snug text-body">Cả nhóm cùng hạn mức ngày, cùng nuôi một chú thú.</span>
+          <span className="block text-[13px] leading-snug text-body">Cả nhóm cùng một mức chi mỗi ngày, cùng nuôi một chú thú.</span>
         </span>
         <Icon name="chevron-right" size={20} className="shrink-0 text-body" />
       </Link>

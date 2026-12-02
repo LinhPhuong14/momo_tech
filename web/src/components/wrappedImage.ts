@@ -33,12 +33,12 @@ export async function renderWrappedImage(s: WrappedShare): Promise<Blob> {
   g.fillText(`Tổng kết tháng ${Number(m)}/${y}`, 90, 150);
   g.globalAlpha = 1;
   g.font = font(800, 84);
-  g.fillText('Tháng của tôi', 90, 250);
+  g.fillText('Tháng của mình', 90, 250);
   g.fillText('với Ví Nhỏ', 90, 345);
 
   const rows: [string, string][] = [];
   if (s.top_category) rows.push([`${s.top_category.pct}%`, `chi tiêu dành cho ${s.top_category.label}`]);
-  rows.push([`${s.longest_streak} ngày`, 'chuỗi dài nhất chi trong mục tiêu']);
+  rows.push([`${s.longest_streak} ngày`, 'chuỗi dài nhất chi trong mức']);
   if (s.reallocations > 0) rows.push([`${s.reallocations} lần`, 'cân lại ngân sách thay vì để vượt']);
   if (s.change_pct !== null) rows.push([`${s.change_pct > 0 ? '+' : ''}${s.change_pct}%`, 'chi hằng ngày so với tháng trước']);
   if (s.biggest_day_ratio !== null && s.biggest_day_ratio > 1) rows.push([`×${String(s.biggest_day_ratio).replace('.', ',')}`, 'ngày chi lớn nhất so với ngày thường']);
@@ -61,7 +61,7 @@ export async function renderWrappedImage(s: WrappedShare): Promise<Blob> {
 
   g.fillStyle = 'rgba(255,255,255,0.75)';
   g.font = font(600, 32);
-  g.fillText('Ví Nhỏ · trợ lý ngân sách theo danh mục', 90, H - 90);
+  g.fillText('Ví Nhỏ · trợ lý ngân sách theo mục chi', 90, H - 90);
 
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('Không tạo được ảnh'))), 'image/png'));
 }

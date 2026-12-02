@@ -30,6 +30,8 @@ import type {
   RegisterRequest,
   SeedDemoResponse,
   StreakHistoryResponse,
+  DailyReportsResponse,
+  StreakTodayTip,
   StreakResponse,
   SuggestionsResponse,
   TransactionsResponse,
@@ -126,8 +128,8 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 12_000)
 }
 
 /** persist = false: phiên riêng của tab (/demo); true: đăng nhập trong app (/auth). */
-function keep(r: LoginResponse, persist: boolean) {
-  saveSession(r.token, r.user, persist);
+function keep(r: LoginResponse, persist: boolean, demo = false) {
+  saveSession(r.token, r.user, persist, demo);
 }
 
 /**
@@ -196,6 +198,7 @@ async function chatStream(
   session_id: string,
   onEvent: (e: ChatStreamEvent) => void,
   pending_proposal_id?: string,
+  voice = false,
 ): Promise<ChatResponse> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30_000);
@@ -206,7 +209,7 @@ async function chatStream(
       method: 'POST',
       signal: ctrl.signal,
       headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ message, session_id, ...(pending_proposal_id ? { pending_proposal_id } : {}) } satisfies ChatRequest),
+      body: JSON.stringify({ message, session_id, ...(pending_proposal_id ? { pending_proposal_id } : {}), ...(voice ? { voice } : {}) } satisfies ChatRequest),
     });
   } catch {
     clearTimeout(timer);
@@ -238,7 +241,7 @@ async function chatStream(
         if (event === 'status' || event === 'delta' || event === 'reset') onEvent(payload as ChatStreamEvent);
       }
     }
-    throw new NetworkError('Kết nối bị ngắt giữa chừng');
+    throw new NetworkError('Kết nối bị ngắt khi đang trả lời');
   } finally {
     clearTimeout(timer);
   }
@@ -247,13 +250,13 @@ async function chatStream(
 export const api = {
   async demoLogin(account: 'demo1' | 'demo2', persist = false) {
     const r = await call<LoginResponse>('/auth/demo-login', post({ account }));
-    keep(r, persist);
+    keep(r, persist, true);
     return r;
   },
   /** Bản sao riêng của seed cho mỗi phiên, để người sau vẫn chạy lại được cảnh A. */
   async demoClone(account: 'demo1' | 'demo2', persist = false) {
     const r = await call<LoginResponse>('/demo/clone', post({ account }), 20_000);
-    keep(r, persist);
+    keep(r, persist, true);
     return r;
   },
   /** FLOW 1.2–1.3: phiên lưu localStorage (7 ngày). */
@@ -275,6 +278,8 @@ export const api = {
     call<SuggestionsResponse>(`/suggestions?category=${encodeURIComponent(category)}&budget=${budget}`),
   streak: () => call<StreakResponse>('/streak'),
   streakHistory: (days = 30) => call<StreakHistoryResponse>(`/streak/history?days=${days}`),
+  streakTodayTip: () => call<StreakTodayTip>('/streak/today-tip'),
+  dailyReports: (days = 30) => call<DailyReportsResponse>(`/reports/daily?days=${days}`),
   setStreakGoal: (daily_goal: number | null) =>
     call<StreakResponse>('/streak/goal', { method: 'PATCH', body: JSON.stringify({ daily_goal }) }),
   challenge: () => call<ChallengeResponse>('/challenge'),
@@ -367,8 +372,8 @@ export const api = {
   undoReallocation: (id: string) => money<{ ok: true }>('/reallocation/undo', { id }),
   dismiss: (category: CategoryKey) => call<{ ok: true }>('/reallocation/dismiss', post({ category })),
   reset: () => call<{ ok: true }>('/demo/reset', { method: 'POST' }),
-  chat: (message: string, session_id: string, pending_proposal_id?: string) =>
-    call<ChatResponse>('/chat', post({ message, session_id, ...(pending_proposal_id ? { pending_proposal_id } : {}) } satisfies ChatRequest), 20_000),
+  chat: (message: string, session_id: string, pending_proposal_id?: string, voice = false) =>
+    call<ChatResponse>('/chat', post({ message, session_id, ...(pending_proposal_id ? { pending_proposal_id } : {}), ...(voice ? { voice } : {}) } satisfies ChatRequest), 20_000),
   /** Bảng xem trước đổi ngân sách trong chat. 410: hết hạn / đã thay; 409: hạn mức đã đổi ở nơi khác. */
   budgetChange: (action: 'confirm' | 'cancel', session_id: string, proposal_id: string) =>
     call<BudgetChangeActionResponse>(`/chat/budget-change/${action}`, post({ session_id, proposal_id })),
@@ -385,6 +390,6 @@ export const api = {
   memoryNotes: () => call<MemoryListResponse>('/memory'),
   deleteMemoryNote: (id: string) => call<void>(`/memory/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** Bản stream (SSE): caption tiến trình và câu trả lời theo từng câu; trả về ChatResponse cuối (bản chuẩn). */
-  chatStream: (message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void, pending_proposal_id?: string) =>
-    chatStream(message, session_id, onEvent, pending_proposal_id),
+  chatStream: (message: string, session_id: string, onEvent: (e: ChatStreamEvent) => void, pending_proposal_id?: string, voice = false) =>
+    chatStream(message, session_id, onEvent, pending_proposal_id, voice),
 };

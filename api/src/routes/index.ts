@@ -29,6 +29,7 @@ import {
   type StreakTodayTip,
   type ReallocationSuggestResponse,
   type SeedDemoResponse,
+  type StreakBadge,
   type StreakBadgeCode,
   type StreakHistoryResponse,
   type StreakResponse,
@@ -64,6 +65,7 @@ import { forgetUser, HttpError, requireAuth, signToken, userIdOf } from '../midd
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
 import { matchVouchers } from '../services/vouchers';
+import { badgeVouchers } from '../services/badgeVouchers';
 import { suggestReallocation } from '../services/reallocation';
 import { raiseAlerts } from '../services/alerts';
 import { MIN_BUDGET, recommend } from '../services/recommendation';
@@ -573,6 +575,10 @@ export function buildRouter(d: Deps): Router {
     const t = s.today;
     const base = autoGoal(input.budgets[month] ?? [], month, input.cycle);
     const overridden = !!input.override && input.today >= input.override.from;
+    const badgeViews: StreakBadge[] = badges
+      .filter((b) => /^streak_\d+$/.test(b.code))
+      .map((b) => ({ code: b.code as StreakBadgeCode, days: Number(b.code.slice(7)), earned_at: b.earnedAt }))
+      .sort((a, b) => a.days - b.days);
     return {
       streak_count: s.count,
       daily_goal: t.goal,
@@ -581,11 +587,10 @@ export function buildRouter(d: Deps): Router {
       today_spent: t.spent,
       today_status: t.status === 'met' ? 'on_track' : t.status === 'missed' ? 'over' : t.status,
       goal_met_today: t.goal !== null && t.spent <= t.goal,
-      badges: badges
-        .filter((b) => /^streak_\d+$/.test(b.code))
-        .map((b) => ({ code: b.code as StreakBadgeCode, days: Number(b.code.slice(7)), earned_at: b.earnedAt }))
-        .sort((a, b) => a.days - b.days),
+      badges: badgeViews,
       just_earned: justEarned,
+      // Mỗi huy hiệu kèm một voucher (Linh 02/12); suy ra từ huy hiệu đã lưu, không thêm bảng mới
+      vouchers: badgeVouchers(userId, badgeViews, input.today),
       next_milestone: nextMilestone(s.count, s.plan.milestones),
       profile: s.plan.profile,
       milestones: [...s.plan.milestones],

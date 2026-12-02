@@ -14,7 +14,7 @@ const label = 'block text-[13px] font-semibold text-body';
 const primaryBtn =
   'press inline-flex min-h-[48px] w-full items-center justify-center rounded-well bg-primary text-[15px] font-bold text-white shadow-cta hover:bg-accent disabled:bg-well disabled:text-body/70 disabled:shadow-none';
 
-/** /settings/account: hồ sơ, đổi mật khẩu, xoá tài khoản. Tài khoản demo chỉ đổi tên và khôi phục dữ liệu mẫu. */
+/** /settings/account: hồ sơ, đổi mật khẩu, xoá tài khoản. Tài khoản bản thử chỉ đổi tên và khôi phục dữ liệu mẫu. */
 export function Account() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -193,7 +193,7 @@ function DemoNote() {
   const { refresh, toast } = useApp();
   const [busy, setBusy] = useState(false);
   return (
-    <Card title="Tài khoản demo" id="demo-h">
+    <Card title="Tài khoản bản thử" id="demo-h">
       <p className="mt-1.5 text-[14px] leading-relaxed text-body">
         Đây là bản sao riêng của dữ liệu mẫu, không có mật khẩu riêng nên không đổi mật khẩu hay xoá được. Muốn lưu dữ liệu của chính bạn, hãy đăng xuất rồi tạo tài khoản mới.
       </p>
@@ -243,7 +243,7 @@ function DeleteAccount() {
   return (
     <Card title="Xoá tài khoản" id="del-h" tone="danger">
       <p className="mt-1.5 text-[14px] leading-relaxed text-body">
-        Xoá vĩnh viễn tài khoản cùng toàn bộ ngân sách, giao dịch, lịch sử tái phân bổ và huy hiệu streak. Không khôi phục lại được.
+        Xoá vĩnh viễn tài khoản cùng toàn bộ ngân sách, khoản chi, lịch sử bù phần vượt và huy hiệu chuỗi ngày. Không khôi phục lại được.
       </p>
       {open ? (
         <form onSubmit={submit} className="mt-3 space-y-3" noValidate>

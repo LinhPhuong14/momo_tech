@@ -31,6 +31,10 @@ export function Onboarding() {
     const v = Number(sessionStorage.getItem(STEP_KEY));
     return v === 2 || v === 3 ? (v as Step) : 1;
   });
+  useEffect(() => {
+    document.title = `Bước ${step}/3: ${step === 1 ? 'Bắt đầu' : step === 2 ? 'Ngân sách' : 'Giao dịch'} | ${APP_NAME}`;
+  }, [step]);
+
   const setStep = (v: Step | ((s: Step) => Step)) =>
     setStepRaw((s) => {
       const next = typeof v === 'function' ? v(s) : v;
@@ -161,7 +165,7 @@ export function Onboarding() {
 
       {step === 3 && !csv && (
         <div className="flex-1 overflow-y-auto px-4 pb-8 pt-4">
-          <h2 className="text-[20px] font-bold tracking-[-0.02em]">Thêm giao dịch tháng này</h2>
+          <h2 className="text-[20px] font-bold tracking-[-0.02em]">Thêm khoản chi tháng này</h2>
           <p className="mt-1 text-[14px] text-body">Ngân sách đã lưu. Chọn cách bắt đầu sổ chi tiêu:</p>
           <div className="mt-4 space-y-3">
             <Choice

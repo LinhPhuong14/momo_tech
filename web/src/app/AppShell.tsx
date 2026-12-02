@@ -30,10 +30,12 @@ import { Wrapped } from '../pages/Wrapped';
 import { Group } from '../pages/Group';
 import { Simulate } from '../pages/Simulate';
 import { Banks } from '../pages/Banks';
+import { BudgetSheet } from '../components/BudgetSheet';
+import { Reports } from '../pages/Reports';
 import { Transfer } from '../pages/Transfer';
 import { Splits } from '../pages/Splits';
 import { Link, navigate, useLocation } from '../router';
-import { clearSession, getSession, updateSessionUser, type SessionUser } from '../session';
+import { clearSession, getSession, isDemoSession, updateSessionUser, type SessionUser } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
 import { viewMonthOf } from './month';
 import { reallocationHref } from './links';
@@ -42,7 +44,7 @@ import { rememberCapture } from './voiceLog';
 import { APP_ROUTES, HOME_ROUTE } from './routes';
 import { FEATURES } from './features';
 
-type Sheet = { kind: 'add' } | null;
+type Sheet = { kind: 'add' } | { kind: 'budget' } | null;
 
 /** Khung chung của mọi màn sau đăng nhập: dữ liệu dashboard, toast, sheet thêm chi / tái phân bổ, thanh điều hướng. */
 export function AppShell({ path }: { path: string }) {
@@ -155,8 +157,10 @@ export function AppShell({ path }: { path: string }) {
   }, [path, clear, toast]);
 
   const logout = useCallback(() => {
+    // Tài khoản demo: đăng xuất là quay lại màn chọn tài khoản demo
+    const demo = isDemoSession();
     clearSession();
-    navigate('/auth', { replace: true });
+    navigate(demo ? '/demo' : '/auth', { replace: true });
   }, []);
 
   const mood = useMemo(
@@ -170,7 +174,7 @@ export function AppShell({ path }: { path: string }) {
     updateSessionUser(u);
   }, []);
 
-  const state: AppState = { user, updateUser, dash, error, mood, streak, updateStreak: setStreak, refresh, toast, flash, openAdd: () => setSheet({ kind: 'add' }), logout };
+  const state: AppState = { user, updateUser, dash, error, mood, streak, updateStreak: setStreak, refresh, toast, flash, openAdd: () => setSheet({ kind: 'add' }), openBudget: () => setSheet({ kind: 'budget' }), logout };
 
   return (
     <AppContext.Provider value={state}>
@@ -194,9 +198,21 @@ export function AppShell({ path }: { path: string }) {
 
           {tour && path === '/dashboard' && dash && viewingNow && !sheet && <Tour steps={DASHBOARD_TOUR} onClose={() => setTour(false)} />}
 
+          {/* Chỗ gắn cho bảng trượt mở từ trong trang (thông báo): phủ cả khung máy thay vì kẹt trong khối cha */}
+          <div id="sheet-root" className="contents" />
           <ToastStack toasts={toasts} onDismiss={clear} />
           {burst !== null && <MilestoneBurst days={burst} onDone={clearBurst} />}
 
+          {sheet?.kind === 'budget' && (
+            <BudgetSheet
+              onClose={() => setSheet(null)}
+              onSaved={async (label) => {
+                setSheet(null);
+                await refresh();
+                toast(`Đã chốt ngân sách ${label}`, 'ok');
+              }}
+            />
+          )}
           {sheet?.kind === 'add' && dash && (
             <AddSheet
               categories={dash.categories.length > 0 ? dash.categories : DEFAULT_VIEWS}
@@ -269,6 +285,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <Account />;
     case '/simulate':
       return <Simulate />;
+    case '/reports':
+      return <Reports />;
     case '/banks':
       return <Banks />;
     case '/transfer':
@@ -284,11 +302,11 @@ function Page({ path }: { path: string }): ReactNode {
 const DASHBOARD_TOUR: TourStep[] = [
   { target: 'vi', title: 'Ví báo tình hình bằng nét mặt', text: 'Thảnh thơi khi mọi mục còn xanh, lo lắng khi một mục chạm 90%, hoảng khi vượt. Câu bên cạnh nói rõ chuyện gì đang xảy ra.' },
   { target: 'summary', title: 'Còn chi được tháng này', text: 'Tổng ngân sách trừ số đã chi. Bấm ← để xem lại tháng trước.' },
-  { target: 'category', title: 'Từng danh mục', text: 'Thanh màu theo mức chi: xanh, vàng, cam, đỏ. “Khám phá” mở gợi ý vừa số tiền còn lại, “Xem gợi ý” giúp gỡ phần vượt.' },
-  { target: 'add', title: 'Thêm khoản chi', text: 'Ghi mỗi khoản chi ở đây. Chạm 90% hay vượt hạn mức, Ví báo ngay và gợi ý lấy bớt từ mục khác.' },
+  { target: 'category', title: 'Từng mục chi', text: 'Thanh màu theo mức chi: xanh, vàng, cam, đỏ. “Khám phá” mở gợi ý vừa số tiền còn lại, “Xem gợi ý” giúp gỡ phần vượt.' },
+  { target: 'add', title: 'Thêm khoản chi', text: 'Ghi mỗi khoản chi ở đây. Dùng tới 90% hay vượt ngân sách của mục, Ví báo ngay và gợi ý lấy bớt từ mục khác.' },
 ];
 
-/** Chưa đặt ngân sách nào: sheet thêm chi vẫn cho chọn 6 danh mục mặc định. */
+/** Chưa đặt ngân sách nào: sheet thêm chi vẫn cho chọn 6 mục chi mặc định. */
 const DEFAULT_VIEWS: CategoryBudgetView[] = DEFAULT_CATEGORY_KEYS.map((key) => ({
   key,
   label: CATEGORY_LABELS[key],
@@ -302,7 +320,7 @@ const DEFAULT_VIEWS: CategoryBudgetView[] = DEFAULT_CATEGORY_KEYS.map((key) => (
   hasAlert: false,
 }));
 
-/** Theo hành trình 6 bước (UAT 30/11): Tình trạng → Mô phỏng → Thử thách tuần (gồm mua sắm vừa túi, báo cáo ngày) → Trợ lý. */
+/** Theo hành trình 6 bước (UAT 30/11): Tình trạng → Mô phỏng → Thử thách tuần (gồm mua sắm vừa túi; báo cáo từng ngày ở /reports) → Trợ lý. */
 const TABS = [
   { href: '/dashboard', icon: 'home', label: 'Tổng quan' },
   { href: '/simulate', icon: 'trend', label: 'Mô phỏng' },
@@ -311,9 +329,9 @@ const TABS = [
 ] as const;
 
 /**
- * Dock điều hướng nổi (DESIGN.md · App bottom nav): viên thuốc trắng lơ lửng trên nền pastel, các nút tròn chỉ có icon;
- * tab đang mở nở ra thành viên thuốc có nhãn. Nút thêm chi tiêu là vòng tròn magenta ở giữa.
- * Cài đặt (/settings) mở từ nút bánh răng trên Tổng quan.
+ * Dock điều hướng nổi (DESIGN.md · App bottom nav): viên thuốc trắng lơ lửng trên nền pastel. Mọi tab đều có biểu tượng
+ * và nhãn nhỏ bên dưới để người mới biết từng nút là gì (QC bắt bẻ 01/12, NT-004); tab đang mở có nền hồng.
+ * Nút thêm chi tiêu là vòng tròn magenta ở giữa. Cài đặt (/settings) mở từ nút bánh răng trên Tổng quan.
  */
 function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void; addDisabled: boolean }) {
   const tab = (t: (typeof TABS)[number]) => {
@@ -323,21 +341,19 @@ function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void;
         key={t.href}
         href={t.href}
         aria-current={on ? 'page' : undefined}
-        aria-label={t.label}
-        title={t.label}
         // Kích thước theo px: chữ phóng to (cỡ chữ hệ thống 200%) không làm thanh dưới tràn và cắt mất nút (QC 01/12 S4)
-        className={`press dock-tab flex h-[48px] items-center justify-center gap-[6px] rounded-full text-[13px] font-semibold transition-colors duration-200 ${
-          on ? 'dock-on min-w-0 pl-[12px] pr-[12px] text-primary' : 'w-[48px] shrink-0 text-heading/70 hover:text-primary'
+        className={`press dock-tab flex h-[52px] w-[64px] shrink-0 flex-col items-center justify-center gap-[3px] rounded-[20px] text-[12px] font-semibold leading-none transition-colors duration-200 ${
+          on ? 'dock-on text-primary' : 'text-heading/70 hover:text-primary'
         }`}
       >
-        <Icon name={t.icon} size={21} />
-        {on && <span className="dock-label min-w-0 truncate whitespace-nowrap">{t.label}</span>}
+        <Icon name={t.icon} size={20} />
+        <span className="max-w-full truncate whitespace-nowrap">{t.label}</span>
       </Link>
     );
   };
   return (
     <div className="relative z-10 flex justify-center px-[12px] pb-[max(12px,env(safe-area-inset-bottom))] pt-[6px]">
-      <nav aria-label="Điều hướng app" className="dock flex max-w-full items-center gap-[2px] rounded-full p-[6px]">
+      <nav aria-label="Điều hướng app" className="dock flex max-w-full items-center gap-[2px] rounded-[26px] p-[6px]">
         {tab(TABS[0])}
         {tab(TABS[1])}
         <button
@@ -346,7 +362,7 @@ function TabBar({ path, onAdd, addDisabled }: { path: string; onAdd: () => void;
           disabled={addDisabled}
           aria-label={addDisabled ? 'Thêm chi tiêu (chỉ thêm được cho tháng này)' : 'Thêm chi tiêu'}
           title={addDisabled ? 'Chỉ thêm được cho tháng này' : 'Thêm chi tiêu'}
-          className="press mx-[1px] grid h-[48px] w-[48px] shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-white shadow-cta hover:brightness-110 disabled:from-body/40 disabled:to-body/40 disabled:shadow-none"
+          className="press mx-[2px] grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-primary text-white shadow-cta hover:brightness-110 disabled:from-body/40 disabled:to-body/40 disabled:shadow-none"
         >
           <Icon name="plus" size={24} duo={false} />
         </button>

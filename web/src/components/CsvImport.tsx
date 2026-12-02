@@ -83,7 +83,7 @@ export function CsvImport({
             : e.message;
         setDupAsk({ message, count: file.chunks.length > 1 ? 0 : n, from: i, done: sum });
       } else {
-        const part = i > 0 ? ` Đã nhập xong ${i}/${file.chunks.length} lô (${sum.added} giao dịch); chọn lại file sẽ được hỏi về các dòng đã có.` : '';
+        const part = i > 0 ? ` Đã nhập xong ${i}/${file.chunks.length} lô (${sum.added} khoản); chọn lại file sẽ được hỏi về các dòng đã có.` : '';
         setFileError(`${(e as Error).message}${part}`);
       }
       setBusy(false);
@@ -147,10 +147,10 @@ export function CsvImport({
       )}
 
       {rows.length > 0 && (
-        <section className="mt-4 rounded-panel bg-white p-4 shadow-panel" aria-label="Xem trước giao dịch">
+        <section className="mt-4 rounded-panel bg-white p-4 shadow-panel" aria-label="Xem trước các khoản">
           <p className="text-[15px] font-bold">Xem trước {Math.min(5, rows.length)} dòng đầu</p>
           <p className="num mt-0.5 text-[13px] text-body">
-            Tổng {rows.length.toLocaleString('vi-VN')} giao dịch · {formatVND(total)}
+            Tổng {rows.length.toLocaleString('vi-VN')} khoản · {formatVND(total)}
           </p>
           <table className="num mt-3 w-full text-left text-[13px]">
             <thead className="text-body">
@@ -203,7 +203,7 @@ export function CsvImport({
               disabled={busy}
               className="press mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent disabled:opacity-60"
             >
-              {busy ? (file && file.chunks.length > 1 ? `Đang nhập lô ${batch}/${file.chunks.length}…` : 'Đang nhập…') : `Nhập ${rows.length.toLocaleString('vi-VN')} giao dịch`}
+              {busy ? (file && file.chunks.length > 1 ? `Đang nhập lô ${batch}/${file.chunks.length}…` : 'Đang nhập…') : `Nhập ${rows.length.toLocaleString('vi-VN')} khoản`}
             </button>
           )}
         </section>

@@ -56,7 +56,7 @@ export function CategoryRow({ c, onAction, actionLabel, index = 0 }: { c: Catego
         <div className="mt-1 flex items-center justify-between gap-2">
           <p className={`num text-[12px] ${c.status === 'over' ? 'font-semibold text-danger' : 'text-body'}`}>{note}</p>
           {onAction && (
-            <button onClick={onAction} className="press rounded-full bg-blush px-2.5 py-0.5 text-[12px] font-semibold text-primary hover:bg-primary hover:text-white">
+            <button onClick={onAction} aria-label={`${actionLabel} cho mục ${c.label}`} className="press relative rounded-full bg-blush px-2.5 py-0.5 text-[12px] font-semibold text-primary before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] hover:bg-primary hover:text-white">
               {actionLabel}
             </button>
           )}
