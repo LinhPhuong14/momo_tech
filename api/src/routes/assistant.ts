@@ -32,6 +32,7 @@ import { simulateSpend } from '../services/simulate';
 import { buildSimModel, projectBudgets, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
 import { describeScenario, isEmptyScenario, isSimQuestion, itemShareFrom, mentionsChange, parseScenarioRules, sanitizeScenario, scenarioClarify, type ScenarioContext } from '../services/scenarioParse';
 import { explainScenario, parseScenarioLlm } from '../llm/scenario';
+import { simInstallment } from '../services/simInstallment';
 import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
 import { periodInfo } from '../services/period';
@@ -217,6 +218,12 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
       itemShare: itemShareFrom(await d.repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)),
     };
     const question: ScenarioParseResponse = { scenario: {}, understood: [], source: 'rule', intent: 'question' };
+    // Trả góp: kỳ đầu ở tháng sau, không phải một khoản trong tháng này (QC vòng 7, G6)
+    const nextKey = cycle.of(addDays(cycle.end(cur), 1));
+    const nextOwn = b.target === 'next' ? budgets : await d.repo.listBudgets(userId, nextKey);
+    const inst = simInstallment(b.text, { today, cycle, target: b.target, nextBudgets: nextOwn.length > 0 ? nextOwn : budgets });
+    if (inst && 'answer' in inst) return res.json({ scenario: {}, understood: [], source: 'rule', intent: 'answer', answer: inst.answer } satisfies ScenarioParseResponse);
+    if (inst) return res.json({ scenario: sanitizeScenario(inst.scenario, sc), understood: inst.understood, source: 'rule', intent: 'scenario' } satisfies ScenarioParseResponse);
     if (isSimQuestion(b.text)) return res.json(question);
     // "Giảm ngân sách ăn uống 20%": chi ít hơn hay hạ hạn mức? Hỏi lại kèm hai lựa chọn (Linh 02/12)
     const clarify = scenarioClarify(b.text, sc);
@@ -245,10 +252,11 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
     const Detail = z.object({
       spent_so_far: z.number().int().min(0),
       days_left: z.number().int().min(0).max(62),
-      categories: z.array(z.object({ label: z.string().trim().min(1).max(40), limit: z.number().int().min(0).nullable(), projected: z.number().int().min(0) })).max(30),
+      end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      categories: z.array(z.object({ label: z.string().trim().min(1).max(40), limit: z.number().int().min(0).nullable(), projected: z.number().int().min(0), spent: z.number().int().min(0).optional() })).max(30),
     });
     const Cats = z.array(z.object({ label: z.string().trim().min(1).max(40), key: z.string().max(40).optional(), limit: z.number().int().min(0).nullable(), projected: z.number().int().min(0), priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() })).max(30);
-    const b = z.object({ base: Outcome, scenario: Outcome, changes: z.array(z.string().max(80)).max(12), detail: Detail.optional(), categories: Cats.optional() }).parse(req.body);
+    const b = z.object({ base: Outcome, scenario: Outcome, changes: z.array(z.string().max(80)).max(12), detail: Detail.optional(), categories: Cats.optional(), question: z.string().trim().max(300).optional() }).parse(req.body);
     const body: ScenarioExplainResponse = await explainScenario(d.llm, b);
     res.json(body);
   });

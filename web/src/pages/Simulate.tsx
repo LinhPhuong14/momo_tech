@@ -46,6 +46,8 @@ const signed = (v: number) => (v > 0 ? `+${formatVND(v)}` : v < 0 ? `−${format
 
 interface PlannedRow extends SimPlanned {
   id: number;
+  /** Câu người dùng nhắn khi thêm khoản này, để "thôi bỏ tai nghe đi" tìm đúng khoản cần gỡ. */
+  said?: string;
 }
 interface Scen {
   catScale: Record<string, number>;
@@ -63,7 +65,34 @@ const isEmpty = (s: Scen) =>
   Object.values(s.limitDelta).every((v) => v === 0) &&
   s.planned.length === 0 &&
   s.savingsGoal === 0;
-const toScenario = (s: Scen): SimScenario => ({ ...s, planned: s.planned.map(({ id: _id, ...p }) => p) });
+const toScenario = (s: Scen): SimScenario => ({ ...s, planned: s.planned.map(({ id: _id, said: _said, ...p }) => p) });
+
+/** Bỏ dấu tiếng Việt, chữ thường: so câu "thôi bỏ tai nghe" với câu đã nhắn lúc thêm khoản. */
+const fold = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+const UNDO = /^(thoi|huy|bo|xoa|go|khong mua|dung mua)\b/;
+const UNDO_FILLER = new Set(['thoi', 'huy', 'bo', 'xoa', 'go', 'khong', 'mua', 'dung', 'di', 'nhe', 'nha', 'cai', 'chiec', 'khoan', 'luon', 'nua', 'ra', 'thi', 'vay', 'do', 'minh', 'em', 'toi', 'han', 'giup', 'dum']);
+
+/**
+ * "Thôi bỏ tai nghe đi", "huỷ khoản vừa thêm": các khoản dự định cần gỡ (QC 02/12 vòng 7, S25.1). Chỉ khớp khoản đã thêm bằng
+ * lời; không khớp khoản nào thì null để câu đi tiếp như một kịch bản ("bỏ trà sữa" là bớt món, không phải gỡ khoản).
+ */
+function undoTargets(text: string, planned: PlannedRow[]): PlannedRow[] | null {
+  const n = fold(text);
+  if (!UNDO.test(n) || planned.length === 0) return null;
+  if (/\b(vua (roi|them|nay)|cuoi cung|luc nay)\b/.test(n)) return [planned[planned.length - 1]!];
+  const words = n.split(' ').filter((w) => w.length >= 2 && !UNDO_FILLER.has(w));
+  if (words.length === 0) return null;
+  const hits = planned.filter((p) => p.said && words.every((w) => fold(p.said!).split(' ').includes(w)));
+  return hits.length > 0 ? hits : null;
+}
 
 /** Mô tả ngắn các thay đổi (gửi kèm cho lời nhận xét). */
 function changesOf(s: Scen, label: (k: string) => string): string[] {
@@ -195,7 +224,7 @@ export function Simulate() {
   scenRef.current = scen;
 
   /** Áp một thay đổi: ghi câu của người dùng, Ví trả thẻ trước/sau ngay, lời nhận xét đến sau. */
-  function change(said: string, f: (s: Scen) => Scen, understood?: string[]) {
+  function change(said: string, f: (s: Scen) => Scen, understood?: string[], lead?: string) {
     if (!model || !base || !res) return;
     const next = f(scen);
     const after = runSim(model, toScenario(next));
@@ -207,7 +236,11 @@ export function Simulate() {
     const raised = Object.entries(next.catScale).filter(([, v]) => v > 1).map(([k]) => k);
     push({ id: nextId(), role: 'user', text: said }, { id, role: 'vi', text: '', chips: understood, compare: { before: snapOf(res), after: snapOf(after), raised, daysLeft: model.future.length }, pending: true, applyLimits: limitsChanged });
     if (isEmpty(next)) {
-      patch(id, { pending: false, text: 'Đã về nhịp chi hiện tại của bạn.' });
+      patch(id, { pending: false, text: `${lead ? `${lead} ` : ''}Đã về nhịp chi hiện tại của bạn.` });
+      return;
+    }
+    if (lead) {
+      patch(id, { pending: false, text: `${lead} ${summaryLine(snapOf(res), snapOf(after))}` });
       return;
     }
     api
@@ -228,7 +261,14 @@ export function Simulate() {
         scenario: outcome(now),
         changes: isEmpty(scen) ? [] : changesOf(scen, label),
         // Số liệu để Ví giải thích chi tiết: đã chi, còn mấy ngày, mục nào vượt hay còn trong mức (máy chủ ghép câu, không viết lại số)
-        detail: { spent_so_far: now.spentSoFar, days_left: model.period.daysLeft, categories: now.categories.map((c) => ({ label: c.label, limit: c.limit, projected: c.projected })) },
+        detail: {
+          spent_so_far: now.spentSoFar,
+          days_left: model.period.daysLeft,
+          end: model.period.end,
+          categories: now.categories.map((c) => ({ label: c.label, limit: c.limit, projected: c.projected, spent: c.spent })),
+        },
+        // Câu gốc: Ví trả lời đúng câu này ("có vượt không" → "Có, vượt X"), không đọc lại cả đoạn dự báo (QC vòng 7, G1)
+        question: said,
       })
       .then((r) => patch(id, { pending: false, text: r.text }))
       .catch(() => patch(id, { pending: false, text: summaryLine(snapOf(base), snapOf(now)) }));
@@ -265,10 +305,23 @@ export function Simulate() {
       allowance(q);
       return;
     }
+    const undo = undoTargets(q, scen.planned);
+    if (undo) {
+      setAsk('');
+      const gone = new Set(undo.map((p) => p.id));
+      const what = undo.map((p) => `${label(p.category)} ${formatVND(p.amount)} ngày ${ddmm(p.date)}`).join(', ');
+      change(q, (s) => ({ ...s, planned: s.planned.filter((p) => !gone.has(p.id)) }), undefined, `Đã bỏ ${what}.`);
+      return;
+    }
     setAsking(true);
     setAsk('');
     try {
       const r = await api.simulateParse(q, target);
+      // Ví trả lời bằng lời, kịch bản giữ nguyên (vd trả góp khi đang xem tháng này: kỳ đầu ở tháng sau)
+      if (r.intent === 'answer' && r.answer) {
+        push({ id: nextId(), role: 'user', text: q }, { id: nextId(), role: 'vi', text: r.answer });
+        return;
+      }
       const sc = r.scenario;
       // Câu hỏi giải thích ("giải thích chi tiết", "sao lại vượt"): giải thích kết quả đang xem, không tạo kịch bản mới (Linh 02/12)
       if (r.intent === 'question') {
@@ -290,7 +343,7 @@ export function Simulate() {
           weekendScale: sc.weekendScale ?? s.weekendScale,
           noSpendDays: sc.noSpendDays ?? s.noSpendDays,
           limitDelta: { ...s.limitDelta, ...(sc.limitDelta ?? {}) },
-          planned: [...s.planned, ...(sc.planned ?? []).map((p, i) => ({ ...p, id: Date.now() + i }))],
+          planned: [...s.planned, ...(sc.planned ?? []).map((p, i) => ({ ...p, id: Date.now() + i, said: q }))],
           savingsGoal: sc.savingsGoal ?? s.savingsGoal,
         }),
         r.understood,

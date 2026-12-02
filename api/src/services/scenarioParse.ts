@@ -101,8 +101,13 @@ const EXPLAIN = /\b(giai thich|chi tiet|tai sao|vi sao|sao lai|la sao|nghia la (
 /** Từ để hỏi và tiểu từ hỏi cuối câu ("có vượt không", "đã hết chưa"). */
 const ASK = /\b(bao nhieu|the nao|ra sao|nhu nao|thi sao|la gi|lam gi|o dau|tu dau|khi nao|bao gio|ngay nao|muc nao|cai nao|cho nao|may (ngay|lan|muc|tuan)|co phai|duoc khong|co nen|nen (khong|ko))\b|\b(khong|ko|chua|nhi)\s*$/;
 /** Động từ đổi nhịp chi hay thêm khoản: dấu hiệu của một lệnh tính thử. */
-const CHANGE_VERB = /\b(bot|giam|cat|tang|them|mua|chi them|khong chi|nhin|de danh|tiet kiem|dat|doi|nang|ha|chuyen|nhe tay|cat han|bo han)\b/;
+// "bỏ trà sữa", "cai cà phê", "không đi xem phim nữa" cũng là thay đổi (QC 02/12 vòng 7, G2)
+const CHANGE_VERB = /\b(bot|giam|cat|tang|them|mua|chi them|khong chi|nhin|de danh|tiet kiem|dat|doi|nang|ha|chuyen|nhe tay|cat han|bo han|bo|cai|nghi)\b|\bkhong (uong|an|mua|di|choi|goi|dat|xem)\b.*\bnua\b/;
 const HYPOTHETICAL = /\b(neu|gia su|gia nhu|lo nhu|thu xem|tinh thu)\b/;
+/** "bớt grab một nửa thì tiết kiệm được bao nhiêu": vế trước "thì" nêu thay đổi, vế sau mới hỏi. */
+const CHANGE_THEN = new RegExp(`(?:${CHANGE_VERB.source}).*\\bthi\\b`);
+/** Hỏi chính mức thay đổi ("bớt bao nhiêu thì đủ", "phải bớt mục nào"): là câu hỏi, không phải lệnh. */
+const ASK_CHANGE = /\b(bot|giam|cat|tiet kiem|de danh)( them)? (bao nhieu|muc nao|cai nao|o dau|gi)\b|\b(phai|can|nen) (bot|giam|cat) (muc nao|o dau|gi|bao nhieu)\b/;
 
 /**
  * Câu hỏi về kết quả đang xem, không phải lệnh tính thử (Linh 02/12: đừng sinh kịch bản cho mọi câu; QC 02/12: tách
@@ -113,10 +118,11 @@ const HYPOTHETICAL = /\b(neu|gia su|gia nhu|lo nhu|thu xem|tinh thu)\b/;
  * - Còn lại là câu hỏi: "cuối tháng còn bao nhiêu?", "mục nào đang vượt", "số 3 triệu này lấy ở đâu?", "có nên bớt ăn uống không?".
  */
 export function isSimQuestion(text: string): boolean {
-  const n = normalizeVN(text);
+  const n = wordPercents(normalizeVN(text));
   const asks = EXPLAIN.test(n) || ASK.test(n.replace(/[?!.…\s]+$/, '')) || /\?\s*$/.test(text);
   if (!asks) return false;
-  return !(CHANGE_VERB.test(n) && (/\d/.test(n) || HYPOTHETICAL.test(n)));
+  if (ASK_CHANGE.test(n)) return true;
+  return !(CHANGE_VERB.test(n) && (/\d/.test(n) || HYPOTHETICAL.test(n) || CHANGE_THEN.test(n)));
 }
 
 /** Câu có nhắc một thay đổi (động từ thay đổi hoặc con số): đọc không ra kịch bản thì nên hỏi lại cho rõ, không coi là câu hỏi. */
@@ -309,13 +315,29 @@ export const isEmptyScenario = (s: SimScenario) => describeScenario(s, { categor
  * Tỉ lệ món trong mục chi từ lịch sử (60 ngày): khoản có mô tả/nơi chi chứa cụm từ, mục hay gặp nhất của các khoản đó,
  * tỉ lệ = tổng các khoản đó / tổng mục đó cùng khoảng. Tên hiển thị lấy theo mô tả hay gặp nhất.
  */
+/**
+ * Người dùng gọi theo việc ("xem phim", "cà phê") còn lịch sử ghi theo nơi chi ("CGV", "Highlands"): chỉ dùng khi chính cụm
+ * từ không khớp khoản nào (QC 02/12 vòng 7, S19). Tên chuỗi phổ biến, để khớp với lịch sử của chính người dùng.
+ */
+const ITEM_ALIAS: [RegExp, string[]][] = [
+  [/^(di )?(xem )?phim$|^rap( phim)?$/, ['cgv', 'galaxy', 'lotte cinema', 'bhd', 'cinestar', 'beta cinemas', 'phim']],
+  [/^(ca phe|cafe|cf)$/, ['highlands', 'phuc long', 'the coffee house', 'starbucks', 'katinat', 'cong ca phe', 'cafe']],
+];
+const wordRe = (phrase: string) => new RegExp(`(^|\\s)${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+
 export function itemShareFrom(txns: { amount: number; category: string; description: string | null; merchant: string | null; isIncome: boolean }[]): NonNullable<ScenarioContext['itemShare']> {
   const spends = txns.filter((t) => !t.isIncome);
   return (words: string) => {
     const phrase = words.trim();
     if (phrase.length < 2) return null;
-    const re = new RegExp(`(^|\\s)${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
-    const hits = spends.filter((t) => re.test(normalizeVN(`${t.description ?? ''} ${t.merchant ?? ''}`)));
+    const textOf = (t: (typeof spends)[number]) => normalizeVN(`${t.description ?? ''} ${t.merchant ?? ''}`);
+    let re = wordRe(phrase);
+    let hits = spends.filter((t) => re.test(textOf(t)));
+    const alias = hits.length === 0 ? ITEM_ALIAS.find(([k]) => k.test(phrase))?.[1] : undefined;
+    if (alias) {
+      re = new RegExp(alias.map((a) => wordRe(a).source).join('|'));
+      hits = spends.filter((t) => re.test(textOf(t)));
+    }
     if (hits.length === 0) return null;
     const byCat = new Map<string, number>();
     for (const t of hits) byCat.set(t.category, (byCat.get(t.category) ?? 0) + t.amount);

@@ -5,6 +5,7 @@ import { percentsIn } from '../lib/percent';
 import type { ScenarioContext } from '../services/scenarioParse';
 import type { LlmGateway } from './gateway';
 import { checkNumbers } from './numberGuard';
+import { answerSimQuestion } from './scenarioAnswer';
 
 /**
  * Hai việc model làm cho màn Mô phỏng, đều có đường dự phòng bằng quy tắc/mẫu câu:
@@ -143,6 +144,9 @@ export function toneMatches(text: string, endBalance: number | null): boolean {
 }
 
 export async function explainScenario(llm: LlmGateway, r: ScenarioExplainRequest, timeoutMs = EXPLAIN_TIMEOUT_MS): Promise<{ text: string; source: 'llm' | 'template' }> {
+  // Câu hỏi cụ thể ("có vượt không", "mục nào vượt"…): trả lời thẳng bằng câu ghép từ số, không qua model (QC vòng 7, G1)
+  const answer = answerSimQuestion(r);
+  if (answer) return { text: answer, source: 'template' };
   const draft = explainDraft(r);
   // Bản chi tiết là danh sách số theo từng mục: viết lại thành 2 câu sẽ làm mất số, nên trả nguyên câu soạn từ số
   if (llm.providerName === 'mock' || r.detail) return { text: draft, source: 'template' };

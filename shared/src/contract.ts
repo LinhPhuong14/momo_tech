@@ -1847,7 +1847,9 @@ export interface ScenarioParseResponse {
    * 'question': câu hỏi giải thích ("giải thích chi tiết", "sao lại vượt"), không phải kịch bản: scenario rỗng, web giải thích
    * kết quả đang xem thay vì tạo kịch bản mới (Linh 02/12). Thiếu = 'scenario' (bản cũ).
    */
-  intent?: 'scenario' | 'question' | 'clarify';
+  intent?: 'scenario' | 'question' | 'clarify' | 'answer';
+  /** intent 'answer': Ví trả lời bằng lời, không đổi kịch bản (vd trả góp khi đang xem tháng này: kỳ đầu rơi vào tháng sau). */
+  answer?: string;
   /** intent 'clarify': câu hỏi lại ("chi ít hơn 20% hay hạ hạn mức 20%?") và các lựa chọn; bấm lựa chọn thì gửi lại `text`. */
   question?: string;
   options?: { label: string; text: string }[];
@@ -1868,7 +1870,19 @@ export interface ScenarioExplainRequest {
    * Người dùng hỏi giải thích chi tiết (simulate/parse trả intent 'question'): web gửi kèm số của kịch bản đang xem để Ví
    * nói rõ đã chi bao nhiêu, còn mấy ngày, mục nào kéo vượt (Linh 02/12). Thiếu = câu nhận xét ngắn như cũ.
    */
-  detail?: { spent_so_far: number; days_left: number; categories: { label: string; limit: number | null; projected: number }[] };
+  detail?: {
+    spent_so_far: number;
+    days_left: number;
+    /** Ngày cuối tháng ngân sách (YYYY-MM-DD), để trả lời "còn mấy ngày" kèm ngày hết. */
+    end?: string;
+    /** spent: đã chi của mục tới hôm nay, để nói nhịp chi mỗi ngày so với phần còn lại. */
+    categories: { label: string; limit: number | null; projected: number; spent?: number }[];
+  };
+  /**
+   * Câu người dùng hỏi trên màn Mô phỏng (QC 02/12 vòng 7, G1). Có thì Ví trả lời đúng câu đó, câu đầu là câu trả lời
+   * ("Có, vượt X", "Còn X", "13 ngày, hết 14/12"); chỉ câu nhờ giải thích chi tiết mới nhận đoạn dài.
+   */
+  question?: string;
   /**
    * Dự báo từng mục theo kịch bản (Linh 02/12): có thì câu nhận xét nói mục nào vượt và nên bớt mục nào bao nhiêu, cùng phép
    * tính compensationPlan với dòng "cách bù" trên màn Mô phỏng. key 'bills' không bị lấy để bù.
