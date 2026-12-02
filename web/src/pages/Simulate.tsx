@@ -25,7 +25,8 @@ const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const isWeekend = (wd: number) => wd === 0 || wd === 6;
 const LIVE_MS = 15_000;
 const LIVE_KEY = 'vi.simLive';
-const pct = (p: number) => `${Math.round(Math.abs(p) * 100)}%`;
+/** Khả năng (0..1) ra phần trăm: chưa chắc chắn thì không làm tròn thành 100% hay 0% (0,996 → "99%"). */
+const chance = (p: number) => (p >= 1 ? '100%' : p <= 0 ? '0%' : `${Math.min(99, Math.max(1, Math.round(p * 100)))}%`);
 function short(v: number): string {
   const a = Math.abs(v);
   const sign = v < 0 ? '−' : '';
@@ -476,7 +477,7 @@ export function Simulate() {
                 Cuối tháng chi {words(res.projected)}
                 {res.flexibleBudget !== null && `, ngân sách ${words(res.flexibleBudget)}${model && fixedBudgetOf(model) > 0 ? ' (không tính hóa đơn cố định)' : ''}`}
               </span>
-              {res.keepWithinProb !== null && <span className="block text-[12px] text-body">Khả năng đủ ngân sách: {pct(res.keepWithinProb)}</span>}
+              {res.keepWithinProb !== null && <span className="block text-[12px] text-body">Khả năng đủ ngân sách: {chance(res.keepWithinProb)}</span>}
             </span>
             <Spark series={series} budget={budgetLine} />
             <Icon name="chevron-down" size={16} className={`shrink-0 text-body transition-transform ${chartOpen ? 'rotate-180' : ''}`} />
@@ -727,7 +728,7 @@ function Compare({ before, after }: { before: Snap; after: Snap }) {
       {after.savings !== null &&
         before.savings !== null &&
         row(after.savings >= 0 ? 'Còn dư cuối tháng' : 'Vượt ngân sách', formatVND(Math.abs(before.savings)), formatVND(Math.abs(after.savings)), after.savings === before.savings ? null : after.savings > before.savings)}
-      {after.keep !== null && before.keep !== null && pct(after.keep) !== pct(before.keep) && row('Khả năng đủ ngân sách', pct(before.keep), pct(after.keep), after.keep > before.keep)}
+      {after.keep !== null && before.keep !== null && chance(after.keep) !== chance(before.keep) && row('Khả năng đủ ngân sách', chance(before.keep), chance(after.keep), after.keep > before.keep)}
     </div>
   );
 }
