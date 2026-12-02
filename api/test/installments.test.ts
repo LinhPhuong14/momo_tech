@@ -5,7 +5,7 @@ import { loadConfig } from '../src/config';
 import type { BudgetRow } from '../src/data/types';
 import { MemoryRepo } from '../src/data/memoryRepo';
 import { addDays, addMonths, cycleOf, todayVN } from '../src/lib/time';
-import { ensureInstallmentsDue, installmentDueIn, installmentSchedule, moveIntoBills, prefillWithInstallments } from '../src/services/installment';
+import { ensureInstallmentsDue, installmentDueIn, installmentSchedule, moveIntoBills, prefillWithInstallments, returnFromBills } from '../src/services/installment';
 import { itemTitle } from '../src/chat/installmentReply';
 
 // #14 mục 3 (Linh 02/12): trả góp mô phỏng, mỗi kỳ thành Hóa đơn và trừ vào ngân sách tháng đó
@@ -36,7 +36,7 @@ describe('chuyển kỳ trả góp vào Hóa đơn', () => {
   });
 
   it('tháng chưa lưu: chỉ chuyển phần chênh giữa hai tháng; hết trả góp thì trả lại', () => {
-    const plan = { id: 'x', userId: 'u', title: 'Laptop', total: 9_000_000, months: 3, category: 'shopping' as const, purchaseDate: '2026-10-15', merchant: null, fromTransaction: false, paidCount: 0, paymentTxIds: [], createdAt: '', canceledAt: null };
+    const plan = { id: 'x', userId: 'u', title: 'Laptop', total: 9_000_000, months: 3, category: 'shopping' as const, purchaseDate: '2026-10-15', merchant: null, fromTransaction: false, paidCount: 0, paymentTxIds: [], budgetMoves: {}, createdAt: '', canceledAt: null };
     expect(installmentSchedule(9_000_000, 3, '2026-10-15', cycle).map((p) => p.due)).toEqual(['2026-11-01', '2026-12-01', '2027-01-01']);
     expect(installmentDueIn([plan], cycle, '2026-12')).toBe(3_000_000);
     const nov = [row('food', 5_000_000), row('bills', 4_000_000)]; // tháng 11 đã chứa kỳ 1
@@ -150,5 +150,35 @@ describe('trợ lý', () => {
     expect(await chat('mua tai nghe 2tr')).toContain('trả góp 3 tháng thì mỗi kỳ khoảng 666.000đ (minh hoạ, chưa tính phí)');
     expect(await chat('mua áo 300k')).not.toContain('trả góp');
     expect(await chat('ăn nhà hàng 4tr')).not.toContain('trả góp');
+  });
+});
+
+describe('huỷ trả góp trả lại đúng phần đã chuyển (QC 02/12 vòng 6 A5)', () => {
+  it('kỳ lớn hơn ngân sách linh hoạt: huỷ thì ngân sách các tháng đã lưu về đúng như cũ', async () => {
+    const { app, H, month } = await setup();
+    const next = addMonths(month, 1);
+    const items = [{ key: 'food', limit: 3_000_000, priority: 3 }, { key: 'shopping', limit: 500_000, priority: 1 }, { key: 'bills', limit: 1_000_000, priority: 3 }];
+    await request(app).post('/api/budget').set(H).send({ month: next, items }).expect(200);
+    const limits = async () =>
+      Object.fromEntries(((await request(app).get(`/api/budget?month=${next}`).set(H).expect(200)).body.items as { key: string; limit: number | null }[]).filter((i) => i.limit !== null).map((i) => [i.key, i.limit]));
+    const before = await limits();
+    // 30 triệu / 3 tháng = 10 triệu một kỳ, ngân sách linh hoạt chỉ 3,5 triệu: chỉ chuyển được tới mức sàn
+    const plan = (await request(app).post('/api/installments').set(H).send({ title: 'Xe máy', total: 30_000_000, months: 3 }).expect(201)).body;
+    const during = await limits();
+    expect(during.food).toBe(10_000);
+    expect(during.shopping).toBe(10_000);
+    expect(during.bills).toBe(1_000_000 + 3_480_000);
+    await request(app).delete(`/api/installments/${plan.id}`).set(H).expect(200);
+    expect(await limits()).toEqual(before);
+  });
+
+  it('trả lại không quá phần Hóa đơn đang có', () => {
+    const rows = [
+      { key: 'food', label: 'Ăn uống', icon: '', limit: 1_000_000, priority: 2 },
+      { key: 'bills', label: 'Hóa đơn', icon: '', limit: 200_000, priority: 3 },
+    ] as Parameters<typeof moveIntoBills>[0];
+    const r = moveIntoBills(rows, -1_000_000);
+    expect(r.rows.map((x) => x.limit)).toEqual([1_200_000, null]);
+    expect(returnFromBills(rows, { food: 500_000 }).map((x) => x.limit)).toEqual([1_200_000, null]);
   });
 });

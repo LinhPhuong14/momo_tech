@@ -11,7 +11,7 @@ import { classifyVoice, pickTranscript } from '../services/voiceIntent';
 import { draftForTransaction, isSplitStatusAsk, pickLoggedTx, splitLoggedAsk, splitStatusReply, suggestedPeople } from '../services/splitPeople';
 import { bankInboxReply, isBankInboxAsk } from '../services/bankFeed';
 import { splitNames, splitPeopleOf } from './everyday';
-import { fundStatusReply, isFundAsk } from '../services/funds';
+import { FUND_MAX_ENTRIES, fundContributionOf, fundContributionReply, fundStatusReply, isFundAsk, recordFundContribution } from '../services/funds';
 import { splitView } from '../routes/splits';
 import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
@@ -317,7 +317,7 @@ export function budgetPercentClarify(message: string, ctx: FinanceContext): { re
     return { reply: ` Nếu ý bạn là giữ ngân sách và tự tiêu ít đi ${spend!.label.replace(/^Chi ít hơn /, '')}, bấm nút bên dưới để Ví tính thử.`, suggestions: [`Nếu ${spend!.text} thì sao`], hypothetical: true };
   }
   return {
-    reply: `${q.question} Chi ít hơn là tự bớt tiêu, Ví tính thử cuối tháng còn bao nhiêu; hạ hạn mức là đổi ngân sách thật (Ví cho xem trước rồi mới áp dụng).`,
+    reply: `${q.question} Chi ít hơn là tự bớt tiêu, Ví tính thử cuối tháng còn bao nhiêu; giảm ngân sách là đổi ngân sách thật (Ví cho xem trước rồi mới áp dụng).`,
     suggestions: [`Nếu ${spend!.text} thì sao`, capitalize(limit!.text)],
     hypothetical: false,
   };
@@ -534,6 +534,11 @@ export async function handleChat(
     const asksBankInbox = isBankInboxAsk(message);
     // "Giảm ngân sách ăn uống 20%": chi ít hơn hay hạ hạn mức? Hỏi lại kèm hai lựa chọn, không đoán (Linh 02/12)
     percentClarify = isQuickReply(message) || routeKind === 'care' ? null : budgetPercentClarify(message, ctx);
+    // "Tùng vừa góp quỹ 500k": ghi lần góp vào quỹ chung, không phải khoản chi cá nhân (QC 02/12 vòng 6 N08, N27)
+    const fundContrib =
+      isQuickReply(message) || routeKind === 'care' || !/\bquy\b/.test(normalizeVN(message))
+        ? null
+        : fundContributionOf(message, await deps.repo.funds.listFunds(userId), extractMoneyAmounts(normalizeVN(message)));
     if (hasSensitiveData(message)) {
       // Số thẻ, số tài khoản, mã OTP… không bao giờ đi vào ghi chi, ghi nhớ hay model (QC 02/12 vòng 2 P0 #3)
       out = { reply: SENSITIVE_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'sensitive', usedLlm: false } };
@@ -544,6 +549,19 @@ export async function handleChat(
       out = { reply: TRANSFER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'transfer_howto', usedLlm: false } };
     } else if (percentClarify && !percentClarify.hypothetical) {
       out = { reply: percentClarify.reply, intent: 'financial_query', recommendation_cards: null, suggestions: percentClarify.suggestions, debug: { mode: 'fast', route: 'budget_percent_clarify', usedLlm: false } };
+    } else if (fundContrib) {
+      if (fundContrib.kind === 'reply') {
+        out = { reply: fundContrib.reply, intent: 'financial_query', recommendation_cards: null, suggestions: fundContrib.suggestions, debug: { mode: 'fast', route: 'fund_contribution', usedLlm: false } };
+      } else {
+        status('Đang ghi lần góp quỹ…');
+        try {
+          const f = await recordFundContribution(deps.repo, userId, fundContrib.fund.id, fundContrib.memberId, fundContrib.amount, ctx.today, FUND_MAX_ENTRIES);
+          const r = fundContributionReply(f, fundContrib.memberId, fundContrib.amount);
+          out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'fund_contribution', usedLlm: false } };
+        } catch {
+          out = { reply: 'Ví chưa ghi được lần góp này, bạn thử lại hoặc ghi ở Chia tiền nhóm, mục Quỹ chung nhé.', intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'fund_contribution', usedLlm: false } };
+        }
+      }
     } else if (installmentAsk) {
       // "Nếu mua … trả góp 6 tháng thì sao": so trả một lần với trả góp, nêu đánh đổi, không ghi gì (BNPL, #14 mục 3)
       const r = installmentReply(ctx, installmentAsk, message);

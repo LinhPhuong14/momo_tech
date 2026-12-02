@@ -120,6 +120,13 @@
       "when": 1796216819869,
       "tag": "0016_split_due_external",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796218616912,
+      "tag": "0017_installment_budget_moves",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { InstallmentRepo, InstallmentRow } from './installmentTypes';
 
-const copy = (r: InstallmentRow): InstallmentRow => ({ ...r, paymentTxIds: [...r.paymentTxIds] });
+const copy = (r: InstallmentRow): InstallmentRow => ({ ...r, paymentTxIds: [...r.paymentTxIds], budgetMoves: structuredClone(r.budgetMoves) });
 
 /** Bản trong RAM (dev, test). */
 export class MemoryInstallmentRepo implements InstallmentRepo {
@@ -12,7 +12,7 @@ export class MemoryInstallmentRepo implements InstallmentRepo {
   }
 
   async addInstallment(row: Parameters<InstallmentRepo['addInstallment']>[0]) {
-    const r: InstallmentRow = { ...row, id: randomUUID(), createdAt: new Date().toISOString(), canceledAt: null, paidCount: 0, paymentTxIds: [] };
+    const r: InstallmentRow = { ...row, id: randomUUID(), createdAt: new Date().toISOString(), canceledAt: null, paidCount: 0, paymentTxIds: [], budgetMoves: {} };
     this.rows.push(r);
     return copy(r);
   }
@@ -39,6 +39,11 @@ export class MemoryInstallmentRepo implements InstallmentRepo {
   async setInstallmentPaymentTxIds(userId: string, id: string, txIds: string[]) {
     const r = this.rows.find((x) => x.userId === userId && x.id === id);
     if (r) r.paymentTxIds = [...txIds];
+  }
+
+  async setInstallmentBudgetMoves(userId: string, id: string, moves: InstallmentRow['budgetMoves']) {
+    const r = this.rows.find((x) => x.userId === userId && x.id === id);
+    if (r) r.budgetMoves = structuredClone(moves);
   }
 
   async cancelInstallment(userId: string, id: string) {

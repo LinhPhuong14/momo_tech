@@ -37,7 +37,7 @@ function scenarioPhrases(s: SimScenario, label: (k: string) => string, flexKeys:
   const out: string[] = [];
   // Bớt một món ("bỏ trà sữa"): nói món và phần của nó trong mục, không nói "không chi Ăn uống"
   const itemKeys = new Set((s.itemCuts ?? []).map((x) => x.key));
-  for (const it of s.itemCuts ?? []) out.push(`${it.cut >= 1 ? 'bỏ' : `bớt ${formatPercent(it.cut)}`} ${it.label.toLowerCase()} (khoảng ${formatPercent(it.share)} tiền ${label(it.key)} của bạn)`);
+  for (const it of s.itemCuts ?? []) out.push(`${it.cut >= 1 ? 'bỏ' : `bớt ${formatPercent(it.cut)}`} ${it.label.toLowerCase()} (${formatPercent(it.share)} tiền ${label(it.key)} của bạn)`);
   const scales = Object.entries(s.catScale ?? {}).filter(([k, v]) => v !== 1 && !itemKeys.has(k));
   const one = scales[0]?.[1];
   // Cùng một mức cho mọi mục chi ("giảm chi tiêu 20%"): một cụm thay vì kể từng mục

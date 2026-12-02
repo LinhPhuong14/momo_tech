@@ -8,12 +8,12 @@ import { cycleOf, todayVN } from '../lib/time';
 import { HttpError, userIdOf } from '../middleware/auth';
 import { idempotent } from '../middleware/idempotency';
 import { bankOf } from '../services/bankLink';
-import { fundTotals, fundView, newEntry, newFundCode, updateFundWithRetry } from '../services/funds';
+import { FUND_MAX_ENTRIES, fundTotals, fundView, newEntry, newFundCode, recordFundContribution, updateFundWithRetry } from '../services/funds';
 
 const CategoryKeyZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+)$/);
 const Money = z.number().int().positive().max(500_000_000);
 const MAX_MEMBERS = 40;
-const MAX_ENTRIES = 500;
+const MAX_ENTRIES = FUND_MAX_ENTRIES;
 
 /**
  * Quỹ chung nhóm (#14, Linh 02/12):
@@ -98,21 +98,12 @@ export function fundsRouter(repo: Repo, auth: RequestHandler): Router {
     const b = z.object({ member_id: z.string().min(1).max(64), amount: Money, date: z.iso.date().optional() }).parse(req.body);
     const f0 = await load(userId, String(req.params.id));
     if (f0.closedAt) throw new HttpError(400, 'closed', 'Quỹ đã đóng.');
-    const member = f0.members.find((m) => m.id === b.member_id);
-    if (!member) throw new HttpError(404, 'not_found', 'Không tìm thấy người góp');
+    if (!f0.members.some((m) => m.id === b.member_id)) throw new HttpError(404, 'not_found', 'Không tìm thấy người góp');
     const date = await dateIn(userId, b.date);
-    // Phần bạn tự góp là khoản chi của bạn: ghi vào ngân sách cá nhân
-    const tx = member.isMe
-      ? await repo.addTransaction({ userId, amount: b.amount, category: f0.category, merchant: null, date, description: `Góp quỹ ${f0.title}`, isIncome: false, createdAt: new Date().toISOString() })
-      : null;
     try {
-      const out = await updateFundWithRetry(repo, userId, f0.id, (f) => {
-        if (f.entries.length >= MAX_ENTRIES) throw new HttpError(400, 'too_many_entries', 'Quỹ đã có quá nhiều lần ghi.');
-        return { entries: [...f.entries, newEntry({ kind: 'contribution', memberId: member.id, amount: b.amount, description: `${member.isMe ? 'Bạn' : member.name} góp`, date, txId: tx?.id ?? null, source: 'manual' })] };
-      });
-      res.status(201).json(fundView(out!));
+      res.status(201).json(fundView(await recordFundContribution(repo, userId, f0.id, b.member_id, b.amount, date, MAX_ENTRIES)));
     } catch (e) {
-      if (tx) await repo.deleteTransaction(userId, tx.id);
+      if (e instanceof Error && e.message === 'fund_full') throw new HttpError(400, 'too_many_entries', 'Quỹ đã có quá nhiều lần ghi.');
       busy(e);
     }
   });

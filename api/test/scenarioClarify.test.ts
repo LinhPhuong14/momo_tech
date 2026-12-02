@@ -21,10 +21,10 @@ const ctx: ScenarioContext = {
 describe('"giảm ngân sách X%": hỏi lại kèm hai lựa chọn', () => {
   it('nêu ngân sách của một mục kèm phần trăm thì hỏi lại', () => {
     const q = scenarioClarify('giảm ngân sách ăn uống 20%', ctx)!;
-    expect(q.question).toBe('Bạn muốn thử chi ít hơn 20% ở Ăn uống, hay hạ hạn mức Ăn uống 20%?');
+    expect(q.question).toBe('Bạn muốn giữ ngân sách và thử chi ít hơn 20% ở Ăn uống, hay giảm ngân sách Ăn uống 20%?');
     expect(q.options).toEqual([
       { label: 'Chi ít hơn 20% ở Ăn uống', text: 'bớt ăn uống 20%' },
-      { label: 'Hạ hạn mức Ăn uống 20% (−600.000đ)', text: 'giảm hạn mức ăn uống 600.000đ' },
+      { label: 'Giảm ngân sách Ăn uống 20% (−600.000đ)', text: 'giảm ngân sách ăn uống 600.000đ' },
     ]);
     // Hai lựa chọn đọc ra đúng hai kịch bản khác nhau
     expect(sanitizeScenario(parseScenarioRules(q.options[0]!.text, ctx), ctx)).toEqual({ catScale: { food: 0.8 } });
@@ -59,7 +59,7 @@ describe('kịch bản P1 (QC 02/12)', () => {
     const s = sanitizeScenario(parseScenarioRules('bỏ trà sữa', ctx), ctx);
     // trà sữa 100k / ăn uống 500k = 20%
     expect(s.catScale).toEqual({ food: 0.8 });
-    expect(describeScenario(s, ctx)).toEqual(['Bỏ Trà sữa (khoảng 20% Ăn uống): Ăn uống −20%']);
+    expect(describeScenario(s, ctx)).toEqual(['Bỏ Trà sữa (20% tiền Ăn uống): Ăn uống −20%']);
   });
 
   it('"bớt trà sữa 50%" và nhiều món cùng mục', () => {
@@ -91,7 +91,7 @@ describe('/simulate/parse hỏi lại', () => {
     const { app } = createApp({ cfg: loadConfig(), repo: new MemoryRepo() });
     const r = (await request(app).post('/api/simulate/parse').set({ 'x-demo-user': 'demo1' }).send({ text: 'giảm ngân sách ăn uống 20%' }).expect(200)).body;
     expect(r).toMatchObject({ intent: 'clarify', scenario: {}, understood: [] });
-    expect(r.question).toContain('hay hạ hạn mức Ăn uống 20%');
+    expect(r.question).toContain('hay giảm ngân sách Ăn uống 20%');
     expect(r.options).toHaveLength(2);
   });
 });
@@ -104,10 +104,10 @@ describe('chat: "giảm ngân sách X%" và "nếu bỏ trà sữa"', () => {
     const chat = (m: string) => request(app).post('/api/chat').set(H).send({ message: m, session_id: `x${Math.random()}` }).expect(200).then((r) => r.body);
 
     const a = await chat('giảm ngân sách ăn uống 20%');
-    expect(a.reply).toMatch(/^Bạn muốn thử chi ít hơn 20% ở Ăn uống, hay hạ hạn mức Ăn uống 20%\?/);
+    expect(a.reply).toMatch(/^Bạn muốn giữ ngân sách và thử chi ít hơn 20% ở Ăn uống, hay giảm ngân sách Ăn uống 20%\?/);
     expect(a.suggestions).toHaveLength(2);
     expect(a.suggestions[0]).toBe('Nếu bớt ăn uống 20% thì sao');
-    expect(a.suggestions[1]).toMatch(/^Giảm hạn mức ăn uống [\d.]+đ$/);
+    expect(a.suggestions[1]).toMatch(/^Giảm ngân sách ăn uống [\d.]+đ$/);
     expect(a.budget_change ?? null).toBeNull();
 
     // Câu "nếu … thì sao" vẫn trả lời theo nghĩa hạ hạn mức trước, kèm nút thử nghĩa tiêu ít đi
@@ -122,10 +122,10 @@ describe('chat: "giảm ngân sách X%" và "nếu bỏ trà sữa"', () => {
 
     // Câu có số tiền thì vẫn soạn thẻ đổi ngân sách như cũ
     const m = await chat('giảm ngân sách ăn uống 200k');
-    expect(m.reply).not.toContain('hay hạ hạn mức');
+    expect(m.reply).not.toContain('hay giảm ngân sách');
 
     const t = await chat('nếu bỏ trà sữa thì cuối tháng còn bao nhiêu');
-    expect(t.reply).toMatch(/bỏ trà sữa \(khoảng [\d,]+% tiền /);
+    expect(t.reply).toMatch(/bỏ trà sữa \([\d,]+% tiền /);
     expect(t.reply).not.toMatch(/không chi (Ăn uống|Giải trí)/);
   });
 });

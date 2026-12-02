@@ -20,6 +20,8 @@ export interface InstallmentAsk {
   bought: boolean;
   /** Số kỳ người dùng nêu không dùng được ("0 tháng", "30 tháng"): hỏi lại. */
   badMonths?: boolean;
+  /** Khoản dưới 100.000đ ("khoản cà phê 45k chuyển sang trả góp"): không trả góp, không ghi gì (QC 02/12 vòng 6 N23). */
+  tooSmall?: boolean;
 }
 
 const INSTALLMENT_WORD = /\b(tra gop|mua gop|tra sau|vi tra sau|bnpl|chia (?:ra |lam )?\d{1,2} ky)\b/;
@@ -35,7 +37,11 @@ export function detectInstallmentAsk(message: string): InstallmentAsk | null {
   const months = m ? (NUM_WORD[m[1]!] ?? Number(m[1])) : null;
   const badMonths = months !== null && (months < MIN_MONTHS || months > MAX_MONTHS);
   // Bỏ "6 tháng", "3 kỳ" trước khi đọc số tiền để số kỳ không bị hiểu là tiền
-  const amounts = extractMoneyAmounts(n.replace(/\b(\d{1,2}|[a-z ]+?)\s*(?:thang|ky)\b/g, ' ')).filter((a) => a >= MIN_TOTAL);
+  const all = extractMoneyAmounts(n.replace(/\b(\d{1,2}|[a-z ]+?)\s*(?:thang|ky)\b/g, ' '));
+  const amounts = all.filter((a) => a >= MIN_TOTAL);
+  if (amounts.length === 0 && all.length === 1 && all[0]! > 0) {
+    return { total: all[0]!, months: null, category: categoryFromText(n.replace(INSTALLMENT_WORD, ' ')) ?? 'shopping', bought: true, tooSmall: true };
+  }
   if (amounts.length !== 1) return null;
   return {
     total: amounts[0]!,
@@ -64,6 +70,13 @@ export function installmentReply(ctx: FinanceContext, ask: InstallmentAsk, messa
   const nextDays = ctx.cycle.days(ctx.cycle.of(addDays(ctx.periodEnd, 1)));
   const ask_ = (k: number) => `Trả góp ${formatVND(ask.total)} ${k} tháng thì sao?`;
   const amounts: number[] = [ask.total];
+  if (ask.tooSmall) {
+    return {
+      reply: `Khoản ${formatVND(ask.total)} dưới ${formatVND(MIN_TOTAL)} nên không chia trả góp được, Ví giữ nguyên như đã ghi. Trả góp hợp với món từ ${formatVND(MIN_TOTAL)} trở lên, như điện thoại hay laptop.`,
+      amounts: [ask.total, MIN_TOTAL],
+      suggestions: [],
+    };
+  }
 
   // Trả một lần: mục chi tháng này còn bao nhiêu sau khoản này
   const left = cat?.remaining ?? null;
@@ -98,7 +111,7 @@ export function installmentReply(ctx: FinanceContext, ask: InstallmentAsk, messa
             : '';
     if (fit && !(left !== null && left - ask.total >= 0)) amounts.push(flex);
     if (!fit && flex > 0) amounts.push(flex);
-    const reply = `Trả góp ${formatVND(ask.total)} thì mỗi kỳ khoảng: ${list} (chưa tính phí). ${once} ${advice}`;
+    const reply = `Trả góp ${formatVND(ask.total)} thì mỗi kỳ: ${list} (chưa tính phí). ${once} ${advice}`;
     return { reply: reply.replace(/\s+/g, ' ').trim(), amounts, suggestions: INSTALLMENT_OPTIONS.map(ask_) };
   }
 
@@ -119,7 +132,7 @@ export function installmentReply(ctx: FinanceContext, ask: InstallmentAsk, messa
     amounts.push(flex, Math.max(0, after), perDayNow, perDayAfter);
     effect =
       after > 0
-        ? `Từ kỳ sau, mỗi tháng ${formatVND(p)} tính như hóa đơn cố định, nên phần chi linh hoạt còn ${formatVND(after)} thay vì ${formatVND(flex)}, khoảng ${formatVND(perDayAfter)} mỗi ngày thay vì ${formatVND(perDayNow)}.`
+        ? `Từ kỳ sau, mỗi tháng ${formatVND(p)} tính như hóa đơn cố định, nên phần chi linh hoạt còn ${formatVND(after)} thay vì ${formatVND(flex)}, tức ${formatVND(perDayAfter)} mỗi ngày thay vì ${formatVND(perDayNow)}.`
         : `Mỗi kỳ ${formatVND(p)} lớn hơn cả phần chi linh hoạt mỗi tháng (${formatVND(flex)}), tức các tháng tới gần như không còn tiền cho ăn uống, đi lại.`;
     const share = p / flex;
     const longer = INSTALLMENT_OPTIONS.find((k) => k > ask.months! && per(ask.total, k) / flex <= 0.3);

@@ -83,12 +83,16 @@ export function installmentView(row: InstallmentRow, cycle: Cycle, today: string
  * Chuyển `delta` vào Hóa đơn, lấy từ các mục chi linh hoạt theo tỉ lệ ngân sách (delta âm thì trả lại theo tỉ lệ).
  * Không mục nào xuống dưới LIMIT_FLOOR; lấy không đủ thì Hóa đơn chỉ nhận phần lấy được. Trả bản mới, không sửa `rows`.
  */
-export function moveIntoBills(rows: BudgetRow[], delta: number): { rows: BudgetRow[]; moved: number } {
+export function moveIntoBills(rows: BudgetRow[], delta: number): { rows: BudgetRow[]; moved: number; takes: Record<string, number> } {
   const out = rows.map((r) => ({ ...r }));
-  if (delta === 0) return { rows: out, moved: 0 };
+  const takes: Record<string, number> = {};
+  const billsRow = out.find((r) => r.key === 'bills');
+  // Trả lại không quá phần Hóa đơn đang có (trước đây Hóa đơn thành null, các mục linh hoạt được cộng dư)
+  if (delta < 0) delta = -Math.min(-delta, billsRow?.limit ?? 0);
+  if (delta === 0) return { rows: out, moved: 0, takes };
   const flex = out.filter((r) => r.key !== 'bills' && (r.limit ?? 0) > 0);
   const sum = flex.reduce((s, r) => s + r.limit!, 0);
-  if (sum === 0) return { rows: out, moved: 0 };
+  if (sum === 0) return { rows: out, moved: 0, takes };
   let moved = 0;
   const shares = flex.map((r) => Math.floor((Math.abs(delta) * r.limit!) / sum / 1000) * 1000);
   // Phần lẻ sau khi làm tròn vào mục lớn nhất
@@ -98,10 +102,32 @@ export function moveIntoBills(rows: BudgetRow[], delta: number): { rows: BudgetR
     const take = delta > 0 ? Math.min(shares[i]!, Math.max(0, r.limit! - LIMIT_FLOOR)) : -shares[i]!;
     r.limit = r.limit! - take;
     moved += take;
+    if (take !== 0) takes[r.key] = take;
   });
+  if (billsRow) billsRow.limit = Math.max(0, (billsRow.limit ?? 0) + moved) || null;
+  return { rows: out, moved, takes };
+}
+
+/**
+ * Trả lại đúng phần đã lấy của từng mục (`takes` lưu lúc chuyển), trừ khỏi Hóa đơn. Hóa đơn đã bị người dùng hạ thấp hơn
+ * phần cần trả thì chỉ trả tới mức Hóa đơn còn, chia theo tỉ lệ phần đã lấy.
+ */
+export function returnFromBills(rows: BudgetRow[], takes: Record<string, number>): BudgetRow[] {
+  const out = rows.map((r) => ({ ...r }));
   const bills = out.find((r) => r.key === 'bills');
-  if (bills) bills.limit = Math.max(0, (bills.limit ?? 0) + moved) || null;
-  return { rows: out, moved };
+  const entries = Object.entries(takes).filter(([k, v]) => v > 0 && out.some((r) => r.key === k && r.key !== 'bills'));
+  const sum = entries.reduce((s, [, v]) => s + v, 0);
+  const give = Math.min(sum, bills?.limit ?? 0);
+  if (give <= 0) return out;
+  let left = give;
+  entries.forEach(([k, v], i) => {
+    const part = i === entries.length - 1 ? left : Math.min(left, Math.floor((give * v) / sum / 1000) * 1000);
+    const r = out.find((x) => x.key === k)!;
+    r.limit = (r.limit ?? 0) + part;
+    left -= part;
+  });
+  bills!.limit = bills!.limit! - give || null;
+  return out;
 }
 
 /** Câu giải thích cho tháng có kỳ trả góp. */
@@ -119,15 +145,29 @@ export function prefillWithInstallments(prevRows: BudgetRow[], rows: Installment
   return { rows: moveIntoBills(prevRows, now - before).rows, due: now };
 }
 
-/** Với các tháng đã lưu ngân sách mà có kỳ của khoản này: chuyển (sign 1) hoặc trả lại (sign -1, khi huỷ) phần kỳ đó. */
+/**
+ * Với các tháng đã lưu ngân sách mà có kỳ của khoản này: chuyển (sign 1, ghi lại phần chuyển được của từng mục) hoặc trả
+ * lại (sign -1, khi huỷ) đúng phần đã chuyển. Tháng lưu sau khi điền sẵn (không có ghi chép) thì trả theo tỉ lệ, không quá
+ * phần Hóa đơn đang có.
+ */
 export async function applyToSavedBudgets(repo: Repo, row: InstallmentRow, cycle: Cycle, sign: 1 | -1, fromIndex = 1): Promise<void> {
+  const moves = structuredClone(row.budgetMoves ?? {});
   for (const p of scheduleOf(row, cycle)) {
     if (p.index < fromIndex) continue;
     const month = cycle.of(p.due);
     const saved = await repo.listBudgets(row.userId, month);
     if (saved.length === 0) continue;
-    await repo.upsertBudgets(row.userId, month, moveIntoBills(saved, sign * p.amount).rows);
+    if (sign > 0) {
+      const m = moveIntoBills(saved, p.amount);
+      await repo.upsertBudgets(row.userId, month, m.rows);
+      moves[month] = m.takes;
+    } else {
+      const rows = moves[month] ? returnFromBills(saved, moves[month]!) : moveIntoBills(saved, -p.amount).rows;
+      await repo.upsertBudgets(row.userId, month, rows);
+      delete moves[month];
+    }
   }
+  await repo.installments.setInstallmentBudgetMoves(row.userId, row.id, moves);
 }
 
 /**

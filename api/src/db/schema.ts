@@ -239,6 +239,7 @@ export const installments = pgTable(
     fromTransaction: boolean('from_transaction').notNull().default(false),
     paidCount: integer('paid_count').notNull().default(0),
     paymentTxIds: jsonb('payment_tx_ids').notNull().default(sql`'[]'::jsonb`),
+    budgetMoves: jsonb('budget_moves').notNull().default(sql`'{}'::jsonb`),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
     canceledAt: timestamp('canceled_at', { withTimezone: true, mode: 'string' }),
   },

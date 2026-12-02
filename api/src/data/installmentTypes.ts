@@ -21,18 +21,24 @@ export interface InstallmentRow {
   paidCount: number;
   /** Các khoản Hóa đơn đã ghi cho từng kỳ, theo thứ tự kỳ. */
   paymentTxIds: string[];
+  /**
+   * Phần đã chuyển thật sang Hóa đơn ở từng tháng đã lưu ngân sách: { "2026-12": { food: 1_200_000, … } }. Lúc chuyển có thể
+   * ít hơn kỳ trả (mục không xuống dưới mức sàn), nên huỷ chỉ trả lại đúng phần này (QC 02/12 vòng 6 A5).
+   */
+  budgetMoves: Record<string, Record<string, number>>;
   createdAt: string;
   canceledAt: string | null;
 }
 
 export interface InstallmentRepo {
-  addInstallment(row: Omit<InstallmentRow, 'id' | 'createdAt' | 'canceledAt' | 'paidCount' | 'paymentTxIds'>): Promise<InstallmentRow>;
+  addInstallment(row: Omit<InstallmentRow, 'id' | 'createdAt' | 'canceledAt' | 'paidCount' | 'paymentTxIds' | 'budgetMoves'>): Promise<InstallmentRow>;
   /** Mới nhất trước, gồm cả khoản đã huỷ. */
   listInstallments(userId: string): Promise<InstallmentRow[]>;
   getInstallment(userId: string, id: string): Promise<InstallmentRow | null>;
   /** Đổi `paidCount` từ `from` sang `to` chỉ khi còn đúng `from` và chưa huỷ; false nếu request khác đã ghi trước. */
   claimInstallmentPayments(userId: string, id: string, from: number, to: number): Promise<boolean>;
   setInstallmentPaymentTxIds(userId: string, id: string, txIds: string[]): Promise<void>;
+  setInstallmentBudgetMoves(userId: string, id: string, moves: InstallmentRow['budgetMoves']): Promise<void>;
   /** Huỷ khi chưa huỷ; trả dòng sau khi huỷ, null nếu không có hoặc đã huỷ. */
   cancelInstallment(userId: string, id: string): Promise<InstallmentRow | null>;
 }

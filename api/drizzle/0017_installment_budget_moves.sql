@@ -1,0 +1,1 @@
+ALTER TABLE "installments" ADD COLUMN "budget_moves" jsonb DEFAULT '{}'::jsonb NOT NULL;

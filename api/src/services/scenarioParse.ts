@@ -176,10 +176,10 @@ export function scenarioClarify(text: string, c: ScenarioContext): ScenarioClari
   const p = formatPercent(pct / 100);
   const delta = Math.round((target.limit * pct) / 100 / 1000) * 1000;
   return {
-    question: `Bạn muốn thử chi ít hơn ${p} ở ${name}, hay hạ hạn mức ${name} ${p}?`,
+    question: `Bạn muốn giữ ngân sách và thử chi ít hơn ${p} ở ${name}, hay giảm ngân sách ${name} ${p}?`,
     options: [
       { label: `Chi ít hơn ${p} ở ${name}`, text: `bớt ${name.toLowerCase()} ${p}` },
-      { label: `Hạ hạn mức ${name} ${p} (−${formatVND(delta)})`, text: `giảm hạn mức ${name.toLowerCase()} ${formatVND(delta)}` },
+      { label: `Giảm ngân sách ${name} ${p} (−${formatVND(delta)})`, text: `giảm ngân sách ${name.toLowerCase()} ${formatVND(delta)}` },
     ],
   };
 }
@@ -265,7 +265,7 @@ export function describeScenario(s: SimScenario, c: ScenarioContext): string[] {
   const itemKeys = new Set((s.itemCuts ?? []).map((x) => x.key));
   for (const it of s.itemCuts ?? []) {
     const total = s.catScale?.[it.key];
-    out.push(`${it.cut >= 1 ? 'Bỏ' : `Bớt ${formatPercent(it.cut)}`} ${it.label} (khoảng ${formatPercent(it.share)} ${label(it.key)})${total !== undefined && total !== 1 ? `: ${label(it.key)} −${formatPercent(1 - total)}` : ''}`);
+    out.push(`${it.cut >= 1 ? 'Bỏ' : `Bớt ${formatPercent(it.cut)}`} ${it.label} (${formatPercent(it.share)} tiền ${label(it.key)})${total !== undefined && total !== 1 ? `: ${label(it.key)} −${formatPercent(1 - total)}` : ''}`);
   }
   for (const [k, v] of Object.entries(s.catScale ?? {})) {
     if (v === 1 || itemKeys.has(k)) continue;

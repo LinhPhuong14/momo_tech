@@ -20,6 +20,7 @@ function view(r: typeof s.installments.$inferSelect): InstallmentRow {
     fromTransaction: r.fromTransaction,
     paidCount: r.paidCount,
     paymentTxIds: Array.isArray(r.paymentTxIds) ? (r.paymentTxIds as string[]) : [],
+    budgetMoves: r.budgetMoves && typeof r.budgetMoves === 'object' ? (r.budgetMoves as InstallmentRow['budgetMoves']) : {},
     createdAt: iso(r.createdAt)!,
     canceledAt: iso(r.canceledAt),
   };
@@ -53,6 +54,10 @@ export class PgInstallmentRepo implements InstallmentRepo {
 
   async setInstallmentPaymentTxIds(userId: string, id: string, txIds: string[]) {
     await this.db.update(s.installments).set({ paymentTxIds: txIds }).where(and(eq(s.installments.userId, userId), eq(s.installments.id, id)));
+  }
+
+  async setInstallmentBudgetMoves(userId: string, id: string, moves: InstallmentRow['budgetMoves']) {
+    await this.db.update(s.installments).set({ budgetMoves: moves }).where(and(eq(s.installments.userId, userId), eq(s.installments.id, id)));
   }
 
   async cancelInstallment(userId: string, id: string) {
