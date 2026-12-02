@@ -353,3 +353,9 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 - **Phương án:** mục bù theo thứ tự của gợi ý bù (mục dự phòng trước, không lấy mục ưu tiên cao khi còn nguồn khác) và chỉ lấy phần mục đó bớt được mà vẫn đủ cho các ngày còn lại theo nhịp chi từ đầu tháng của chính nó.
   **Lý do:** lấy theo phần còn lại thì kế hoạch có thể rút 1.020.000đ từ Ăn uống, để lại 15.000đ cho 13 ngày.
 - **Chưa làm:** thẻ "Gợi ý cho bữa tiếp theo" ở Thử thách tuần (web) chưa hiện kế hoạch; kế hoạch chưa tính các khoản Mua sắm khác dự kiến tới cuối tháng (dự báo của mô phỏng).
+
+## 2026-12-02 · Tổng quan nói vì sao tháng ngân sách không trùng tháng lịch
+
+- **Phương án:** ngày lương khác ngày 1 thì ngay dưới tên tháng trên Tổng quan có dòng "Tính từ ngày lương (ngày 15), không theo lịch". Bấm vào thì mở lời giải thích: tháng ngân sách bắt đầu từ ngày nhận lương để tiền lương và các khoản chi bằng tiền đó cùng một kỳ, nêu kỳ hiện tại (15/11 – 14/12), nói số đã chi vì vậy khác sao kê ngân hàng theo tháng lịch, kèm đường tới Cài đặt để đổi ngày lương. Ngày lương là ngày 1 thì không hiện.
+  **Lý do:** QC 02/12: Tổng quan đã ghi kỳ và "ngày 18/30 của tháng ngân sách" nhưng không nói vì sao tháng bắt đầu ngày 15; chỉ trang Cách hoạt động giải thích. Người dùng so với sao kê tháng 11 thì thấy số đã chi lệch.
+- **Chưa làm:** Lịch sử giao dịch dùng cùng thanh chọn tháng nhưng chưa có dòng này.

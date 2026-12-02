@@ -141,6 +141,7 @@ export function Dashboard() {
       <section className="relative -mt-10 px-4" aria-label={`Tổng quan tháng ${monthSlash(month)}`}>
         <div data-tour="summary" className="rise-in rounded-panel bg-white p-5 shadow-panel">
           <MonthSwitch month={month} current={current} onChange={go} payday={dash.period?.payday} />
+          {(dash.period?.payday ?? 1) > 1 && <CycleNote month={month} payday={dash.period!.payday} />}
           {view ? (
             <Summary view={view} isPast={isPast} onBack={() => go(current)} insights={isPast ? null : insights} />
           ) : (
@@ -284,6 +285,39 @@ export function MonthSwitch({ month, current, onChange, payday = 1 }: { month: s
       <button onClick={() => onChange(shiftMonth(month, 1))} disabled={!canNext} aria-label="Xem tháng sau" className={btn}>
         <Icon name="chevron-right" size={20} />
       </button>
+    </div>
+  );
+}
+
+/**
+ * Ngày lương khác ngày 1: nói ngay dưới tên tháng vì sao tháng ngân sách không trùng tháng lịch (QC 02/12, trước đây chỉ
+ * trang Cách hoạt động giải thích). Mở ra thì nói rõ kỳ, vì sao số đã chi khác sao kê theo tháng lịch, và chỗ đổi ngày lương.
+ */
+function CycleNote({ month, payday }: { month: string; payday: number }) {
+  const [open, setOpen] = useState(false);
+  const day = payday >= 31 ? 'ngày cuối tháng' : `ngày ${payday}`;
+  const span = periodLabel(month, payday).replace(/^Tháng /, '');
+  return (
+    <div className="-mt-1 mb-1 text-center">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls="cycle-note"
+        className="inline-flex min-h-[32px] items-center gap-1 text-[12.5px] font-semibold text-primary"
+      >
+        Tính từ ngày lương ({day}), không theo lịch
+        <Icon name="chevron-down" size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <p id="cycle-note" className="num mt-1 rounded-well bg-well px-3 py-2 text-left text-[12.5px] leading-snug text-body">
+          Tháng ngân sách bắt đầu từ ngày bạn nhận lương, để tiền lương và các khoản chi tiêu bằng tiền lương đó nằm cùng một kỳ: {span}. Vì vậy số đã chi ở đây
+          khác sao kê ngân hàng tính từ ngày 1 tới cuối tháng.{' '}
+          <Link href="/settings" className="font-semibold text-primary underline-offset-2 hover:underline">
+            Đổi ngày lương trong Cài đặt
+          </Link>
+        </p>
+      )}
     </div>
   );
 }
