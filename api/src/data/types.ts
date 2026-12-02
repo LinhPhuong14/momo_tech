@@ -1,4 +1,5 @@
 import type { BankFeedRepo } from './bankFeedTypes';
+import type { InstallmentRepo } from './installmentTypes';
 import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import type { GroupRepo } from './groupTypes';
 
@@ -154,6 +155,8 @@ export interface Repo {
   readonly groups: GroupRepo;
   /** Khoản từ ngân hàng liên kết chưa phân loại (xem bankFeedTypes.ts). */
   readonly bankFeed: BankFeedRepo;
+  /** Trả góp mô phỏng (xem installmentTypes.ts). */
+  readonly installments: InstallmentRepo;
 }
 
 /** Liên kết ngân hàng mô phỏng: chỉ lưu 4 số cuối tài khoản, không lưu số đầy đủ hay tên chủ tài khoản. */

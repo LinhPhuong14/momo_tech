@@ -1,4 +1,7 @@
-import { addMonths, type Cycle } from '../lib/time';
+import { formatVND, type InstallmentView } from '@app/shared';
+import type { BudgetRow, Repo } from '../data/types';
+import type { InstallmentRow } from '../data/installmentTypes';
+import { addMonths, previousMonth, type Cycle } from '../lib/time';
 
 /** Số kỳ trả góp hay gặp; câu hỏi không nêu số kỳ thì so sánh cả ba. */
 export const INSTALLMENT_OPTIONS = [3, 6, 12] as const;
@@ -29,4 +32,131 @@ export function installmentSchedule(total: number, months: number, purchaseDate:
     due: cycle.start(addMonths(startKey, i + 1)),
     amount: i === 0 ? first : each,
   }));
+}
+
+// ───────── Trả góp đã lưu (#14 mục 3): ghi từng kỳ thành Hóa đơn, trừ vào ngân sách tháng đó ─────────
+
+
+/** Ngân sách mục còn lại không xuống dưới mức này khi nhường cho kỳ trả góp (giống mức tối thiểu khi lưu ngân sách). */
+const LIMIT_FLOOR = 10_000;
+
+export const scheduleOf = (row: InstallmentRow, cycle: Cycle) => installmentSchedule(row.total, row.months, row.purchaseDate, cycle);
+
+/** Kỳ còn hiệu lực: khoản đã huỷ chỉ giữ các kỳ đã ghi. */
+const liveCount = (row: InstallmentRow) => (row.canceledAt ? row.paidCount : row.months);
+
+/** Tổng phải trả trong kỳ ngân sách `month` từ mọi khoản trả góp (tính lại từ lịch, không lưu). */
+export function installmentDueIn(rows: InstallmentRow[], cycle: Cycle, month: string): number {
+  let sum = 0;
+  for (const r of rows) for (const p of scheduleOf(r, cycle)) if (p.index <= liveCount(r) && cycle.of(p.due) === month) sum += p.amount;
+  return sum;
+}
+
+export function installmentView(row: InstallmentRow, cycle: Cycle, today: string): InstallmentView {
+  const plan = scheduleOf(row, cycle);
+  const live = liveCount(row);
+  const payments = plan.map((p) => ({
+    index: p.index,
+    due: p.due,
+    amount: p.amount,
+    status: p.index <= row.paidCount ? ('paid' as const) : p.index <= live ? ('upcoming' as const) : ('canceled' as const),
+  }));
+  const paid = payments.filter((p) => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
+  const next = payments.find((p) => p.status === 'upcoming') ?? null;
+  return {
+    id: row.id,
+    title: row.title,
+    total: row.total,
+    months: row.months,
+    category: row.category,
+    purchase_date: row.purchaseDate,
+    created_at: row.createdAt,
+    canceled: row.canceledAt !== null,
+    payments,
+    paid,
+    remaining: payments.filter((p) => p.status === 'upcoming').reduce((s, p) => s + p.amount, 0),
+    next: next ? { index: next.index, due: next.due, amount: next.amount, days_until: Math.max(0, Math.round((Date.parse(next.due) - Date.parse(today)) / 86_400_000)) } : null,
+  };
+}
+
+/**
+ * Chuyển `delta` vào Hóa đơn, lấy từ các mục chi linh hoạt theo tỉ lệ ngân sách (delta âm thì trả lại theo tỉ lệ).
+ * Không mục nào xuống dưới LIMIT_FLOOR; lấy không đủ thì Hóa đơn chỉ nhận phần lấy được. Trả bản mới, không sửa `rows`.
+ */
+export function moveIntoBills(rows: BudgetRow[], delta: number): { rows: BudgetRow[]; moved: number } {
+  const out = rows.map((r) => ({ ...r }));
+  if (delta === 0) return { rows: out, moved: 0 };
+  const flex = out.filter((r) => r.key !== 'bills' && (r.limit ?? 0) > 0);
+  const sum = flex.reduce((s, r) => s + r.limit!, 0);
+  if (sum === 0) return { rows: out, moved: 0 };
+  let moved = 0;
+  const shares = flex.map((r) => Math.floor((Math.abs(delta) * r.limit!) / sum / 1000) * 1000);
+  // Phần lẻ sau khi làm tròn vào mục lớn nhất
+  const biggest = flex.indexOf(flex.reduce((a, b) => (b.limit! > a.limit! ? b : a)));
+  shares[biggest]! += Math.abs(delta) - shares.reduce((s, x) => s + x, 0);
+  flex.forEach((r, i) => {
+    const take = delta > 0 ? Math.min(shares[i]!, Math.max(0, r.limit! - LIMIT_FLOOR)) : -shares[i]!;
+    r.limit = r.limit! - take;
+    moved += take;
+  });
+  const bills = out.find((r) => r.key === 'bills');
+  if (bills) bills.limit = Math.max(0, (bills.limit ?? 0) + moved) || null;
+  return { rows: out, moved };
+}
+
+/** Câu giải thích cho tháng có kỳ trả góp. */
+export function installmentNote(amount: number): string | null {
+  return amount > 0 ? `Ngân sách các mục chi linh hoạt tháng này giảm ${formatVND(amount)} vì kỳ trả góp, đã chuyển sang Hóa đơn.` : null;
+}
+
+/**
+ * Ngân sách điền sẵn cho tháng chưa lưu: chép tháng trước rồi chỉnh theo chênh lệch kỳ trả góp giữa hai tháng
+ * (tháng trước đã chứa kỳ của nó, nên chỉ chuyển phần chênh; hết trả góp thì trả lại cho các mục linh hoạt).
+ */
+export function prefillWithInstallments(prevRows: BudgetRow[], rows: InstallmentRow[], cycle: Cycle, month: string) {
+  const now = installmentDueIn(rows, cycle, month);
+  const before = installmentDueIn(rows, cycle, previousMonth(month));
+  return { rows: moveIntoBills(prevRows, now - before).rows, due: now };
+}
+
+/** Với các tháng đã lưu ngân sách mà có kỳ của khoản này: chuyển (sign 1) hoặc trả lại (sign -1, khi huỷ) phần kỳ đó. */
+export async function applyToSavedBudgets(repo: Repo, row: InstallmentRow, cycle: Cycle, sign: 1 | -1, fromIndex = 1): Promise<void> {
+  for (const p of scheduleOf(row, cycle)) {
+    if (p.index < fromIndex) continue;
+    const month = cycle.of(p.due);
+    const saved = await repo.listBudgets(row.userId, month);
+    if (saved.length === 0) continue;
+    await repo.upsertBudgets(row.userId, month, moveIntoBills(saved, sign * p.amount).rows);
+  }
+}
+
+/**
+ * Ghi các kỳ đã đến hạn thành khoản Hóa đơn "Trả góp <tên> kỳ i/n" vào đúng ngày đầu kỳ. Gọi lúc đọc (không cron); đổi
+ * `paidCount` có điều kiện trước khi ghi nên request song song không ghi trùng. Trả số kỳ vừa ghi.
+ */
+export async function ensureInstallmentsDue(repo: Repo, userId: string, cycle: Cycle, today: string): Promise<number> {
+  let added = 0;
+  for (const row of await repo.installments.listInstallments(userId)) {
+    if (row.canceledAt) continue;
+    const due = scheduleOf(row, cycle).filter((p) => p.due <= today);
+    if (due.length <= row.paidCount) continue;
+    if (!(await repo.installments.claimInstallmentPayments(userId, row.id, row.paidCount, due.length))) continue;
+    const ids = [...row.paymentTxIds];
+    for (const p of due.slice(row.paidCount)) {
+      const tx = await repo.addTransaction({
+        userId,
+        amount: p.amount,
+        category: 'bills',
+        merchant: row.merchant,
+        date: p.due,
+        description: `Trả góp ${row.title} kỳ ${p.index}/${row.months}`,
+        isIncome: false,
+        createdAt: new Date().toISOString(),
+      });
+      ids.push(tx.id);
+      added += 1;
+    }
+    await repo.installments.setInstallmentPaymentTxIds(userId, row.id, ids);
+  }
+  return added;
 }

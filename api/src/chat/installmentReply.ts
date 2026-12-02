@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS, formatVND, isFixedCost, type CategoryKey } from '@app/shared';
+import { CATEGORY_LABELS, formatVND, isFixedCost, type CategoryKey, type InstallmentDraft } from '@app/shared';
 import { categoryFromText } from '../llm/intent';
 import { extractMoneyAmounts } from '../lib/money';
 import { normalizeVN } from '../lib/text';
@@ -46,10 +46,17 @@ export function detectInstallmentAsk(message: string): InstallmentAsk | null {
   };
 }
 
+/** Tên món trong câu "vừa mua iPhone 16 18tr trả góp 6 tháng" → "iPhone 16"; không đọc được thì null. */
+export function itemTitle(message: string): string | null {
+  const m = /(?:mua|chốt|đặt|chot|dat)\s+(?:cái\s+|chiếc\s+|con\s+|cai\s+|chiec\s+)?(.+?)(?=\s+(?:giá\s+|gia\s+|hết\s+|het\s+)?(?:\d+(?:[.,]\d+)?\s*(?:tr|triệu|trieu|k|nghìn|nghin|ngàn|ngan|đ|củ|cu|tỷ|ty)(?![\p{L}])|\d{4,})|\s+(?:trả góp|tra gop|trả sau|tra sau)|[,.]|$)/iu.exec(message);
+  const t = m?.[1]?.replace(/\b(rồi|roi|xong)\b/giu, '').trim();
+  return t && t.length <= 60 && !/^(trả|tra)\b/iu.test(t) ? (/\p{Lu}/u.test(t) ? t : t[0]!.toLocaleUpperCase('vi') + t.slice(1)) : null;
+}
+
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const per = (total: number, months: number) => Math.floor(total / months / 1000) * 1000;
 
-export function installmentReply(ctx: FinanceContext, ask: InstallmentAsk): { reply: string; amounts: number[]; suggestions: string[] } {
+export function installmentReply(ctx: FinanceContext, ask: InstallmentAsk, message = ''): { reply: string; amounts: number[]; suggestions: string[]; draft?: InstallmentDraft } {
   const cat = ctx.categories.find((c) => c.key === ask.category);
   const label = cat?.label ?? CATEGORY_LABELS[ask.category as keyof typeof CATEGORY_LABELS] ?? 'Mua sắm';
   const flex = ctx.categories.filter((c) => !isFixedCost(c.key) && c.limit !== null).reduce((s, c) => s + c.limit!, 0);
@@ -122,11 +129,14 @@ export function installmentReply(ctx: FinanceContext, ask: InstallmentAsk): { re
     }
   }
   const tradeoff = ask.bought
-    ? 'Tới mỗi kỳ, bạn ghi khoản trả vào Hóa đơn để Ví tính đúng ngân sách tháng đó.'
+    ? 'Bấm Lưu lịch trả góp bên dưới: tới mỗi kỳ Ví tự ghi khoản trả vào Hóa đơn và trừ vào ngân sách tháng đó.'
     : `Đánh đổi: trả góp giữ tháng này không vượt, đổi lại mỗi tháng bớt ${formatVND(p)} trong ${ask.months} tháng. Chọn cách nào là tuỳ bạn.`;
   const reply = [head, thisMonth, effect, weight, tradeoff].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
   const others = INSTALLMENT_OPTIONS.filter((k) => k !== ask.months).map(ask_);
-  return { reply, amounts, suggestions: others };
+  const draft: InstallmentDraft | undefined = ask.bought
+    ? { title: itemTitle(message) ?? label, total: ask.total, months: ask.months, category: ask.category, per_month: p, first_due: firstDue }
+    : undefined;
+  return { reply, amounts, suggestions: others, ...(draft ? { draft } : {}) };
 }
 
 

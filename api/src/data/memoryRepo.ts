@@ -1,4 +1,5 @@
 import { MemoryBankFeedRepo } from './memoryBankFeedRepo';
+import { MemoryInstallmentRepo } from './memoryInstallmentRepo';
 import { randomUUID } from 'node:crypto';
 import type { CategoryKey } from '@app/shared';
 import { todayVN } from '../lib/time';
@@ -25,6 +26,7 @@ export class MemoryRepo implements Repo {
   private notes: MemoryNoteRow[] = [];
   readonly groups = new MemoryGroupRepo();
   readonly bankFeed = new MemoryBankFeedRepo();
+  readonly installments = new MemoryInstallmentRepo();
 
   constructor(seedDemo = true) {
     if (seedDemo) {
@@ -88,6 +90,7 @@ export class MemoryRepo implements Repo {
   async deleteUser(id: string) {
     this.groups.wipeUser(id);
     this.bankFeed.wipeUser(id);
+    this.installments.wipeUser(id);
     this.wipe(id);
     this.users.delete(id);
   }

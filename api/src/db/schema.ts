@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, date, index, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, index, integer, jsonb, pgTable, serial, smallint, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 
 /** Spec 2.5 + bổ sung: alert_events (chống lặp cảnh báo), badges (streak), key danh mục cố định. Tiền = bigint VND. */
 
@@ -218,4 +218,25 @@ export const bankEvents = pgTable(
     resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'string' }),
   },
   (t) => [index('bank_event_user_status').on(t.userId, t.status), index('bank_event_link_window').on(t.bankLinkId, t.windowTo)],
+);
+
+/** Trả góp mô phỏng (#14 mục 3): lịch trả tính từ total/months/purchase_date; paid_count = số kỳ đã ghi thành Hóa đơn. */
+export const installments = pgTable(
+  'installments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    title: varchar('title', { length: 80 }).notNull(),
+    total: bigint('total', { mode: 'number' }).notNull(),
+    months: integer('months').notNull(),
+    category: varchar('category', { length: 64 }).notNull(),
+    purchaseDate: date('purchase_date', { mode: 'string' }).notNull(),
+    merchant: varchar('merchant', { length: 120 }),
+    fromTransaction: boolean('from_transaction').notNull().default(false),
+    paidCount: integer('paid_count').notNull().default(0),
+    paymentTxIds: jsonb('payment_tx_ids').notNull().default(sql`'[]'::jsonb`),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    canceledAt: timestamp('canceled_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [index('installment_user').on(t.userId, t.createdAt)],
 );

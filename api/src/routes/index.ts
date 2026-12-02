@@ -46,6 +46,8 @@ import { challengeRouter } from './challenge';
 import { wrappedRouter } from './wrapped';
 import { groupRouter } from './group';
 import { bankFeedRouter } from './bankFeed';
+import { installmentsRouter, withInstallmentsDue } from './installments';
+import { installmentDueIn, installmentNote, prefillWithInstallments } from '../services/installment';
 import { banksRouter } from './banks';
 import { timelineRouter } from './timeline';
 import { transfersRouter } from './transfers';
@@ -169,7 +171,8 @@ function assertEditableDate(date: string, message: string, cycle: Cycle) {
 
 export function buildRouter(d: Deps): Router {
   const r = Router();
-  const auth = requireAuth(d.cfg.JWT_SECRET, d.cfg.DEMO_MODE, async (id) => (await d.repo.getUser(id)) !== null);
+  // Sau khi đăng nhập: ghi các kỳ trả góp đã tới hạn (tính lúc đọc, không cron)
+  const auth = withInstallmentsDue(requireAuth(d.cfg.JWT_SECRET, d.cfg.DEMO_MODE, async (id) => (await d.repo.getUser(id)) !== null), d.repo);
 
   /** Kỳ ngân sách của user theo ngày lương (payday 1 = tháng dương lịch). */
   const cycleFor = async (userId: string): Promise<Cycle> => cycleOf(await d.repo.getPayday(userId));
@@ -429,12 +432,15 @@ export function buildRouter(d: Deps): Router {
     ...rows.filter((r) => !isDefaultCategory(r.key)),
   ];
   async function budgetView(userId: string, month: string): Promise<BudgetResponse> {
-    const rows = await d.repo.listBudgets(userId, month);
-    if (rows.length > 0) return { month, items: withDefaults(rows), saved: true, copiedFrom: null };
-    // Sang tháng mới: điền sẵn theo tháng trước để chỉ cần bấm Lưu
+    const [rows, plans, cycle] = await Promise.all([d.repo.listBudgets(userId, month), d.repo.installments.listInstallments(userId), cycleFor(userId)]);
+    if (rows.length > 0) return { month, items: withDefaults(rows), saved: true, copiedFrom: null, installment_note: installmentNote(installmentDueIn(plans, cycle, month)) };
+    // Sang tháng mới: điền sẵn theo tháng trước để chỉ cần bấm Lưu; kỳ trả góp chênh giữa hai tháng thì chuyển phần chênh
     const prev = previousMonth(month);
     const prevRows = await d.repo.listBudgets(userId, prev);
-    if (prevRows.some((b) => (b.limit ?? 0) > 0)) return { month, items: withDefaults(prevRows), saved: false, copiedFrom: prev };
+    if (prevRows.some((b) => (b.limit ?? 0) > 0)) {
+      const pre = prefillWithInstallments(prevRows, plans, cycle, month);
+      return { month, items: withDefaults(pre.rows), saved: false, copiedFrom: prev, installment_note: installmentNote(pre.due) };
+    }
     return { month, items: withDefaults([]), saved: false, copiedFrom: null };
   }
 
@@ -1093,6 +1099,7 @@ export function buildRouter(d: Deps): Router {
   r.use(catalogRouter(auth));
   r.use(banksRouter(d.repo, auth, d.cfg.JWT_SECRET));
   r.use(bankFeedRouter(d.repo, auth));
+  r.use(installmentsRouter(d.repo, auth));
   r.use(transfersRouter(d.repo, auth, d.llm));
   r.use(timelineRouter(d.repo, auth));
   r.use(splitsRouter({ repo: d.repo, llm: d.llm, cfg: d.cfg }, auth));

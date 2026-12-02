@@ -184,6 +184,8 @@ export interface BudgetResponse {
   saved: boolean;
   /** Tháng được chép sang khi tháng này chưa lưu (ví dụ '2026-11'); null nếu là 6 ô trống. */
   copiedFrom: string | null;
+  /** Tháng có kỳ trả góp: câu giải thích ngân sách linh hoạt giảm bao nhiêu (#14 mục 3). */
+  installment_note?: string | null;
 }
 
 /** POST /api/transactions/seed-demo (onboarding bước 3B). 409 nếu tháng này đã có giao dịch. */
@@ -686,6 +688,8 @@ export interface ChatResponse {
   challenge?: WeeklyChallenge | null;
   /** Có khi người dùng nhờ chia tiền nhóm ("chia tiền lẩu 4 người 1tr2"): bản nháp để mở màn Chia tiền nhóm điền sẵn. */
   split_draft?: SplitDraft | null;
+  /** "Vừa mua … trả góp 6 tháng": bản nháp lịch trả góp để bấm Lưu (POST /api/installments). */
+  installment_draft?: InstallmentDraft | null;
   /**
    * Câu hỏi tiếp theo gợi ý (tối đa 3): web hiện thành nút dưới tin trả lời mới nhất, bấm là gửi đúng câu đó.
    * Thay cho câu "Hỏi Ví ... để ..." cuối câu trả lời (Linh 02/12).
@@ -705,6 +709,76 @@ export interface SplitDraft {
   own_share: number;
   /** Người hay chia cùng gần đây (mới nhất, nhiều lần nhất trước) để chọn thay cho "Người 2"… (#14). */
   suggested_people?: string[];
+}
+
+// ───────── Trả góp / mua trước trả sau, mô phỏng (#14 mục 3) ─────────
+/**
+ * Lịch chia đều, chưa tính phí (phí thật tuỳ nơi cho trả góp, Ví không bịa). Kỳ đầu là ngày đầu kỳ ngân sách sau ngày mua.
+ * Tới mỗi kỳ, Ví ghi một khoản Hóa đơn "Trả góp <tên> kỳ i/n" và chuyển số đó từ các mục chi linh hoạt sang Hóa đơn.
+ */
+export interface InstallmentPaymentView {
+  index: number;
+  /** YYYY-MM-DD */
+  due: string;
+  amount: number;
+  /** canceled: kỳ sau khi đã huỷ khoản trả góp. */
+  status: 'paid' | 'upcoming' | 'canceled';
+}
+export interface InstallmentView {
+  id: string;
+  title: string;
+  total: number;
+  months: number;
+  /** Mục của món hàng; các kỳ trả ghi vào Hóa đơn. */
+  category: CategoryKey;
+  purchase_date: string;
+  created_at: string;
+  canceled: boolean;
+  payments: InstallmentPaymentView[];
+  /** Đã ghi (đã tới hạn). */
+  paid: number;
+  /** Còn phải trả ở các kỳ sau. */
+  remaining: number;
+  next: { index: number; due: string; amount: number; days_until: number } | null;
+}
+/** GET /api/installments */
+export interface InstallmentsResponse {
+  installments: InstallmentView[];
+  /** Tổng kỳ trả góp trong kỳ ngân sách này và kỳ sau. */
+  this_period: { month: string; amount: number };
+  next_period: { month: string; amount: number };
+  /** "Ngân sách các mục chi linh hoạt tháng này giảm X vì kỳ trả góp…"; null khi tháng này không có kỳ nào. */
+  note: string | null;
+}
+/**
+ * POST /api/installments (idempotent theo Idempotency-Key). Hoặc nêu món mới (title, total), hoặc chuyển một khoản chi
+ * đã ghi trong kỳ này (transaction_id): khoản đó gỡ khỏi tháng này, thay bằng các kỳ trả góp.
+ * 400 months_out_of_range | too_small | not_convertible; 404 not_found. Trả InstallmentView (201).
+ */
+export interface CreateInstallmentRequest {
+  title?: string;
+  total?: number;
+  /** 2–24; thường 3, 6, 12. */
+  months: number;
+  category?: CategoryKey;
+  transaction_id?: string;
+  /** Ngày mua, mặc định hôm nay; tối đa 62 ngày trước. */
+  purchase_date?: string;
+}
+/** DELETE /api/installments/:id: huỷ các kỳ chưa tới hạn, trả lại ngân sách các tháng đó. Chưa trả kỳ nào và chuyển từ khoản chi thì ghi lại khoản chi đó. */
+export interface CancelInstallmentResponse {
+  installment: InstallmentView;
+  restored_transaction_id: string | null;
+}
+/** Thẻ trong chat "vừa mua … trả góp 6 tháng": bấm Lưu thì gửi POST /api/installments với các trường này. */
+export interface InstallmentDraft {
+  title: string;
+  total: number;
+  months: number;
+  category: CategoryKey;
+  /** Mỗi kỳ (kỳ đầu có thể lớn hơn vài nghìn vì phần lẻ). */
+  per_month: number;
+  first_due: string;
 }
 
 /** GET /api/splits/people: những người bạn hay chia tiền cùng (#14). */

@@ -115,6 +115,18 @@ function effectSentence(
   return parts.join(' ');
 }
 
+/** Món đồ từ 1 triệu làm mục chi vượt ngân sách: một câu gợi ý trả góp (minh hoạ, chưa tính phí), #14 mục 3. */
+export const INSTALLMENT_HINT_MIN = 1_000_000;
+function installmentHint(p: Pick<TxChangeProposal, 'categories' | 'items'>): string {
+  if (p.items.length !== 1) return '';
+  const it = p.items[0]!;
+  if (it.amount < INSTALLMENT_HINT_MIN || it.category === 'food' || it.category === 'bills') return '';
+  const after = txImpact(p.categories, [], p.items).find((i) => i.key === it.category)?.remainingAfter;
+  if (after === null || after === undefined || after >= 0) return '';
+  const each = Math.floor(it.amount / 3 / 1000) * 1000;
+  return `Nếu muốn giữ tháng này không vượt, trả góp 3 tháng thì mỗi kỳ khoảng ${formatVND(each)} (minh hoạ, chưa tính phí); bạn hỏi "trả góp ${formatVND(it.amount)} 3 tháng thì sao" để mình tính kỹ.`;
+}
+
 const quoted = (s: string) => `"${s.length > 40 ? `${s.slice(0, 40)}…` : s}"`;
 
 function proposalReply(p: TxChangeProposal, today: string): string {
@@ -125,7 +137,7 @@ function proposalReply(p: TxChangeProposal, today: string): string {
       p.items.length === 1
         ? `Mình ghi ${formatVND(cur.amount)} ${named(cur.description)}vào ${cur.label}, ${dayWord(cur.date, today)}.`
         : `Mình tách được ${p.items.length} khoản, tổng ${formatVND(total)}.`;
-    return [head, effectSentence(p, [], p.items, 'add'), ...p.notes, 'Bạn xem lại rồi bấm Lưu (hoặc trả lời "đồng ý") nhé.'].filter(Boolean).join(' ');
+    return [head, effectSentence(p, [], p.items, 'add'), installmentHint(p), ...p.notes, 'Bạn xem lại rồi bấm Lưu (hoặc trả lời "đồng ý") nhé.'].filter(Boolean).join(' ');
   }
   const when = dayWord(cur.date, today);
   if (p.kind === 'delete') {
@@ -162,6 +174,8 @@ export function stripCaptureCommand(text: string): string {
       /^\s*(?:(?:hãy|hay|bạn|ban|trợ lý|tro ly|ví|vi|cho mình|cho minh|giúp mình|giup minh|mình muốn|minh muon|tôi muốn|toi muon)\s+)*(?:ghi lại|ghi lai|ghi|thêm|them|lưu|luu|nhập|nhap)(?:\s+(?:giúp|giup|giùm|gium|hộ|ho|cho|dùm|dum))?(?:\s+(?:mình|minh|tôi|toi|em))?(?:\s+(?:một|mot|các|cac|mấy|may))?(?:\s+(?:khoản chi|khoan chi|khoản|khoan|giao dịch|giao dich|chi tiêu|chi tieu))?(?:\s+(?:là|la|sau))?\s*:?\s*/iu,
       '',
     )
+    // Lệnh ghi ở cuối câu ("tiền nhà 3tr ghi luôn", "…, ghi giúp kỳ này")
+    .replace(/[,\s]+(?:ghi|lưu|luu|nhập|nhap)(?:\s+(?:lại|lai|giúp|giup|giùm|gium|dùm|dum|luôn|luon|vào|vao|kỳ này|ky nay|tháng này|thang nay|khoản này|cái này|mình|minh|nhé|nhe|nha|đi|di))*\s*[.!]*\s*$/iu, '')
     .replace(/(?:\s+(?:giúp mình|giup minh|giùm mình|gium minh|giúp|giup|giùm|gium|nhé|nhe|nha|nhá|với|voi|ạ))+\s*[.!]*\s*$/iu, '')
     .trim();
 }

@@ -99,6 +99,13 @@
       "when": 1796192840982,
       "tag": "0013_bank_events",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796214581680,
+      "tag": "0014_installments",
+      "breakpoints": true
     }
   ]
 }

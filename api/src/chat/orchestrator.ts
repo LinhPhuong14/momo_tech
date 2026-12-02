@@ -115,7 +115,7 @@ const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock
 
 type ChatResult = Pick<
   ChatResponse,
-  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge' | 'split_draft' | 'suggestions'
+  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge' | 'split_draft' | 'installment_draft' | 'suggestions'
 > & {
   debug: Record<string, unknown>;
 };
@@ -471,8 +471,8 @@ export async function handleChat(
       out = { reply: TRANSFER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'transfer_howto', usedLlm: false } };
     } else if (installmentAsk) {
       // "Nếu mua … trả góp 6 tháng thì sao": so trả một lần với trả góp, nêu đánh đổi, không ghi gì (BNPL, #14 mục 3)
-      const r = installmentReply(ctx, installmentAsk);
-      out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, suggestions: r.suggestions, debug: { mode: 'fast', route: 'installment', usedLlm: false } };
+      const r = installmentReply(ctx, installmentAsk, message);
+      out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, suggestions: r.suggestions, installment_draft: r.draft ?? null, debug: { mode: 'fast', route: 'installment', usedLlm: false } };
     } else if (detectExplain(message)) {
       // "Vì sao sắp vượt", "sao lại gợi ý mấy món này", "tại sao 103k mỗi ngày": nói phép tính (QC 02/12 vòng 5)
       const prev = [...session.history].reverse().find((h) => h.role === 'assistant');
@@ -688,6 +688,7 @@ export async function handleChat(
     ...(out.memory_change_result ? { memory_change_result: out.memory_change_result } : {}),
     ...(out.challenge ? { challenge: out.challenge } : {}),
     ...(out.split_draft ? { split_draft: out.split_draft } : {}),
+    ...(out.installment_draft ? { installment_draft: out.installment_draft } : {}),
     ...(out.suggestions?.length ? { suggestions: out.suggestions.slice(0, 3) } : {}),
     debug: out.debug,
   };
