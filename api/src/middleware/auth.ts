@@ -17,6 +17,20 @@ export function signToken(userId: string, secret: string): string {
   return jwt.sign({ sub: userId }, secret, { expiresIn: '7d' });
 }
 
+/** Token cũ của bản thử được dùng lại trong RESUME_MAX_DAYS ngày kể từ lúc cấp, kể cả khi đã quá hạn 7 ngày. */
+export const RESUME_MAX_DAYS = 30;
+
+/** sub của một token do máy chủ này ký, bỏ qua hạn dùng nhưng không quá RESUME_MAX_DAYS; sai chữ ký hay quá cũ thì null. */
+export function resumableSubject(token: string, secret: string, now = Date.now()): string | null {
+  try {
+    const p = jwt.verify(token, secret, { ignoreExpiration: true }) as { sub?: unknown; iat?: unknown };
+    if (typeof p.sub !== 'string' || typeof p.iat !== 'number') return null;
+    return now - p.iat * 1000 <= RESUME_MAX_DAYS * 86_400_000 ? p.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Người dùng còn tồn tại không: JWT không thu hồi được, nên token của tài khoản đã xoá vẫn hợp lệ về chữ ký
  * (QC 01/12 S15: /dashboard trả 200 rỗng, POST /transactions trả 500). Kiểm một lần rồi nhớ CONFIRM_TTL_MS cho mỗi

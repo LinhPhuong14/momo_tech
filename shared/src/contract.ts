@@ -57,6 +57,11 @@ export interface ApiError {
 // ───────── Auth (mock SSO) ─────────
 export interface DemoLoginRequest {
   account: 'demo1' | 'demo2';
+  /**
+   * POST /api/demo/clone: token của các bản thử đã mở trên máy này (tối đa 2, kể cả token đã quá hạn, trong 30 ngày).
+   * Bản cùng mẫu còn tồn tại thì máy chủ dùng lại bản đó (200) thay vì tạo bản mới (201), nên thao tác cũ không mất.
+   */
+  resume?: string[];
 }
 export interface LoginResponse {
   token: string;
@@ -106,6 +111,8 @@ export interface RegisterRequest {
 export interface LoginRequest {
   email: string;
   password: string;
+  /** Như DemoLoginRequest.resume: chỉ dùng khi email là tài khoản demo. */
+  resume?: string[];
 }
 
 // ───────── Dashboard (US-01) ─────────

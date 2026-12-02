@@ -68,7 +68,7 @@ import { LoginBackoff } from '../lib/loginBackoff';
 
 /** Hash bcrypt của một chuỗi ngẫu nhiên: so khi email chưa có, để thời gian trả lời giống hệt sai mật khẩu. */
 const DUMMY_HASH = '$2b$10$YqApYYi4iVQAPELC1h2V1um02w43h8.XIv1K1hhI0ILIFxbLGp/vu';
-import { forgetUser, HttpError, requireAuth, signToken, userIdOf } from '../middleware/auth';
+import { forgetUser, HttpError, requireAuth, resumableSubject, signToken, userIdOf } from '../middleware/auth';
 import { buildCategoryViews, buildDashboard } from '../services/budget';
 import { platformLinks } from '../services/platformLinks';
 import { matchVouchers } from '../services/vouchers';
@@ -218,6 +218,31 @@ export function buildRouter(d: Deps): Router {
     return user;
   }
 
+  /**
+   * Bản thử người dùng đã mở trước đó trên máy này (web gửi lại token cũ): còn tồn tại và đúng mẫu thì dùng tiếp, để những gì
+   * đã thao tác không mất khi đăng nhập lại hay sau mỗi lần cập nhật app (Linh 02/12). Không có thì null, gọi demoClone.
+   * Tài khoản mẫu dùng chung (u_demo1) không được dùng lại theo đường này.
+   */
+  async function resumeDemo(template: 'demo1' | 'demo2', tokens: string[] | undefined): Promise<UserRow | null> {
+    for (const t of tokens ?? []) {
+      const id = resumableSubject(t, d.cfg.JWT_SECRET);
+      if (!id || !id.startsWith(`u_${template}_`)) continue;
+      const user = await d.repo.getUser(id);
+      if (user?.demoTemplate === template) return user;
+    }
+    return null;
+  }
+
+  /** Mở bản thử: dùng lại bản cũ nếu có, không thì tạo bản mới (chỉ bản mới tính vào giới hạn theo IP). */
+  async function openDemo(template: 'demo1' | 'demo2', ip: string, tokens: string[] | undefined): Promise<{ user: UserRow; resumed: boolean }> {
+    const old = await resumeDemo(template, tokens);
+    if (old) return { user: old, resumed: true };
+    limitDemoClone(ip);
+    return { user: await demoClone(template), resumed: false };
+  }
+  /** Token cũ web gửi kèm để dùng lại bản thử (tối đa một token cho mỗi mẫu). */
+  const Resume = z.array(z.string().max(2048)).max(2).optional();
+
   // ───── Health ─────
   r.get('/health', (_req, res) => {
     res.json({ ok: true, provider: d.llm.providerName, dataSource: d.cfg.DATA_SOURCE, tts: d.tts?.provider ?? 'none', llmUsage: d.llm.usage });
@@ -303,7 +328,7 @@ export function buildRouter(d: Deps): Router {
   r.post('/auth/login', authLimiter, async (req, res) => {
     rejectLongPassword(req.body, 'password');
     const b = z
-      .object({ email: Email, password: z.string({ error: 'Vui lòng nhập mật khẩu' }).min(1, 'Vui lòng nhập mật khẩu').max(128) })
+      .object({ email: Email, password: z.string({ error: 'Vui lòng nhập mật khẩu' }).min(1, 'Vui lòng nhập mật khẩu').max(128), resume: Resume })
       .parse(req.body);
     const ip = req.ip ?? 'unknown';
     const wait = backoff.retryAfter(ip, b.email);
@@ -319,8 +344,8 @@ export function buildRouter(d: Deps): Router {
     if (demo && d.cfg.DEMO_MODE) {
       if (!safeEqual(b.password, DEMO_PASSWORD)) throw invalid();
       backoff.success(ip, b.email);
-      limitDemoClone(ip);
-      return res.json(session(await demoClone(demo), true));
+      const { user } = await openDemo(demo, ip, b.resume);
+      return res.json(session(user, true));
     }
     const user = await d.repo.findUserByEmail(b.email);
     const ok = await verifyPassword(b.password, user?.passwordHash ?? DUMMY_HASH);
@@ -688,10 +713,9 @@ export function buildRouter(d: Deps): Router {
   // ───── Demo tools (T07) ─────
   r.post('/demo/clone', async (req, res) => {
     if (!d.cfg.DEMO_MODE) throw new HttpError(404, 'not_found', 'Tắt ở chế độ này');
-    const { account } = z.object({ account: z.enum(['demo1', 'demo2']) }).parse(req.body);
-    limitDemoClone(req.ip ?? 'unknown');
-    const user = await demoClone(account);
-    res.status(201).json({ token: signToken(user.id, d.cfg.JWT_SECRET), user: { id: user.id, name: user.name } });
+    const { account, resume } = z.object({ account: z.enum(['demo1', 'demo2']), resume: Resume }).parse(req.body);
+    const { user, resumed } = await openDemo(account, req.ip ?? 'unknown', resume);
+    res.status(resumed ? 200 : 201).json({ token: signToken(user.id, d.cfg.JWT_SECRET), user: { id: user.id, name: user.name } });
   });
   r.post('/demo/reset', auth, async (_req, res) => {
     if (!d.cfg.DEMO_MODE) throw new HttpError(404, 'not_found', 'Tắt ở chế độ này');

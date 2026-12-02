@@ -78,7 +78,7 @@ import type {
   SplitIncomingRequest,
   SplitIncomingResponse,
 } from '@app/shared';
-import { getSession, saveSession } from './session';
+import { demoResume, getSession, rememberDemo, saveSession } from './session';
 
 /** confirm_large: đã xác nhận khoản lớn bất thường (sau 409 unusual_amount). */
 export type TransactionExtra = Pick<CreateTransactionRequest, 'merchant' | 'date' | 'description' | 'suggested_category'> & { confirm_large?: boolean };
@@ -138,6 +138,8 @@ async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 12_000)
 /** persist = false: phiên riêng của tab (/demo); true: đăng nhập trong app (/auth). */
 function keep(r: LoginResponse, persist: boolean, demo = false) {
   saveSession(r.token, r.user, persist, demo);
+  // Bản thử mở từ /auth (lưu lâu): nhớ để lần sau mở lại đúng bản này. /demo (mỗi tab một bản mới) không ghi.
+  if (persist) rememberDemo(r.token, r.user.id);
 }
 
 /**
@@ -263,7 +265,8 @@ export const api = {
   },
   /** Bản sao riêng của seed cho mỗi phiên, để người sau vẫn chạy lại được cảnh A. */
   async demoClone(account: 'demo1' | 'demo2', persist = false) {
-    const r = await call<LoginResponse>('/demo/clone', post({ account }), 20_000);
+    // Mở từ /auth: dùng lại bản thử cũ của máy này nếu còn; /demo luôn lấy bản mới để chạy lại từ đầu
+    const r = await call<LoginResponse>('/demo/clone', post({ account, resume: persist ? demoResume(account) : undefined }), 20_000);
     keep(r, persist, true);
     return r;
   },
@@ -274,7 +277,7 @@ export const api = {
     return r;
   },
   async login(body: LoginRequest) {
-    const r = await call<LoginResponse>('/auth/login', post(body), 20_000);
+    const r = await call<LoginResponse>('/auth/login', post({ ...body, resume: demoResume() }), 20_000);
     keep(r, true);
     return r;
   },

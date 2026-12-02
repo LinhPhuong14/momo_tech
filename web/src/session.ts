@@ -77,6 +77,36 @@ export function saveSession(token: string, user: SessionUser | null, persist: bo
   else localStorage.setItem(DEMO_COPY, JSON.stringify({ token, user }));
 }
 
+/**
+ * Bản thử đã mở bằng /auth (nút tài khoản demo hoặc demo1@test.com) trên máy này: token theo từng mẫu, giữ cả khi đăng xuất
+ * hay token hết hạn. Lần mở sau web gửi lại để máy chủ dùng tiếp đúng bản đó, không tạo bản mới từ dữ liệu mẫu (Linh 02/12).
+ * Muốn bắt đầu lại thì dùng "Khôi phục dữ liệu mẫu" trong Tài khoản.
+ */
+const DEMO_KEEP = 'demo_keep';
+
+function demoKeep(): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(DEMO_KEEP) ?? '{}') as unknown;
+    return v && typeof v === 'object' ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Ghi nhớ token nếu đây là một bản thử (id u_demo1_xxxx / u_demo2_xxxx). */
+export function rememberDemo(token: string, userId: string) {
+  const m = /^u_(demo[12])_/.exec(userId);
+  if (!m) return;
+  localStorage.setItem(DEMO_KEEP, JSON.stringify({ ...demoKeep(), [m[1]!]: token }));
+}
+
+/** Token bản thử đã nhớ: của một mẫu, hoặc của mọi mẫu (đăng nhập bằng email chưa biết là mẫu nào). */
+export function demoResume(account?: 'demo1' | 'demo2'): string[] | undefined {
+  const k = demoKeep();
+  const xs = (account ? [k[account]] : [k.demo1, k.demo2]).filter((t): t is string => typeof t === 'string' && t.length > 0);
+  return xs.length > 0 ? xs : undefined;
+}
+
 /** Tab chưa có phiên: nhận bản sao phiên demo gần nhất (còn hạn) vào phiên của tab này. */
 export function adoptDemoSession(): boolean {
   type Copy = { token?: string; user?: SessionUser | null };
