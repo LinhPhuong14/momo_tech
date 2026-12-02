@@ -137,11 +137,20 @@ export function WeekStrip({ plan }: { plan: WeekPlanResponse }) {
  */
 export function TodayShopping({ plan }: { plan: WeekPlanResponse }) {
   const s = plan.shopping;
+  // Kế hoạch trước, món sau (QC 02/12, như trợ lý mua sắm trong chat): còn bao nhiêu hôm nay, một bữa tới mức này thì
+  // phần còn lại của ngày còn ít nhất bao nhiêu. Mức, đã chi của hôm nay đã có ở thẻ ngay phía trên nên không nhắc lại.
+  const left = plan.today_left;
+  const lead =
+    left === null || left <= 0
+      ? null
+      : s.budget < left
+        ? `Hôm nay còn ${formatVND(left)}. Một bữa dưới ${formatVND(s.budget)} thì còn ít nhất ${formatVND(left - s.budget)} cho phần còn lại của ngày.`
+        : `Hôm nay còn ${formatVND(left)}: món dưới mức này thì cả ngày vẫn trong mức.`;
   return (
     <div id="shop-h" className="scroll-mt-4">
       <p className="text-[14px] font-bold text-heading">Gợi ý cho bữa tiếp theo</p>
       {/* Giá trần là mức một bữa (meal_cap), không phải cả phần còn lại của ngày (Linh 02/12) */}
-      <p className="num mt-0.5 text-[13px] text-body">Món dưới {formatVND(s.budget)} cho một bữa, để cả ngày vẫn trong mức.</p>
+      <p className="num mt-0.5 text-[13px] text-body">{lead ?? `Món dưới ${formatVND(s.budget)} cho một bữa, để cả ngày vẫn trong mức.`}</p>
       {s.cards.length > 0 ? (
         <div className="scroll-fade-x no-scrollbar -mx-5 mt-3 flex snap-x gap-2.5 overflow-x-auto px-5 pb-1">
           {s.cards.map((c) => (

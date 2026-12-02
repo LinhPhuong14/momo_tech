@@ -352,7 +352,8 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
   **Lý do:** QC 02/12: trước đây "Với 500k cho Mua sắm, đây là vài món đáng cân nhắc" rồi liệt kê ngay, không nói món đó để lại bao nhiêu cho cả tháng; câu không nêu giá còn lấy mức chi mỗi ngày của Mua sắm (khoảng 75.000đ) làm giá trần và nói "cao hơn mức bạn nói".
 - **Phương án:** mục bù theo thứ tự của gợi ý bù (mục dự phòng trước, không lấy mục ưu tiên cao khi còn nguồn khác) và chỉ lấy phần mục đó bớt được mà vẫn đủ cho các ngày còn lại theo nhịp chi từ đầu tháng của chính nó.
   **Lý do:** lấy theo phần còn lại thì kế hoạch có thể rút 1.020.000đ từ Ăn uống, để lại 15.000đ cho 13 ngày.
-- **Chưa làm:** thẻ "Gợi ý cho bữa tiếp theo" ở Thử thách tuần (web) chưa hiện kế hoạch; kế hoạch chưa tính các khoản Mua sắm khác dự kiến tới cuối tháng (dự báo của mô phỏng).
+- **Hệ quả (web):** thẻ "Gợi ý cho bữa tiếp theo" ở Thử thách cũng nói kế hoạch trước: hôm nay còn bao nhiêu, một bữa tới mức gợi ý thì phần còn lại của ngày còn ít nhất bao nhiêu.
+- **Chưa làm:** kế hoạch chưa tính các khoản Mua sắm khác dự kiến tới cuối tháng (dự báo của mô phỏng).
 
 ## 2026-12-02 · Tổng quan nói vì sao tháng ngân sách không trùng tháng lịch
 
