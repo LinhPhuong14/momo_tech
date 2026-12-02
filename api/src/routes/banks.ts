@@ -28,7 +28,7 @@ export function banksRouter(repo: Repo, auth: RequestHandler, secret: string): R
     legacyHeaders: false,
     keyGenerator: (_req, res) => `u:${userIdOf(res)}`,
     skip: () => (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') && process.env.BANK_START_LIMIT !== 'on',
-    message: { error: { code: 'rate_limited', message: 'Bạn bắt đầu liên kết nhiều lần quá, đợi khoảng 10 phút rồi thử lại nhé.' } },
+    message: { error: { code: 'rate_limited', message: 'Bạn bắt đầu liên kết nhiều lần quá, đợi 10 phút rồi thử lại nhé.' } },
   });
 
   async function listOf(userId: string): Promise<BanksResponse> {

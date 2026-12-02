@@ -111,7 +111,7 @@ export function suggestLabel(i: LabelInput): LabelSuggestion {
   if (i.direction === 'out') {
     // 2. Nội dung chuyển khoản và tên người nhận.
     const custom = i.categories.find((c) => !isDefaultCategory(c.key) && note && note.includes(norm(c.label)));
-    if (custom) add('note', custom.key, 2.6, `Nội dung "${i.note.trim()}" trùng tên danh mục ${custom.label}.`);
+    if (custom) add('note', custom.key, 2.6, `Nội dung "${i.note.trim()}" trùng tên mục chi ${custom.label}.`);
     else {
       const byNote = note ? ruleCategory(note) : null;
       if (byNote) add('note', byNote, 2.6, `Nội dung "${i.note.trim()}" thường là khoản ${txt(byNote)}.`);

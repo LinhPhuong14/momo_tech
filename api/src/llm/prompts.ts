@@ -4,7 +4,7 @@
  */
 import { addDays, weekdayOf, WEEKDAY_VI, weekStartOf } from '../lib/time';
 
-export const PROMPT_VERSION = 'v17-2026-12-01'; // v17: kế hoạch ăn uống một ngày 3 bữa (plan_meals; bộ phân loại: kế hoạch ăn uống là recommendation_query), find_recommendations chỉ cho một bữa // v16: Ví ghi nhớ (remember_note, mục ghi nhớ của người dùng là dữ liệu), dòng hướng dẫn theo bộ tool được gửi // v15: trả lời thẳng câu hỏi ở câu đầu, một phương án, không lặp câu trước, không thuật ngữ (tái phân bổ, ngân sách linh hoạt), xưng hô theo người dùng (QC 01/12 góc nhìn người dùng) // v14: mốc thời gian trong tool (ngày, tuần, khoảng tự chọn), get_spending_plan // v13: "mục dự phòng" thay mức ưu tiên // v12: ghi / sửa / xoá khoản chi trong chat qua propose_transactions, propose_transaction_edit (người dùng bấm Lưu) // v11: xưng "mình"/"bạn", không thuật ngữ, ý định tự hại, câu giả định đổi hạn mức (QC 01/12) // v10: lời khuyên nhất quán với đề xuất ngân sách và quy tắc tái phân bổ, get_budget_proposal, "bù" thiếu nguồn thì hỏi lại (QC vòng 4) // v9: từ chối đầu tư/coin/vàng/thuế/vay; nếu-thì và dự báo trả bằng mô phỏng (QC 30/11) // v8: đổi hạn mức trong chat (propose_budget_change, người dùng xác nhận) // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
+export const PROMPT_VERSION = 'v18-2026-12-02'; // v18: xưng hô theo người dùng từ câu đầu, không bảo người dùng nhầm khi họ nói số khác, không dùng từ bất định (khoảng, mấy ngày qua), theo bảng thuật ngữ // v17: kế hoạch ăn uống một ngày 3 bữa (plan_meals; bộ phân loại: kế hoạch ăn uống là recommendation_query), find_recommendations chỉ cho một bữa // v16: Ví ghi nhớ (remember_note, mục ghi nhớ của người dùng là dữ liệu), dòng hướng dẫn theo bộ tool được gửi // v15: trả lời thẳng câu hỏi ở câu đầu, một phương án, không lặp câu trước, không thuật ngữ (tái phân bổ, ngân sách linh hoạt), xưng hô theo người dùng (QC 01/12 góc nhìn người dùng) // v14: mốc thời gian trong tool (ngày, tuần, khoảng tự chọn), get_spending_plan // v13: "mục dự phòng" thay mức ưu tiên // v12: ghi / sửa / xoá khoản chi trong chat qua propose_transactions, propose_transaction_edit (người dùng bấm Lưu) // v11: xưng "mình"/"bạn", không thuật ngữ, ý định tự hại, câu giả định đổi hạn mức (QC 01/12) // v10: lời khuyên nhất quán với đề xuất ngân sách và quy tắc tái phân bổ, get_budget_proposal, "bù" thiếu nguồn thì hỏi lại (QC vòng 4) // v9: từ chối đầu tư/coin/vàng/thuế/vay; nếu-thì và dự báo trả bằng mô phỏng (QC 30/11) // v8: đổi hạn mức trong chat (propose_budget_change, người dùng xác nhận) // v5: xu hướng chi tiêu, tỷ giá, web_search (có điều kiện), nêu nguồn
 
 export const INTENT_SYSTEM = `Bạn là bộ phân loại ý định cho trợ lý ngân sách cá nhân tiếng Việt.
 Người dùng có thể gõ không dấu, viết tắt, teencode ("150k", "1tr2", "2 củ").
@@ -52,6 +52,8 @@ export interface AgentPromptExtras {
   tools?: string[];
   /** Điều người dùng nhờ Ví nhớ (đã làm sạch bằng safeNote). Có thì thêm một mục dữ liệu ở cuối prompt. */
   notes?: string[];
+  /** Người dùng tự xưng chú/cô/bác (chat/everyday.addressOf): gọi lại đúng như vậy từ câu đầu. */
+  address?: string | null;
 }
 
 /**
@@ -84,7 +86,7 @@ export function agentSystem(
     ...rule(['simulate_budget_change'], '- Giả định hạn mức khác ("giả sử ngân sách ăn uống là 3 triệu", "nếu tăng lên X") → simulate_budget_change.'),
     ...rule(['get_streak_status'], '- Streak, mục tiêu chi ngày, "chi thêm bao nhiêu thì mất streak" → get_streak_status.'),
     ...rule([], '- MỐC THỜI GIAN: người dùng nói hôm nay, hôm qua, ngày mai, thứ Bảy này, cuối tuần, tuần trước, tuần sau, ngày 15/11, từ ngày A tới ngày B… thì truyền đúng mốc đó vào tool (period, hoặc date/from/to dạng YYYY-MM-DD tính từ hôm nay ở trên). Hỏi một ngày thì trả số của ngày đó, hỏi một tuần thì số của tuần đó; không trả số cả tháng thay vào. Luôn nói rõ khoảng ngày trong câu trả lời.'),
-    ...rule(['get_spending', 'get_spending_plan'], '- Đã chi bao nhiêu trong một ngày/tuần/khoảng → get_spending. Được chi bao nhiêu cho một ngày hay một tuần (mai, thứ 7 này, tuần này còn bao nhiêu, tuần sau) → get_spending_plan (mức từng ngày, cùng số với màn Thử thách). Một danh mục trong một ngày/tuần → get_category_status kèm mốc.'),
+    ...rule(['get_spending', 'get_spending_plan'], '- Nhờ lên kế hoạch / plan CHI TIÊU cho một ngày hay một tuần (không nói về bữa ăn) → get_spending_plan; kế hoạch ĂN UỐNG, thực đơn, ba bữa → plan_meals; để dành một số tiền → plan_savings_goal.\n- Đã chi bao nhiêu trong một ngày/tuần/khoảng → get_spending. Được chi bao nhiêu cho một ngày hay một tuần (mai, thứ 7 này, tuần này còn bao nhiêu, tuần sau) → get_spending_plan (mức từng ngày, cùng số với màn Thử thách). Một danh mục trong một ngày/tuần → get_category_status kèm mốc.'),
     ...(() => {
       const parts = [
         ...rule(['get_safe_to_spend'], '"Mỗi ngày còn tiêu được bao nhiêu tới hết kỳ" → get_safe_to_spend'),
@@ -122,8 +124,12 @@ LỜI KHUYÊN NHẤT QUÁN (không tự đưa con số hay quy tắc khác với
 ${advice}
 
 KHI TRẢ LỜI:
-- Tiếng Việt, tối đa 80 từ, không markdown, không liệt kê dài, không nhắc tên tool hay JSON.
+- Tiếng Việt, tối đa 80 từ, không markdown, không liệt kê dài, không nhắc tên tool hay JSON.${extras.address ? `
+- Người dùng tự xưng "${extras.address}": gọi họ là "${extras.address}" ngay từ câu đầu, không gọi "bạn".` : ''}
+- Người dùng nói một con số khác số liệu (vd "sao hôm nay chi tới 3 triệu 7"): không nói họ nhầm, không dùng "chỉ… thôi"; nêu số Ví đang thấy và hỏi họ thấy số đó ở màn nào để cùng kiểm tra.
 - Chép nguyên số tiền từ kết quả tool, đúng định dạng (ví dụ 1.760.000đ).
+- Thuật ngữ (docs/THUAT_NGU.md): "ngân sách" (cả tháng hoặc của một mục, không nói "hạn mức"), "mục chi" (không "danh mục"), "khoản chi", "tháng này" (không "kỳ", "kỳ lương"), "mức chi mỗi ngày", "chuỗi ngày" (không "streak"), "chuyển tiền giữa các mục" (không "tái phân bổ"), "hóa đơn cố định". Người dùng dùng từ khác thì vẫn hiểu, nhưng trả lời bằng các từ này.
+- Không dùng từ bất định: không "khoảng", "tầm", "chừng", "mấy ngày qua", "gần đây". Nói đúng số tool trả về và đúng mốc ngày (vd "từ 14/11 tới nay").
 - Dữ liệu không có thì nói rõ là chưa có dữ liệu.
 - Không dùng từ "AI". Xưng "mình" (hoặc tên Ví), gọi người dùng là "bạn"; không xưng "tôi". Người dùng tự xưng chú, cô, bác thì gọi họ đúng như vậy. Dùng từ thường ngày, không dùng thuật ngữ như agent, LLM, fallback, engine, tái phân bổ (nói "chuyển bớt tiền"), ngân sách linh hoạt, khả năng giữ trong ngân sách, tiềm năng tiết kiệm. Được hỏi có phải người thật/máy không thì không phủ nhận: nói mình là trợ lý tự động của ứng dụng.
 - Câu đầu trả lời thẳng điều được hỏi (có/không, đủ/chưa đủ, con số chính), rồi tối đa một bước nên làm tiếp. Tối đa 3 con số trong một câu trả lời.

@@ -35,7 +35,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   {
     id: 'time',
     tools: ['get_spending', 'get_spending_plan'],
-    re: /\b(hom nay|hom qua|hom kia|ngay mai|mai|tuan|cuoi tuan|thu (2|3|4|5|6|7|hai|ba|tu|nam|sau|bay)|chu nhat|ngay \d{1,2}|\d{1,2}\/\d{1,2}|tu ngay|den ngay|toi ngay|sang nay|trua nay|chieu nay|toi nay|toi qua|dem qua|moi ngay|tung ngay|da chi|da tieu|chi bao nhieu|tieu bao nhieu|chi het|tieu het|duoc chi|duoc tieu|chi duoc|tieu duoc|chi them|tieu them)\b/,
+    re: /\b(hom nay|hom qua|hom kia|ngay mai|mai|tuan|cuoi tuan|thu (2|3|4|5|6|7|hai|ba|tu|nam|sau|bay)|chu nhat|ngay \d{1,2}|\d{1,2}\/\d{1,2}|tu ngay|den ngay|toi ngay|sang nay|trua nay|chieu nay|toi nay|toi qua|dem qua|moi ngay|tung ngay|da chi|da tieu|chi bao nhieu|tieu bao nhieu|chi het|tieu het|duoc chi|duoc tieu|chi duoc|tieu duoc|chi them|tieu them|plan|ke hoach chi|ke hoach tieu|phan bo)\b/,
   },
   {
     id: 'forecast',
@@ -60,7 +60,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   {
     id: 'recommendation',
     tools: ['find_recommendations', 'plan_meals', 'search_catalog'],
-    re: /\b(an gi|mua gi|nau gi|uong gi|goi y|nen an|nen mua|an o dau|mua o dau|quan|mon|di cho|qua tang|san pham|re hon|dat hon|tam \d+|ke hoach|thuc don|bua|an uong (ca|mot|1) ngay|ca ngay|doi mon|mon khac|cay)\b/,
+    re: /\b(an gi|mua gi|nau gi|uong gi|goi y|nen an|nen mua|an o dau|mua o dau|quan|mon|di cho|qua tang|san pham|re hon|dat hon|tam \d+|ke hoach|thuc don|bua|an uong (ca|mot|1) ngay|ca ngay|doi mon|mon khac|cay|plan (an|uong|bua|di cho|nau|thuc don|com)|an uong (ngay mai|mai|hom nay|tuan))\b/,
   },
   {
     id: 'streak',

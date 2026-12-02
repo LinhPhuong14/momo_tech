@@ -25,7 +25,7 @@ export function templateAnswer(ctx: FinanceContext, intent: Pick<IntentResult, '
     const rem = cat.remaining ?? 0;
     return rem < 0
       ? `${cat.label} đã vượt ngân sách ${formatVND(-rem)} (đã chi ${formatVND(cat.spent)} / ${formatVND(cat.limit)}). Bạn có thể chuyển bớt tiền từ mục còn dư sang để bù.`
-      : `Ngân sách ${cat.label} tháng này còn lại ${formatVND(rem)} (đã chi ${formatVND(cat.spent)} / ${formatVND(cat.limit)}), khoảng ${formatVND(cat.perDayLeft ?? 0)} mỗi ngày.`;
+      : `Ngân sách ${cat.label} tháng này còn lại ${formatVND(rem)} (đã chi ${formatVND(cat.spent)} / ${formatVND(cat.limit)}), ${formatVND(cat.perDayLeft ?? 0)} mỗi ngày.`;
   }
   if (intent.topic === 'top_spending' && ctx.top) {
     return `Tháng này bạn chi nhiều nhất cho ${ctx.top.label}: ${formatVND(ctx.top.spent)}.`;

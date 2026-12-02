@@ -19,7 +19,7 @@ describe('áp dụng tái phân bổ kiểm lại quy tắc nguồn', () => {
     const { apply } = await overFood();
     const r = await apply('bills', 'food').expect(400);
     expect(r.body.error.code).toBe('invalid_source');
-    expect(r.body.error.message).toContain('chi cố định');
+    expect(r.body.error.message).toContain('hóa đơn cố định');
   });
 
   it('cùng danh mục nguồn và đích: 400 same_category, không phải "không còn đủ"', async () => {

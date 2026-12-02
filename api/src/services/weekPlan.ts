@@ -1,4 +1,4 @@
-import { formatVND, isFixedCost, type CategoryKey, type WeekPlanDay, type WeekPlanResponse } from '@app/shared';
+import { formatVND, isFixedCost, type CategoryKey, type DailyReportDay, type DailyReportsResponse, type WeekPlanDay, type WeekPlanResponse } from '@app/shared';
 import { addDays, weekStartOf } from '../lib/time';
 import { computeStreak, streakRecords, type StreakInput } from './streak';
 import { matchVouchers } from './vouchers';
@@ -105,3 +105,33 @@ export function buildWeekPlan({ streak: input, planned }: WeekPlanInput, dayShar
   };
 }
 
+
+/**
+ * Báo cáo từng ngày đã qua (mới nhất trước), để xem lại ở trang riêng thay cho thẻ "Báo cáo hôm qua" trong Thử thách
+ * (Linh 02/12). Cùng mức ngày và cùng câu chữ với báo cáo cũ; hôm nay chưa xong nên không có.
+ */
+export function buildDailyReports(input: StreakInput, count: number): DailyReportsResponse {
+  const today = input.today;
+  const dates = Array.from({ length: count }, (_, i) => addDays(today, -(i + 1)));
+  const records = streakRecords(input, dates);
+  const days: DailyReportDay[] = records.map((r) => {
+    const day = r.date === addDays(today, -1) ? 'Hôm qua' : `Ngày ${r.date.slice(8, 10)}/${r.date.slice(5, 7)}`;
+    const saved = momoSavings(input, r.date);
+    const status: DailyReportDay['status'] = r.goal === null ? 'no_goal' : r.spent === 0 ? 'no_spend' : r.spent <= r.goal ? 'kept' : 'over';
+    const line =
+      r.goal === null
+        ? `${day} chưa có ngân sách nên Ví chưa có mức để so; bạn chi ${formatVND(r.spent)}.`
+        : r.spent === 0
+          ? `${day} bạn không chi khoản nào ngoài hóa đơn, chuỗi ngày vẫn giữ.`
+          : r.spent <= r.goal
+            ? `${day} bạn chi ${formatVND(r.spent)}, trong mức ${formatVND(r.goal)}: giữ được chuỗi.`
+            : `${day} bạn chi ${formatVND(r.spent)}, quá mức ${formatVND(r.goal)} là ${formatVND(r.spent - r.goal)}.`;
+    return { date: r.date, goal: r.goal, spent: r.spent, status, line, momo_savings: saved.amount, momo_txns: saved.count };
+  });
+  let streak = 0;
+  for (const d of days) {
+    if (d.status === 'kept' || d.status === 'no_spend') streak++;
+    else break;
+  }
+  return { days, kept_days: days.filter((d) => d.status === 'kept' || d.status === 'no_spend').length, streak };
+}

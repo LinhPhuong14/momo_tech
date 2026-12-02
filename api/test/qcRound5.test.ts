@@ -28,7 +28,7 @@ describe('[R5-421..676] mỗi ngày còn chi được giảm theo khoản chi l�
   });
   it('vượt toàn bộ phần linh hoạt: câu tóm tắt nói rõ vượt bao nhiêu', () => {
     const r = simulateSpend({ views, amount: 5_000_000, category: 'shopping' as never, label: 'Mua sắm', daysLeft: 31, streak });
-    expect(r.summary).toContain('Chi tiêu linh hoạt cả kỳ sẽ vượt 3.650.000đ');
+    expect(r.summary).toContain('Chi tiêu cả tháng (không tính hóa đơn cố định) sẽ vượt 3.650.000đ');
   });
   it('mọi danh mục linh hoạt cho cùng kết quả (phần chung)', () => {
     const per = ['food', 'shopping', 'entertainment', 'other'].map((c) => simulateSpend({ views, amount: 1_000_000, category: c as never, label: c, daysLeft: 31, streak }).perDayAfter);
@@ -163,7 +163,7 @@ describe('[QC 01/12] trợ lý: tự hại, xu, câu giả định giảm hạn 
   });
   it('"Nếu giảm hạn mức Giải trí 100k thì sao?" = giảm 100k (500.000đ → 400.000đ), không tạo đề xuất', async () => {
     const r = await ask('Nếu giảm hạn mức Giải trí 100k thì sao?');
-    expect(r.reply).toContain('Nếu giảm hạn mức Giải trí 100.000đ (từ 500.000đ xuống 400.000đ)');
+    expect(r.reply).toContain('Nếu giảm ngân sách Giải trí 100.000đ (từ 500.000đ xuống 400.000đ)');
     expect(r.reply).toContain('còn lại 300.000đ');
     expect(r.budget_change ?? null).toBeNull();
   });

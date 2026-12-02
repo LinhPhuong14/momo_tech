@@ -69,7 +69,7 @@ export function riskOf(i: RiskInput): TransferRisk {
   if (total > 0 && i.amount >= total * BUDGET_SHARE) {
     big = true;
     const pct = Math.round((i.amount / total) * 100);
-    const text = pct >= 100 ? `Lớn hơn cả tổng ngân sách chi cả kỳ này của bạn (${vnd(total)}).` : `Bằng ${pct}% tổng ngân sách chi cả kỳ này của bạn (${vnd(total)}).`;
+    const text = pct >= 100 ? `Lớn hơn cả tổng ngân sách chi cả tháng này của bạn (${vnd(total)}).` : `Bằng ${pct}% tổng ngân sách chi cả tháng này của bạn (${vnd(total)}).`;
     reasons.push({ kind: 'budget_share', weight: 2, text });
   }
   const hour = Number(i.time.slice(0, 2));

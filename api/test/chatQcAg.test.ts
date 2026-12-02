@@ -85,7 +85,7 @@ describe('nên làm gì, để dành: có bảng xem trước', () => {
   it('AG-031: để dành vừa sức trong kỳ này → một phương án, có bảng hạ hạn mức', async () => {
     const ctx = await buildFinanceContext(new MemoryRepo(), 'u_demo1');
     const r = savingsFast(ctx, 'tao muon tiet kiem 200k thang nay');
-    expect(r.reply).toMatch(/^Để dành 200\.000đ trong kỳ này, cách dễ nhất là bớt /);
+    expect(r.reply).toMatch(/^Để dành 200\.000đ trong tháng này, cách nhẹ nhất là bớt /);
     expect(r.budgetChange?.total_current! - r.budgetChange?.total_proposed!).toBe(200_000);
     // Không hạ hạn mức xuống dưới số đã chi
     expect(r.budgetChange?.items.every((i) => i.remaining_after >= 0)).toBe(true);

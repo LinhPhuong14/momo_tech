@@ -111,7 +111,7 @@ function resolveCategory(ctx: FinanceContext, input: string) {
   const cat = ctx.categories.find((c) => c.key === raw || normalizeVN(c.label) === n);
   if (!cat) {
     throw new ToolInputError(
-      `Không có danh mục "${input}". Danh mục hiện có: ${ctx.categories.map((c) => `${c.key} (${c.label})`).join(', ')}`,
+      `Không có mục chi "${input}". Mục chi hiện có: ${ctx.categories.map((c) => `${c.key} (${c.label})`).join(', ')}`,
     );
   }
   return cat;
@@ -121,7 +121,7 @@ const categoryArg = z
   .string()
   .min(1)
   .describe(
-    `Key danh mục (${Object.keys(CATEGORY_LABELS).join(', ')} hoặc custom_*) hoặc tên tiếng Việt như "Ăn uống".`,
+    `Key mục chi (${Object.keys(CATEGORY_LABELS).join(', ')} hoặc custom_*) hoặc tên tiếng Việt như "Ăn uống".`,
   );
 
 /** Danh mục tùy chọn: model hay truyền "all", "tất cả" hoặc chuỗi rỗng khi muốn mọi danh mục → coi như bỏ trống. */
@@ -157,7 +157,7 @@ const getBudgetOverview: AgentTool<Record<string, never>> = {
   name: 'get_budget_overview',
   kind: 'finance',
   description:
-    'Tổng quan ngân sách tháng này: tổng của TẤT CẢ danh mục (ngân sách, đã chi, còn lại), số ngày còn lại, danh mục chi nhiều nhất, danh mục đang vượt/sắp hết, và số liệu từng danh mục. Dùng cho câu hỏi chung hoặc so sánh nhiều danh mục; hỏi riêng một danh mục thì dùng get_category_status.',
+    'Tổng quan ngân sách tháng này: tổng của TẤT CẢ mục chi (ngân sách, đã chi, còn lại), số ngày còn lại, mục chi nhiều nhất, mục chi đang vượt/sắp hết, và số liệu từng mục chi. Dùng cho câu hỏi chung hoặc so sánh nhiều mục chi; hỏi riêng một mục chi thì dùng get_category_status.',
   schema: z.object({}).strict(),
   run(_args, { ctx }) {
     const over = ctx.categories.filter((c) => c.remaining !== null && c.remaining < 0);
@@ -196,7 +196,7 @@ const getCategoryStatus: AgentTool<TimeArg & { category: string }> = {
   name: 'get_category_status',
   kind: 'finance',
   description:
-    'Chi tiết một danh mục tháng này: ngân sách, đã chi, còn lại hoặc số tiền vượt, mức chi mỗi ngày còn lại, có phải mục dự phòng không. Hỏi danh mục đó trong một ngày hay một tuần (vd "ăn uống tuần này còn bao nhiêu", "hôm qua ăn uống hết bao nhiêu") thì truyền thêm period/date/from/to: kết quả có thêm phần đã chi trong khoảng đó và mức được chi cho các ngày còn lại của khoảng.',
+    'Chi tiết một mục chi tháng này: ngân sách, đã chi, còn lại hoặc số tiền vượt, mức chi mỗi ngày còn lại, có phải mục dự phòng không. Hỏi mục chi đó trong một ngày hay một tuần (vd "ăn uống tuần này còn bao nhiêu", "hôm qua ăn uống hết bao nhiêu") thì truyền thêm period/date/from/to: kết quả có thêm phần đã chi trong khoảng đó và mức được chi cho các ngày còn lại của khoảng.',
   schema: z.object({ ...timeArgShape, category: categoryArg }).strict(),
   async run({ category, ...time }, env) {
     const { ctx } = env;
@@ -250,7 +250,7 @@ const getSpending: AgentTool<TimeArg & { category?: string }> = {
   name: 'get_spending',
   kind: 'finance',
   description:
-    'Tổng ĐÃ CHI trong một khoảng thời gian bất kỳ, chia theo danh mục: hôm nay, hôm qua, một ngày cụ thể (date), tuần này/tuần trước, 7 hay 30 ngày gần nhất, tháng này/tháng trước, hoặc từ ngày tới ngày (from, to). Truyền đúng khoảng người dùng nói; hỏi một ngày thì KHÔNG trả số cả tháng. Khoảng chưa tới thì chưa có số chi (hỏi được chi bao nhiêu thì dùng get_spending_plan). Có thể lọc 1 danh mục.',
+    'Tổng ĐÃ CHI trong một khoảng thời gian bất kỳ, chia theo mục chi: hôm nay, hôm qua, một ngày cụ thể (date), tuần này/tuần trước, 7 hay 30 ngày gần nhất, tháng này/tháng trước, hoặc từ ngày tới ngày (from, to). Truyền đúng khoảng người dùng nói; hỏi một ngày thì KHÔNG trả số cả tháng. Khoảng chưa tới thì chưa có số chi (hỏi được chi bao nhiêu thì dùng get_spending_plan). Có thể lọc 1 mục chi.',
   schema: z.object({ ...timeArgShape, category: optionalCategoryArg }).strict(),
   async run({ category, ...time }, env) {
     const { repo, userId, ctx } = env;
@@ -285,7 +285,7 @@ const ALLOC_NOTE: Record<AllocationStatus, string> = {
   over: 'đã vượt mức',
   today: 'hôm nay',
   future: 'sắp tới',
-  no_goal: 'chưa có ngân sách cho ngày này (kỳ sau chưa đặt)',
+  no_goal: 'chưa có ngân sách cho ngày này (tháng sau chưa đặt)',
 };
 
 const getSpendingPlan: AgentTool<TimeArg> = {
@@ -332,7 +332,7 @@ const listTransactions: AgentTool<TimeArg & { category?: string; limit?: number 
   name: 'list_recent_transactions',
   kind: 'finance',
   description:
-    'Các giao dịch chi gần nhất (ngày, danh mục, số tiền), mặc định trong tháng này; truyền period/date/from/to để xem một ngày hay một khoảng khác (vd hôm qua, tuần trước). Không có tên cửa hàng.',
+    'Các giao dịch chi gần nhất (ngày, mục chi, số tiền), mặc định trong tháng này; truyền period/date/from/to để xem một ngày hay một khoảng khác (vd hôm qua, tuần trước). Không có tên cửa hàng.',
   schema: z
     .object({
       ...timeArgShape,
@@ -362,7 +362,7 @@ const simulateSpending: AgentTool<{ category: string; amount: number }> = {
   name: 'simulate_spending',
   kind: 'finance',
   description:
-    'Tính thử: nếu chi thêm một khoản vào danh mục thì còn lại bao nhiêu / vượt bao nhiêu, và mỗi ngày còn bao nhiêu. Dùng cho câu "nếu tiêu X thì còn bao nhiêu". Không ghi giao dịch.',
+    'Tính thử: nếu chi thêm một khoản vào mục chi thì còn lại bao nhiêu / vượt bao nhiêu, và mỗi ngày còn bao nhiêu. Dùng cho câu "nếu tiêu X thì còn bao nhiêu". Không ghi giao dịch.',
   schema: z.object({ category: categoryArg, amount: amountArg }).strict(),
   run({ category, amount }, { ctx }) {
     const c = resolveCategory(ctx, category);
@@ -399,18 +399,18 @@ const simulateBudgetChange: AgentTool<{ category: string; new_limit?: number; ch
   name: 'simulate_budget_change',
   kind: 'finance',
   description:
-    'Tính thử: nếu đổi hạn mức một danh mục thì còn lại/vượt bao nhiêu và mỗi ngày tiêu được bao nhiêu. Câu "giả sử ngân sách ăn uống là 3 triệu", "nếu đặt lên X" → new_limit = X. Câu "nếu GIẢM/BỚT/TĂNG/THÊM hạn mức X thì sao" → change = -X hoặc +X (KHÔNG phải new_limit). Người dùng RA LỆNH đặt/đổi ngân sách ("đặt lại…", "đổi thành…") thì dùng propose_budget_change, không dùng tool này.',
+    'Tính thử: nếu đổi ngân sách một mục chi thì còn lại/vượt bao nhiêu và mỗi ngày tiêu được bao nhiêu. Câu "giả sử ngân sách ăn uống là 3 triệu", "nếu đặt lên X" → new_limit = X. Câu "nếu GIẢM/BỚT/TĂNG/THÊM ngân sách X thì sao" → change = -X hoặc +X (KHÔNG phải new_limit). Người dùng RA LỆNH đặt/đổi ngân sách ("đặt lại…", "đổi thành…") thì dùng propose_budget_change, không dùng tool này.',
   schema: z
     .object({
       category: categoryArg,
-      new_limit: amountArg.optional().describe('Hạn mức mới cả kỳ, khi người dùng nói "là/thành/lên/xuống X".'),
-      change: z.number().int().optional().describe('Cộng/trừ vào hạn mức hiện tại, khi người dùng nói "tăng/giảm/bớt X". Âm là giảm.'),
+      new_limit: amountArg.optional().describe('Ngân sách mới cả tháng, khi người dùng nói "là/thành/lên/xuống X".'),
+      change: z.number().int().optional().describe('Cộng/trừ vào ngân sách hiện tại, khi người dùng nói "tăng/giảm/bớt X". Âm là giảm.'),
     })
     .strict()
     .refine((x) => (x.new_limit === undefined) !== (x.change === undefined), 'Cần đúng một trong hai: new_limit hoặc change'),
   run({ category, new_limit, change }, { ctx }) {
     const { c, newLimit, after, perDay } = budgetWhatIf(ctx, category, { new_limit, change });
-    if (newLimit <= 0) return { amounts: [c.limit ?? 0], content: json({ loi: `Hạn mức ${c.label} hiện là ${c.limit === null ? 'chưa đặt' : money(c.limit)}, không giảm được tới mức đó.` }) };
+    if (newLimit <= 0) return { amounts: [c.limit ?? 0], content: json({ loi: `Ngân sách ${c.label} hiện là ${c.limit === null ? 'chưa đặt' : money(c.limit)}, không giảm được tới mức đó.` }) };
     return {
       amounts: [newLimit, c.spent, Math.abs(after), perDay, ...(c.limit !== null ? [c.limit, Math.abs(newLimit - c.limit)] : [])],
       content: json({
@@ -430,7 +430,7 @@ const suggestReallocationTool: AgentTool<{ category: string }> = {
   name: 'suggest_reallocation',
   kind: 'finance',
   description:
-    'Gợi ý chuyển ngân sách từ danh mục còn dư sang danh mục đang VƯỢT (tối đa 3 phương án, ưu tiên thấp trước). Chỉ gợi ý. Người dùng RA LỆNH chuyển ngay ("chuyển giúp mình 200k từ X sang Y") thì dùng propose_budget_change.',
+    'Gợi ý chuyển ngân sách từ mục chi còn dư sang mục chi đang VƯỢT (tối đa 3 phương án, ưu tiên thấp trước). Chỉ gợi ý. Người dùng RA LỆNH chuyển ngay ("chuyển giúp mình 200k từ X sang Y") thì dùng propose_budget_change.',
   schema: z.object({ category: categoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const c = resolveCategory(ctx, category);
@@ -452,7 +452,7 @@ const suggestReallocationTool: AgentTool<{ category: string }> = {
           dang_vuot: false,
           con_lai: c.limit === null ? 'chưa đặt' : money(Math.max(0, c.remaining ?? 0)),
           muc_con_du: sources.map((v) => ({ muc: v.label, con_du: money(v.remaining ?? 0) })),
-          ghi_chu: 'Mục này chưa vượt nên chưa cần chuyển. Nếu người dùng sắp chi thêm ở đây (vd vừa tính thử một khoản), gợi ý chuyển trước từ một mục còn dư ở trên và mời họ nói lệnh chuyển; không nói "tái phân bổ".',
+          ghi_chu: 'Mục này chưa vượt nên chưa cần chuyển. Nếu người dùng sắp chi thêm ở đây (vd vừa tính thử một khoản), gợi ý chuyển trước từ một mục còn dư ở trên và mời họ nói lệnh chuyển; không nói "chuyển tiền giữa các mục".',
         }),
       };
     }
@@ -502,7 +502,7 @@ const getSafeToSpend: AgentTool<Record<string, never>> = {
   name: 'get_safe_to_spend',
   kind: 'finance',
   description:
-    'Mức chi an toàn mỗi ngày CỘNG CHUNG mọi danh mục linh hoạt (không tính Hóa đơn và danh mục đã vượt), hôm nay đã chi bao nhiêu, còn bao nhiêu trong ngày. Chỉ dùng cho câu hỏi chung "hôm nay tôi còn tiêu được bao nhiêu". Hỏi mỗi ngày của MỘT danh mục (ví dụ ăn uống) thì dùng get_category_status (trường moi_ngay), KHÔNG dùng tool này.',
+    'Mức chi an toàn mỗi ngày CỘNG CHUNG mọi mục chi linh hoạt (không tính Hóa đơn và mục chi đã vượt), hôm nay đã chi bao nhiêu, còn bao nhiêu trong ngày. Chỉ dùng cho câu hỏi chung "hôm nay tôi còn tiêu được bao nhiêu". Hỏi mỗi ngày của MỘT mục chi (ví dụ ăn uống) thì dùng get_category_status (trường moi_ngay), KHÔNG dùng tool này.',
   schema: z.object({}).strict(),
   async run(_args, { repo, userId, ctx }) {
     const flexible = ctx.categories.filter((c) => c.limit !== null && !isFixedCost(c.key));
@@ -521,7 +521,7 @@ const getSafeToSpend: AgentTool<Record<string, never>> = {
         ...(left < 0 ? { hom_nay_vuot: money(-left) } : { hom_nay_con_tieu_duoc: money(left) }),
         tong_con_lai_chi_linh_hoat: money(pool),
         so_ngay_con_lai: ctx.daysLeft,
-        ghi_chu: 'Không tính Hóa đơn & Tiện ích (chi cố định) và danh mục đã vượt.',
+        ghi_chu: 'Không tính Hóa đơn & Tiện ích (hóa đơn cố định) và mục chi đã vượt.',
       }),
     };
   },
@@ -531,7 +531,7 @@ const compareWithLastMonth: AgentTool<{ category?: string }> = {
   name: 'compare_with_last_month',
   kind: 'finance',
   description:
-    'So sánh chi tiêu từ đầu tháng tới hôm nay với CÙNG KỲ tháng trước (cùng số ngày), theo từng danh mục hoặc 1 danh mục. Dùng cho câu "tháng này tiêu nhiều hơn tháng trước không".',
+    'So sánh chi tiêu từ đầu tháng tới hôm nay với CÙNG KỲ tháng trước (cùng số ngày), theo từng mục chi hoặc 1 mục chi. Dùng cho câu "tháng này tiêu nhiều hơn tháng trước không".',
   schema: z.object({ category: optionalCategoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
@@ -573,7 +573,7 @@ const forecastMonthEnd: AgentTool<{ category?: string }> = {
   name: 'forecast_month_end',
   kind: 'finance',
   description:
-    'Dự báo cuối kỳ (cuối tháng, hoặc tới ngày lương kế tiếp nếu người dùng đặt kỳ lương) theo nhịp chi của chính người dùng (cùng mô phỏng với màn Mô phỏng và Tổng quan): mỗi danh mục dự kiến chi bao nhiêu, có vượt không, vượt bao nhiêu và ngày dự kiến chạm hạn mức. Hóa đơn (chi cố định) không dự báo. Dùng cho câu "cứ tiêu thế này cuối tháng có vượt không".',
+    'Dự báo cuối tháng (cuối tháng, hoặc tới ngày lương kế tiếp nếu người dùng đặt tháng) theo nhịp chi của chính người dùng (cùng mô phỏng với màn Mô phỏng và Tổng quan): mỗi mục chi dự kiến chi bao nhiêu, có vượt không, vượt bao nhiêu và ngày dự kiến chạm ngân sách. Hóa đơn (hóa đơn cố định) không dự báo. Dùng cho câu "cứ tiêu thế này cuối tháng có vượt không".',
   schema: z.object({ category: optionalCategoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
@@ -587,7 +587,7 @@ const forecastMonthEnd: AgentTool<{ category?: string }> = {
         da_qua: `${ctx.periodDays - ctx.daysLeft + 1}/${ctx.periodDays} ngày`,
         het_ky: ctx.periodEnd,
         cach_tinh:
-          'Mô phỏng 400 lần các ngày còn lại theo nhịp chi 120 ngày qua của người dùng (theo thứ trong tuần và mấy ngày sau lương), lấy mức giữa; lịch sử còn ít thì theo nhịp chi phổ biến. Hóa đơn giữ nguyên số đã chi; danh mục chưa đặt ngân sách không dự báo.',
+          'Mô phỏng 400 lần các ngày còn lại theo nhịp chi 120 ngày qua của người dùng (theo thứ trong tuần và mấy ngày sau lương), lấy mức giữa; lịch sử còn ít thì theo nhịp chi phổ biến. Hóa đơn giữ nguyên số đã chi; mục chi chưa đặt ngân sách không dự báo.',
         du_bao: rows.map((r) => ({
           danh_muc: r.label,
           da_chi: money(r.spent),
@@ -610,7 +610,7 @@ const frequencyVsTicketTool: AgentTool<{ category: string }> = {
   name: 'frequency_vs_ticket',
   kind: 'finance',
   description:
-    'Tách nguyên nhân chi nhiều của một danh mục so với CÙNG SỐ NGÀY kỳ trước: do chi NHIỀU LẦN hơn hay MỖI LẦN chi nhiều tiền hơn (số lần, giá trị trung bình mỗi lần, phần chênh lệch do mỗi yếu tố), kèm các khoản lớn bất thường. Dùng cho câu "sao tháng này ăn uống vượt", "vì sao tiêu nhiều thế". Thường gọi cùng breakdown_by_weekday.',
+    'Tách nguyên nhân chi nhiều của một mục chi so với CÙNG SỐ NGÀY tháng trước: do chi NHIỀU LẦN hơn hay MỖI LẦN chi nhiều tiền hơn (số lần, giá trị trung bình mỗi lần, phần chênh lệch do mỗi yếu tố), kèm các khoản lớn bất thường. Dùng cho câu "sao tháng này ăn uống vượt", "vì sao tiêu nhiều thế". Thường gọi cùng breakdown_by_weekday.',
   schema: z.object({ category: categoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const c = resolveCategory(ctx, category);
@@ -624,8 +624,8 @@ const frequencyVsTicketTool: AgentTool<{ category: string }> = {
       frequency: 'chủ yếu do chi NHIỀU LẦN hơn',
       ticket: 'chủ yếu do MỖI LẦN chi nhiều tiền hơn',
       both: 'do cả số lần lẫn số tiền mỗi lần đều tăng/giảm',
-      none: 'gần như không đổi so với kỳ trước',
-      no_history: 'kỳ trước chưa có dữ liệu để so',
+      none: 'gần như không đổi so với tháng trước',
+      no_history: 'tháng trước chưa có dữ liệu để so',
     } as const;
     const diff = r.current.total - r.previous.total;
     return {
@@ -648,14 +648,14 @@ const breakdownByWeekday: AgentTool<{ category?: string; range?: 'period' | '30d
   name: 'breakdown_by_weekday',
   kind: 'finance',
   description:
-    'Chi tiêu theo thứ trong tuần (thứ hai → chủ nhật): tổng, số lần, trung bình mỗi ngày của thứ đó, thứ chi nhiều nhất. range = period (từ đầu kỳ này) hoặc 30d (30 ngày qua, mặc định). Dùng để xem chi "dồn vào ngày nào", "cuối tuần có tiêu nhiều không".',
+    'Chi tiêu theo thứ trong tuần (thứ hai → chủ nhật): tổng, số lần, trung bình mỗi ngày của thứ đó, thứ chi nhiều nhất. range = period (từ đầu tháng này) hoặc 30d (30 ngày qua, mặc định). Dùng để xem chi "dồn vào ngày nào", "cuối tuần có tiêu nhiều không".',
   schema: z.object({ category: optionalCategoryArg, range: z.enum(['period', '30d']).optional() }).strict(),
   async run({ category, range = '30d' }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
     const from = range === 'period' ? ctx.periodStart : addDays(ctx.today, -29);
     const txns = await repo.listTransactions(userId, from, ctx.today);
     const r = weekdayBreakdown(txns, key, from, ctx.today);
-    const label = key ? (ctx.categories.find((c) => c.key === key)?.label ?? key) : 'tất cả danh mục';
+    const label = key ? (ctx.categories.find((c) => c.key === key)?.label ?? key) : 'tất cả mục chi';
     return {
       amounts: [r.total, ...r.rows.flatMap((x) => [x.total, x.avgPerDay])],
       content: json({
@@ -676,7 +676,7 @@ const planSavingsGoal: AgentTool<{ amount: number; months: number }> = {
   name: 'plan_savings_goal',
   kind: 'finance',
   description:
-    'Tính phương án để dành một khoản trong N tháng: mỗi kỳ cần để dành bao nhiêu và 3 phương án cắt giảm (cắt từ mục dự phòng trước, chia đều theo hạn mức, dùng phần dư thường có), mỗi phương án cắt danh mục nào bao nhiêu. Dùng cho câu "muốn để dành 3 triệu trong 2 tháng thì sao". Chỉ tính, không đổi ngân sách.',
+    'Tính phương án để dành một khoản trong N tháng: mỗi kỳ cần để dành bao nhiêu và 3 phương án cắt giảm (cắt từ mục dự phòng trước, chia đều theo ngân sách, dùng phần dư thường có), mỗi phương án cắt mục chi nào bao nhiêu. Dùng cho câu "muốn để dành 3 triệu trong 2 tháng thì sao". Chỉ tính, không đổi ngân sách.',
   schema: z.object({ amount: amountArg, months: z.number().int().min(1).max(24) }).strict(),
   async run({ amount, months }, { repo, userId, ctx }) {
     const prev = previousMonth(ctx.month);
@@ -699,7 +699,7 @@ const planSavingsGoal: AgentTool<{ amount: number; months: number }> = {
           cat: o.cuts.map((x) => ({ danh_muc: x.label, bot: money(x.cut), han_muc_moi: money(x.newLimit) })),
           ghi_chu: o.note,
         })),
-        ghi_chu: 'Chỉ là tính thử. Muốn áp dụng phương án nào thì người dùng bảo trợ lý đổi hạn mức (có bản xem trước để xác nhận).',
+        ghi_chu: 'Chỉ là tính thử. Muốn áp dụng phương án nào thì người dùng bảo trợ lý đổi ngân sách (có bản xem trước để xác nhận).',
       }),
     };
   },
@@ -717,7 +717,7 @@ const getBudgetProposal: AgentTool<{ category?: string }> = {
   name: 'get_budget_proposal',
   kind: 'finance',
   description:
-    'Đề xuất hạn mức KỲ SAU theo từng danh mục, cùng số với màn "Đề xuất ngân sách kỳ sau": mức chi thường (trung vị các kỳ), hạn mức hiện tại, mức đề xuất và lý do. Dùng cho "tháng sau nên đặt ngân sách bao nhiêu", "nên tăng hay giảm hạn mức X", "đặt bao nhiêu cho hợp lý".',
+    'Đề xuất ngân sách KỲ SAU theo từng mục chi, cùng số với màn "Đề xuất ngân sách tháng sau": mức chi thường (trung vị các kỳ), ngân sách hiện tại, mức đề xuất và lý do. Dùng cho "tháng sau nên đặt ngân sách bao nhiêu", "nên tăng hay giảm ngân sách X", "đặt bao nhiêu cho hợp lý".',
   schema: z.object({ category: optionalCategoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
@@ -730,7 +730,7 @@ const getBudgetProposal: AgentTool<{ category?: string }> = {
       amounts,
       content: json({
         ky_sau: monthSlash(p.month),
-        cach_tinh: 'Mức chi thường = trung vị các kỳ gần nhất. Không đề xuất thấp hơn mức chi thường; chi cố định theo trung vị.',
+        cach_tinh: 'Mức chi thường = trung vị các kỳ gần nhất. Không đề xuất thấp hơn mức chi thường; hóa đơn cố định theo trung vị.',
         tong_hien_tai: money(p.totalCurrent),
         tong_de_xuat: money(p.totalProposed),
         theo_danh_muc: rows.map((i) => ({
@@ -749,7 +749,7 @@ const getSpendingTrend: AgentTool<{ category?: string }> = {
   name: 'get_spending_trend',
   kind: 'finance',
   description:
-    'Xu hướng chi tiêu của người dùng: tổng chi 3 tháng gần nhất theo từng danh mục, trung bình 3 tháng, dự kiến tháng này theo nhịp hiện tại và đang tăng hay giảm. Dùng cho câu "chi tiêu dạo này tăng không", "danh mục nào đang tăng". Hỏi "tháng sau nên đặt ngân sách bao nhiêu" thì dùng get_budget_proposal.',
+    'Xu hướng chi tiêu của người dùng: tổng chi 3 tháng gần nhất theo từng mục chi, trung bình 3 tháng, dự kiến tháng này theo nhịp hiện tại và đang tăng hay giảm. Dùng cho câu "chi tiêu dạo này tăng không", "mục chi nào đang tăng". Hỏi "tháng sau nên đặt ngân sách bao nhiêu" thì dùng get_budget_proposal.',
   schema: z.object({ category: optionalCategoryArg }).strict(),
   async run({ category }, { repo, userId, ctx }) {
     const key = category ? resolveCategory(ctx, category).key : null;
@@ -910,7 +910,7 @@ const planMealsTool: AgentTool<{ budget?: number; days?: number; people?: number
   name: 'plan_meals',
   kind: 'recommendation',
   description:
-    'Lên kế hoạch ăn uống MỘT NGÀY gồm 3 bữa sáng, trưa, tối từ danh mục mẫu, tổng vừa ngân sách ngày (hệ thống tự chọn món và cộng giá), kèm thẻ từng bữa. Gọi khi người dùng nhờ lên kế hoạch/thực đơn ăn uống, hỏi cả ngày hay 3 bữa nên ăn gì, hoặc muốn đổi món trong kế hoạch vừa đưa. budget = số tiền người dùng nêu (VND); không nêu thì bỏ trống để hệ thống lấy phần còn lại của Ăn uống chia theo ngày. Đổi món: giữ nguyên budget, days, people, no_spicy của kế hoạch trước (người dùng đã nêu ở lượt trước) và chép tên mọi món đã đưa trong các kế hoạch trước vào exclude. Tool này tự trả lời người dùng, không cần viết thêm.',
+    'Lên kế hoạch ăn uống MỘT NGÀY gồm 3 bữa sáng, trưa, tối từ danh sách món mẫu, tổng vừa ngân sách ngày (hệ thống tự chọn món và cộng giá), kèm thẻ từng bữa. Gọi khi người dùng nhờ lên kế hoạch/thực đơn ăn uống, hỏi cả ngày hay 3 bữa nên ăn gì, hoặc muốn đổi món trong kế hoạch vừa đưa. budget = số tiền người dùng nêu (VND); không nêu thì bỏ trống để hệ thống lấy phần còn lại của Ăn uống chia theo ngày. Đổi món: giữ nguyên budget, days, people, no_spicy của kế hoạch trước (người dùng đã nêu ở lượt trước) và chép tên mọi món đã đưa trong các kế hoạch trước vào exclude. Tool này tự trả lời người dùng, không cần viết thêm.',
   schema: z
     .object({
       budget: amountArg.optional(),
@@ -938,7 +938,7 @@ const searchCatalogTool: AgentTool<{ query: string; kind?: 'food' | 'grocery' | 
   name: 'search_catalog',
   kind: 'recommendation',
   description:
-    'Tìm trong danh mục mẫu khoảng 5.000 món ăn và sản phẩm (tìm toàn văn, hiểu không dấu, lọc giá). Gọi khi người dùng muốn tìm một thứ cụ thể ("tìm tai nghe dưới 500k", "có sushi nào rẻ không", "kem chống nắng đánh giá cao"). query = thứ cần tìm; max_price = giá tối đa người dùng nêu (VND); sort: relevance (mặc định), price_asc (rẻ nhất), rating (đánh giá cao). Tool này tự trả lời kèm thẻ, không cần viết thêm.',
+    'Tìm trong danh sách món mẫu khoảng 5.000 món ăn và sản phẩm (tìm toàn văn, hiểu không dấu, lọc giá). Gọi khi người dùng muốn tìm một thứ cụ thể ("tìm tai nghe dưới 500k", "có sushi nào rẻ không", "kem chống nắng đánh giá cao"). query = thứ cần tìm; max_price = giá tối đa người dùng nêu (VND); sort: relevance (mặc định), price_asc (rẻ nhất), rating (đánh giá cao). Tool này tự trả lời kèm thẻ, không cần viết thêm.',
   schema: z
     .object({
       query: z.string().min(1).max(100).describe('Thứ cần tìm, ví dụ "tai nghe bluetooth", "phở bò".'),
@@ -962,12 +962,12 @@ const searchCatalogTool: AgentTool<{ query: string; kind?: 'food' | 'grocery' | 
     const amounts = [res.total, ...(max_price ? [max_price] : []), ...res.hits.flatMap((h) => [h.item.price.min, h.item.price.max])];
     if (cards.length === 0) {
       const reply = max_price
-        ? `Mình chưa tìm thấy "${q}" dưới ${money(max_price)} trong danh mục mẫu. Thử tăng mức giá hoặc đổi từ khoá nhé!`
-        : `Mình chưa tìm thấy "${q}" trong danh mục mẫu. Thử gõ ngắn hơn hoặc đổi từ khoá nhé!`;
+        ? `Mình chưa tìm thấy "${q}" dưới ${money(max_price)} trong danh sách món mẫu. Thử tăng mức giá hoặc đổi từ khoá nhé!`
+        : `Mình chưa tìm thấy "${q}" trong danh sách món mẫu. Thử gõ ngắn hơn hoặc đổi từ khoá nhé!`;
       return { amounts, content: json({ tong_ket_qua: 0 }), final: { reply, cards: null, intent: 'recommendation_query' } };
     }
     const cheapest = Math.min(...res.hits.map((h) => h.item.price.min));
-    const reply = `Mình tìm được ${res.total} kết quả cho "${q}"${max_price ? ` dưới ${money(max_price)}` : ''} trong danh mục mẫu. Đây là ${cards.length} lựa chọn tiêu biểu, rẻ nhất từ ${money(cheapest)}. Giá chỉ để tham khảo, bấm thẻ để xem trên ứng dụng.`;
+    const reply = `Mình tìm được ${res.total} kết quả cho "${q}"${max_price ? ` dưới ${money(max_price)}` : ''} trong danh sách món mẫu. Đây là ${cards.length} lựa chọn tiêu biểu, rẻ nhất từ ${money(cheapest)}. Giá chỉ để tham khảo, bấm thẻ để xem trên ứng dụng.`;
     return {
       amounts: [...amounts, cheapest],
       content: json({ tong_ket_qua: res.total, so_the: cards.length }),
@@ -982,7 +982,7 @@ const getStreakStatus: AgentTool<Record<string, never>> = {
   name: 'get_streak_status',
   kind: 'finance',
   description:
-    'Streak (chuỗi ngày chi trong mục tiêu ngày): đang được mấy ngày, mục tiêu chi hôm nay, hôm nay đã chi bao nhiêu (không tính Hóa đơn), còn chi được bao nhiêu để giữ streak, mốc huy hiệu kế tiếp. Dùng cho câu hỏi về streak, mục tiêu ngày, "chi thêm bao nhiêu thì mất streak". Chỉ đọc, không trao huy hiệu.',
+    'Chuỗi ngày (chuỗi ngày chi trong mức chi mỗi ngày): đang được mấy ngày, mục tiêu chi hôm nay, hôm nay đã chi bao nhiêu (không tính Hóa đơn), còn chi được bao nhiêu để giữ chuỗi ngày, mốc huy hiệu kế tiếp. Dùng cho câu hỏi về chuỗi ngày, mức chi mỗi ngày, "chi thêm bao nhiêu thì mất chuỗi ngày". Chỉ đọc, không trao huy hiệu.',
   schema: z.object({}).strict(),
   async run(_args, { repo, userId, ctx }) {
     const s = computeStreak(await loadStreakInput(repo, userId, ctx.today, ctx.cycle));
@@ -1000,7 +1000,7 @@ const getStreakStatus: AgentTool<Record<string, never>> = {
         muc_tieu_hom_nay: money(t.goal),
         hom_nay_da_chi: money(t.spent),
         ...(left < 0 ? { hom_nay_vuot_muc_tieu: money(-left) } : { hom_nay_chi_them_toi_da: money(left) }),
-        ghi_chu: 'Giữ streak = tổng chi hôm nay KHÔNG VƯỢT mục tiêu (chi ít hơn vẫn đạt). Không tính Hóa đơn & Tiện ích.',
+        ghi_chu: 'Giữ chuỗi ngày = tổng chi hôm nay KHÔNG VƯỢT mục tiêu (chi ít hơn vẫn đạt). Không tính Hóa đơn & Tiện ích.',
       }),
     };
   },
@@ -1018,7 +1018,7 @@ const getChallenge: AgentTool<Record<string, never>> = {
   name: 'get_challenge',
   kind: 'finance',
   description:
-    'Thử thách tuần (thứ hai → chủ nhật) của người dùng: danh mục, mức trần cả tuần, đã chi bao nhiêu, còn mấy ngày, trạng thái (đề xuất/đang tham gia/thắng/chưa đạt). Dùng cho câu hỏi về thử thách tuần. Chỉ đọc: muốn nhận, đổi hay bỏ qua thử thách thì người dùng bấm trên thẻ ở Tổng quan.',
+    'Thử thách tuần (thứ hai → chủ nhật) của người dùng: mục chi, mức trần cả tuần, đã chi bao nhiêu, còn mấy ngày, trạng thái (đề xuất/đang tham gia/thắng/chưa đạt). Dùng cho câu hỏi về thử thách tuần. Chỉ đọc: muốn nhận, đổi hay bỏ qua thử thách thì người dùng bấm trên thẻ ở Tổng quan.',
   schema: z.object({}).strict(),
   async run(_args, { repo, userId, ctx }) {
     const ws = weekStartOf(ctx.today);
@@ -1052,7 +1052,7 @@ const getGroupStatus: AgentTool<Record<string, never>> = {
   name: 'get_group_status',
   kind: 'finance',
   description:
-    'Chuỗi chung của nhóm/cặp người dùng đang tham gia: tên nhóm, chuỗi ngày chung, % hạn mức ngày đã dùng hôm nay của từng thành viên, giai đoạn và tâm trạng của thú nuôi. Không có số tiền của người khác. Dùng cho câu hỏi về nhóm, chuỗi chung, thú nuôi. Chỉ đọc: tạo nhóm, mời, nhắc, xin miễn thì người dùng làm ở màn Nhóm.',
+    'Chuỗi chung của nhóm/cặp người dùng đang tham gia: tên nhóm, chuỗi ngày chung, % ngân sách ngày đã dùng hôm nay của từng thành viên, giai đoạn và tâm trạng của thú nuôi. Không có số tiền của người khác. Dùng cho câu hỏi về nhóm, chuỗi chung, thú nuôi. Chỉ đọc: tạo nhóm, mời, nhắc, xin miễn thì người dùng làm ở màn Nhóm.',
   schema: z.object({}).strict(),
   async run(_args, { repo, userId, ctx }) {
     const g = repo.groups;
@@ -1085,7 +1085,7 @@ const getGroupStatus: AgentTool<Record<string, never>> = {
         hom_nay: view,
         cua_ban: { han_muc_ngay: money(my.cap), da_chi: money(mySpent) },
         thu_nuoi: { giai_doan: stage.label, tam_trang: PET_MOOD_LABELS[petMood(streak, days[0]?.status === 'broken', fedToday)] },
-        ghi_chu: 'Chuỗi chung giữ khi mọi người trong nhóm không vượt hạn mức ngày của mình.',
+        ghi_chu: 'Chuỗi chung giữ khi mọi người trong nhóm không vượt ngân sách ngày của mình.',
       }),
     };
   },
@@ -1096,14 +1096,14 @@ const getGroupStatus: AgentTool<Record<string, never>> = {
 const changeArg = z
   .object({
     category: categoryArg,
-    new_limit: amountArg.optional().describe('Hạn mức MỚI cả kỳ (VND), khi người dùng nói "đặt/đổi thành/lên/xuống X".'),
+    new_limit: amountArg.optional().describe('Ngân sách MỚI cả tháng (VND), khi người dùng nói "đặt/đổi thành/lên/xuống X".'),
     change: z
       .number()
       .int()
       .min(-1_000_000_000)
       .max(1_000_000_000)
       .optional()
-      .describe('Số tiền cộng vào hạn mức hiện tại (VND); âm là bớt. Dùng khi người dùng nói "tăng/giảm/thêm/bớt X".'),
+      .describe('Số tiền cộng vào ngân sách hiện tại (VND); âm là bớt. Dùng khi người dùng nói "tăng/giảm/thêm/bớt X".'),
   })
   .strict();
 
@@ -1129,7 +1129,7 @@ const proposeTransactions: AgentTool<Record<string, never>> = {
   name: 'propose_transactions',
   kind: 'finance',
   description:
-    'Soạn sẵn khoản chi để GHI khi người dùng kể một khoản đã chi hoặc nhờ ghi ("sáng nay cà phê 45k", "nãy đổ xăng 80k với gửi xe 5k", "ghi giúp mình 2 ly trà sữa mỗi ly 35k"). Hệ thống tự đọc số tiền, ngày và danh mục từ chính câu của người dùng rồi hiện bảng để người dùng bấm Lưu; tool CHƯA ghi gì và tự trả lời. Không dùng cho câu hỏi ("ăn gì 50k", "mua X được không") hay câu giả định ("nếu mua…").',
+    'Soạn sẵn khoản chi để GHI khi người dùng kể một khoản đã chi hoặc nhờ ghi ("sáng nay cà phê 45k", "nãy đổ xăng 80k với gửi xe 5k", "ghi giúp mình 2 ly trà sữa mỗi ly 35k"). Hệ thống tự đọc số tiền, ngày và mục chi từ chính câu của người dùng rồi hiện bảng để người dùng bấm Lưu; tool CHƯA ghi gì và tự trả lời. Không dùng cho câu hỏi ("ăn gì 50k", "mua X được không") hay câu giả định ("nếu mua…").',
   schema: z.object({}).strict(),
   async run(_args, env) {
     if (!env.userMessage) throw new ToolInputError('Chưa có câu của người dùng để đọc khoản chi.');
@@ -1144,7 +1144,7 @@ const proposeTransactions: AgentTool<Record<string, never>> = {
 
 const txEditArgs = z
   .object({
-    action: z.enum(['edit', 'delete']).describe('edit: đổi số tiền hoặc danh mục; delete: xoá khoản.'),
+    action: z.enum(['edit', 'delete']).describe('edit: đổi số tiền hoặc mục chi; delete: xoá khoản.'),
     latest: z.boolean().optional().describe('true khi người dùng nói "khoản vừa rồi / vừa ghi / cuối cùng / gần nhất".'),
     amount: amountArg.optional().describe('Số tiền của khoản cần tìm (VND), nếu người dùng nêu.'),
     date: z
@@ -1154,7 +1154,7 @@ const txEditArgs = z
       .describe('Ngày của khoản cần tìm (YYYY-MM-DD), nếu người dùng nêu ("hôm qua").'),
     keyword: z.string().trim().min(1).max(40).optional().describe('Vài chữ người dùng dùng để tả khoản đó, ví dụ "cà phê", "grab".'),
     new_amount: amountArg.optional().describe('edit: số tiền mới (VND).'),
-    new_category: categoryArg.optional().describe('edit: danh mục mới.'),
+    new_category: categoryArg.optional().describe('edit: mục chi mới.'),
   })
   .strict();
 
@@ -1162,7 +1162,7 @@ const proposeTransactionEdit: AgentTool<z.infer<typeof txEditArgs>> = {
   name: 'propose_transaction_edit',
   kind: 'finance',
   description:
-    'Soạn bản xem trước để SỬA (số tiền, danh mục) hoặc XOÁ một khoản chi của kỳ này khi người dùng ra lệnh ("xoá khoản vừa rồi", "sửa khoản cà phê hôm qua thành 40k", "đổi khoản grab sang Di chuyển"). Chọn khoản bằng latest, hoặc lọc theo amount / date / keyword đúng như người dùng nói. Tool CHƯA ghi gì: hệ thống hiện khoản tìm được để người dùng xác nhận, và tự trả lời.',
+    'Soạn bản xem trước để SỬA (số tiền, mục chi) hoặc XOÁ một khoản chi của tháng này khi người dùng ra lệnh ("xoá khoản vừa rồi", "sửa khoản cà phê hôm qua thành 40k", "đổi khoản grab sang Di chuyển"). Chọn khoản bằng latest, hoặc lọc theo amount / date / keyword đúng như người dùng nói. Tool CHƯA ghi gì: hệ thống hiện khoản tìm được để người dùng xác nhận, và tự trả lời.',
   schema: txEditArgs,
   async run(args, env) {
     // Số tiền phải đúng như người dùng nói: model không tự đặt số cho khoản chi.
@@ -1219,9 +1219,9 @@ export const APP_ACTION_REPLIES = {
   add_transaction:
     'Bạn cứ nhắn khoản chi cho mình, ví dụ "cà phê 45k sáng nay, grab 30k", mình soạn sẵn để bạn xem lại rồi bấm Lưu. Hoặc bấm nút + ở giữa thanh dưới.',
   reallocate:
-    'Bạn nói rõ số tiền và hai danh mục, ví dụ "Chuyển 200k từ mua sắm sang ăn uống", mình cho xem trước rồi bạn xác nhận. Hoặc khi một danh mục vượt, bấm "Xem gợi ý" trên thẻ cảnh báo rồi chọn "Áp dụng gợi ý này".',
+    'Bạn nói rõ số tiền và hai mục chi, ví dụ "Chuyển 200k từ mua sắm sang ăn uống", mình cho xem trước rồi bạn xác nhận. Hoặc khi một mục chi vượt, bấm "Xem gợi ý" trên thẻ cảnh báo rồi chọn "Áp dụng gợi ý này".',
   edit_budget:
-    'Hạn mức kỳ này thì bạn nói với mình, ví dụ "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn xác nhận. Thêm danh mục, chọn mục dự phòng hay đặt cho kỳ sau thì bạn vào Cài đặt → "Ngân sách tháng này".',
+    'Ngân sách tháng này thì bạn nói với mình, ví dụ "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn xác nhận. Thêm mục chi, chọn mục dự phòng hay đặt cho tháng sau thì bạn vào Cài đặt → "Ngân sách tháng này".',
   edit_transaction:
     'Bạn nói rõ khoản nào, ví dụ "xoá khoản vừa rồi" hoặc "sửa khoản cà phê thành 40k", mình cho xem trước rồi bạn xác nhận. Hoặc vào Cài đặt (nút bánh răng trên Tổng quan) → "Lịch sử giao dịch".',
   import_csv: 'Trợ lý chưa nhập file thay bạn được. Bạn vào Cài đặt (nút bánh răng trên Tổng quan) → "Nhập giao dịch từ file CSV", xem trước rồi mới nhập.',
@@ -1231,7 +1231,7 @@ const howToInApp: AgentTool<{ action: keyof typeof APP_ACTION_REPLIES }> = {
   name: 'how_to_in_app',
   kind: 'guide',
   description:
-    'Gọi khi người dùng muốn trợ lý làm việc mà chưa đủ thông tin hoặc trợ lý không làm thay được: muốn ghi khoản chi nhưng chưa nói số tiền (add_transaction), muốn sửa/xoá khoản chi nhưng chưa rõ khoản nào hay sửa gì (edit_transaction), nhập giao dịch từ file (import_csv), thêm danh mục mới / chọn mục dự phòng / đặt ngân sách kỳ sau (edit_budget), muốn chuyển ngân sách nhưng chưa nói số tiền hay danh mục (reallocate). Đủ thông tin thì dùng propose_transactions, propose_transaction_edit hoặc propose_budget_change. Tool tự trả lời hướng dẫn.',
+    'Gọi khi người dùng muốn trợ lý làm việc mà chưa đủ thông tin hoặc trợ lý không làm thay được: muốn ghi khoản chi nhưng chưa nói số tiền (add_transaction), muốn sửa/xoá khoản chi nhưng chưa rõ khoản nào hay sửa gì (edit_transaction), nhập giao dịch từ file (import_csv), thêm mục chi mới / chọn mục dự phòng / đặt ngân sách tháng sau (edit_budget), muốn chuyển ngân sách nhưng chưa nói số tiền hay mục chi (reallocate). Đủ thông tin thì dùng propose_transactions, propose_transaction_edit hoặc propose_budget_change. Tool tự trả lời hướng dẫn.',
   schema: z.object({ action: z.enum(['add_transaction', 'reallocate', 'edit_budget', 'edit_transaction', 'import_csv']) }).strict(),
   run({ action }) {
     return { amounts: [], content: json({ ok: true }), final: { reply: APP_ACTION_REPLIES[action], cards: null, intent: 'financial_query' } };

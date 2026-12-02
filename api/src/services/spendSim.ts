@@ -161,7 +161,11 @@ function medians(hist: HistDay[], useHistory: boolean, rate: number, shares: [st
   const keys = [...new Set(hist.flatMap((h) => [...h.byCat.keys()]))];
   return {
     medianByWeekday: wds.map((wd) => med(hist.filter((h) => h.weekday === wd).map((h) => h.total))),
-    medianByWeekdayCat: Object.fromEntries(keys.map((k) => [k, wds.map((wd) => med(hist.filter((h) => h.weekday === wd).map((h) => h.byCat.get(k) ?? 0)))])),
+    // Theo danh mục dùng TRUNG BÌNH, không phải trung vị: mục chi thưa (mua sắm, giải trí vài lần một tháng) có trung vị
+    // theo thứ bằng 0, nên đường "mức chi thường lệ" của chúng nằm sát 0 dù các tháng trước có chi (Linh 02/12).
+    medianByWeekdayCat: Object.fromEntries(
+      keys.map((k) => [k, wds.map((wd) => round1k(mean(hist.filter((h) => h.weekday === wd).map((h) => h.byCat.get(k) ?? 0))))]),
+    ),
   };
 }
 
@@ -319,7 +323,7 @@ export function projectBudgets(
   const n = usable.length;
   const note =
     changed.length > 0
-      ? `Kỳ tới chưa đặt ngân sách, Ví ước theo chi thực tế ${n} kỳ gần nhất: ${changed.join(', ')}. Đặt hạn mức ở màn Ngân sách để dùng số của bạn.`
-      : `Kỳ tới chưa đặt ngân sách, Ví dùng tạm hạn mức kỳ này (khớp với chi thực tế ${n} kỳ gần nhất).`;
+      ? `Kỳ tới chưa đặt ngân sách, Ví ước theo chi thực tế ${n} kỳ gần nhất: ${changed.join(', ')}. Đặt ngân sách ở màn Ngân sách để dùng số của bạn.`
+      : `Kỳ tới chưa đặt ngân sách, Ví dùng tạm ngân sách tháng này (khớp với chi thực tế ${n} kỳ gần nhất).`;
   return { budgets, note };
 }

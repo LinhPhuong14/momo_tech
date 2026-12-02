@@ -89,6 +89,17 @@ function moneyIn(n: string): number | null {
   return v > 0 ? v : null;
 }
 
+/**
+ * Câu hỏi giải thích về kết quả đang xem, không mô tả thay đổi chi tiêu (Linh 02/12: đừng sinh kịch bản cho mọi câu).
+ * Có số tiền, phần trăm hoặc động từ thay đổi (bớt, tăng, mua, để dành…) thì vẫn là kịch bản.
+ */
+const QUESTION = /\b(giai thich|chi tiet|tai sao|vi sao|sao lai|la sao|nghia la (gi|sao)|cach tinh|tinh the nao|tinh sao|dua vao dau|dua tren gi|co chac|dung khong|hieu sao|y la gi|the nghia la|noi ro|cu the hon|ro hon)\b/;
+const CHANGE = /\b(bot|giam|cat|tang|them|mua|chi them|khong chi|nhin|de danh|tiet kiem|dat|doi|nang|ha|chuyen|cuoi tuan|moi tuan)\b|\d/;
+export function isExplainQuestion(text: string): boolean {
+  const n = normalizeVN(text);
+  return QUESTION.test(n) && !CHANGE.test(n);
+}
+
 export function parseScenarioRules(text: string, c: ScenarioContext): SimScenario {
   const s: SimScenario = {};
   const clauses = normalizeVN(text)

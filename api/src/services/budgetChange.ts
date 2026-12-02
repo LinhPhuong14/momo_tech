@@ -90,7 +90,7 @@ export function resolveBudgetCategory(ctx: FinanceContext, input: string): Categ
     all.find((c) => c.key === raw || normalizeVN(c.label) === n) ??
     all.find((c) => isDefaultCategory(c.key) && ALIASES[c.key].includes(n));
   if (!hit) {
-    throw new BudgetChangeError(`Không có danh mục "${raw}". Danh mục hiện có: ${all.map((c) => c.label).join(', ')}.`);
+    throw new BudgetChangeError(`Không có mục chi "${raw}". Mục chi hiện có: ${all.map((c) => c.label).join(', ')}.`);
   }
   return hit;
 }
@@ -116,23 +116,23 @@ function periodLabelOf(cycle: Cycle, month: string): string {
 /** Tính đề xuất (`id` rỗng, sealProposal điền); ném BudgetChangeError khi thay đổi không hợp lệ (câu báo dùng được ngay). */
 export function planBudgetChange(ctx: FinanceContext, changes: BudgetChangeInput[], now = new Date()): BudgetChangeProposal {
   if (changes.length === 0) throw new BudgetChangeError('Chưa có thay đổi nào.');
-  if (changes.length > MAX_CHANGES) throw new BudgetChangeError(`Mỗi lần đổi tối đa ${MAX_CHANGES} danh mục.`);
+  if (changes.length > MAX_CHANGES) throw new BudgetChangeError(`Mỗi lần đổi tối đa ${MAX_CHANGES} mục chi.`);
   const items: BudgetChangeItem[] = [];
   for (const ch of changes) {
     const c = resolveBudgetCategory(ctx, ch.category);
-    if (items.some((i) => i.key === c.key)) throw new BudgetChangeError(`${c.label} bị nhắc hai lần, mỗi danh mục chỉ một thay đổi.`);
+    if (items.some((i) => i.key === c.key)) throw new BudgetChangeError(`${c.label} bị nhắc hai lần, mỗi mục chi chỉ một thay đổi.`);
     const hasSet = ch.new_limit !== undefined && ch.new_limit !== null;
     const hasDelta = ch.change !== undefined && ch.change !== null && ch.change !== 0;
-    if (hasSet === hasDelta) throw new BudgetChangeError(`Cần đúng một trong hai: hạn mức mới hoặc số tiền tăng/giảm cho ${c.label}.`);
-    if (hasDelta && c.current === null && ch.change! < 0) throw new BudgetChangeError(`${c.label} chưa đặt hạn mức nên chưa giảm được.`);
+    if (hasSet === hasDelta) throw new BudgetChangeError(`Cần đúng một trong hai: ngân sách mới hoặc số tiền tăng/giảm cho ${c.label}.`);
+    if (hasDelta && c.current === null && ch.change! < 0) throw new BudgetChangeError(`${c.label} chưa đặt ngân sách nên chưa giảm được.`);
     const proposed = hasSet ? ch.new_limit! : (c.current ?? 0) + ch.change!;
     if (!Number.isInteger(proposed) || proposed <= 0) {
       throw new BudgetChangeError(
-        c.current !== null && hasDelta ? `Hạn mức ${c.label} hiện là ${formatVND(c.current)}, không giảm thêm ${formatVND(-ch.change!)} được.` : 'Hạn mức mới phải lớn hơn 0đ.',
+        c.current !== null && hasDelta ? `Ngân sách ${c.label} hiện là ${formatVND(c.current)}, không giảm thêm ${formatVND(-ch.change!)} được.` : 'Ngân sách mới phải lớn hơn 0đ.',
       );
     }
-    if (proposed > MAX_LIMIT) throw new BudgetChangeError(`Hạn mức tối đa là ${formatVND(MAX_LIMIT)}.`);
-    if (proposed < MIN_LIMIT) throw new BudgetChangeError(`Hạn mức mỗi danh mục tối thiểu ${formatVND(MIN_LIMIT)}.`);
+    if (proposed > MAX_LIMIT) throw new BudgetChangeError(`Ngân sách tối đa là ${formatVND(MAX_LIMIT)}.`);
+    if (proposed < MIN_LIMIT) throw new BudgetChangeError(`Ngân sách mỗi mục chi tối thiểu ${formatVND(MIN_LIMIT)}.`);
     if (proposed === c.current) continue;
     const remaining = proposed - c.spent;
     items.push({
@@ -148,7 +148,7 @@ export function planBudgetChange(ctx: FinanceContext, changes: BudgetChangeInput
   }
   if (items.length === 0) {
     const c = resolveBudgetCategory(ctx, changes[0]!.category);
-    throw new BudgetChangeError(`Hạn mức ${c.label} đã là ${formatVND(c.current ?? 0)} rồi, không cần đổi.`);
+    throw new BudgetChangeError(`Ngân sách ${c.label} đã là ${formatVND(c.current ?? 0)} rồi, không cần đổi.`);
   }
   if (isTransfer(items)) checkTransferSource(ctx, items);
   const delta = items.reduce((s, i) => s + i.proposed - (i.current ?? 0), 0);
@@ -180,10 +180,10 @@ function checkTransferSource(ctx: FinanceContext, items: BudgetChangeItem[]): vo
       .sort((a, b) => b.current! - b.spent - (a.current! - a.spent))
       .slice(0, 2)
       .map((c) => `${c.label} (còn dư ${formatVND(c.current! - c.spent)})`);
-    return ok.length ? ` Danh mục còn dư: ${ok.join(', ')}.` : '';
+    return ok.length ? ` Mục chi còn dư: ${ok.join(', ')}.` : '';
   };
   if (isFixedCost(from.key)) {
-    throw new BudgetChangeError(`Không lấy hạn mức từ ${from.label}: đây là chi cố định nên cần giữ nguyên.${others()}`);
+    throw new BudgetChangeError(`Không lấy ngân sách từ ${from.label}: đây là hóa đơn cố định nên cần giữ nguyên.${others()}`);
   }
   const free = Math.max(0, from.current! - from.spent);
   if (amount > free) {
@@ -191,7 +191,7 @@ function checkTransferSource(ctx: FinanceContext, items: BudgetChangeItem[]): vo
     throw new BudgetChangeError(
       free > 0
         ? `${from.label} chỉ còn dư ${formatVND(free)} (đã chi ${formatVND(from.spent)} / ${formatVND(from.current!)}). Chuyển ${formatVND(amount)} sẽ làm ${from.label} vượt ${formatVND(over)} ngay. Bạn chuyển tối đa ${formatVND(free)} nhé.${others()}`
-        : `${from.label} đã dùng hết hạn mức (đã chi ${formatVND(from.spent)} / ${formatVND(from.current!)}) nên không còn gì để chuyển.${others()}`,
+        : `${from.label} đã dùng hết ngân sách (đã chi ${formatVND(from.spent)} / ${formatVND(from.current!)}) nên không còn gì để chuyển.${others()}`,
     );
   }
 }
@@ -202,26 +202,26 @@ export function proposalReply(p: BudgetChangeProposal): string {
   if (p.transfer) {
     const from = p.items.find((i) => i.proposed < (i.current ?? 0))!;
     const to = p.items.find((i) => i.proposed > (i.current ?? 0))!;
-    return `Mình sẽ chuyển ${formatVND(from.current! - from.proposed)} hạn mức từ ${from.label} sang ${to.label}, tổng ngân sách giữ nguyên. ${ask}`;
+    return `Mình sẽ chuyển ${formatVND(from.current! - from.proposed)} ngân sách từ ${from.label} sang ${to.label}, tổng ngân sách giữ nguyên. ${ask}`;
   }
   if (p.items.length === 1) {
     const i = p.items[0]!;
-    const what = i.current === null ? `đặt hạn mức ${i.label} ${p.period_label} là ${formatVND(i.proposed)}` : `đổi hạn mức ${i.label} ${p.period_label} từ ${formatVND(i.current)} ${i.proposed > i.current ? 'lên' : 'xuống'} ${formatVND(i.proposed)}`;
+    const what = i.current === null ? `đặt ngân sách ${i.label} ${p.period_label} là ${formatVND(i.proposed)}` : `đổi ngân sách ${i.label} ${p.period_label} từ ${formatVND(i.current)} ${i.proposed > i.current ? 'lên' : 'xuống'} ${formatVND(i.proposed)}`;
     const after =
       i.remaining_after < 0
-        ? `Sau khi đổi, danh mục này vẫn vượt ${formatVND(-i.remaining_after)}.`
+        ? `Sau khi đổi, mục chi này vẫn vượt ${formatVND(-i.remaining_after)}.`
         : i.remaining_after === 0
-          ? 'Sau khi đổi, danh mục này vừa hết hạn mức.'
+          ? 'Sau khi đổi, mục chi này vừa hết ngân sách.'
           : p.days_left <= 1
-            ? `Sau khi đổi, bạn còn ${formatVND(i.remaining_after)} cho hôm nay, ngày cuối kỳ.`
-            : `Sau khi đổi, bạn còn ${formatVND(i.remaining_after)}, khoảng ${formatVND(i.per_day_after)} mỗi ngày trong ${p.days_left} ngày còn lại.`;
+            ? `Sau khi đổi, bạn còn ${formatVND(i.remaining_after)} cho hôm nay, ngày cuối tháng.`
+            : `Sau khi đổi, bạn còn ${formatVND(i.remaining_after)}, ${formatVND(i.per_day_after)} mỗi ngày trong ${p.days_left} ngày còn lại.`;
     return `Mình sẽ ${what}. ${after} ${ask}`;
   }
-  return `Mình sẽ đổi hạn mức ${p.items.length} danh mục ${p.period_label}, tổng ngân sách từ ${formatVND(p.total_current)} thành ${formatVND(p.total_proposed)}. ${ask}`;
+  return `Mình sẽ đổi ngân sách ${p.items.length} mục chi ${p.period_label}, tổng ngân sách từ ${formatVND(p.total_current)} thành ${formatVND(p.total_proposed)}. ${ask}`;
 }
 
 export const CANCELLED_REPLY = 'Đã huỷ, ngân sách giữ nguyên như cũ.';
-export const STALE_REPLY = 'Hạn mức vừa thay đổi sau khi mình đề xuất nên mình chưa áp dụng. Bạn nói lại thay đổi muốn làm, mình tính lại theo số mới nhé.';
+export const STALE_REPLY = 'Ngân sách vừa thay đổi sau khi mình đề xuất nên mình chưa áp dụng. Bạn nói lại thay đổi muốn làm, mình tính lại theo số mới nhé.';
 export const EXPIRED_REPLY = 'Đề xuất này đã hết hạn (sau 15 phút). Bạn nói lại thay đổi muốn làm, mình tính lại theo số mới nhé.';
 
 /** Phần của đề xuất cần để ghi: kỳ và từng thay đổi (hạn mức lúc đề xuất → hạn mức mới). */
@@ -389,16 +389,16 @@ function askCoverSource(ctx: FinanceContext, to: CategoryKey, amount: number): s
     .sort((a, b) => b.current! - b.spent - (a.current! - a.spent))
     .slice(0, 3);
   if (!free.length) {
-    return `Không danh mục nào còn dư để bù ${formatVND(amount)} cho ${target.label}. Nếu muốn tăng tổng ngân sách, bạn nói "Tăng ngân sách ${target.label.toLowerCase()} thêm ${formatVND(amount)}" nhé.`;
+    return `Không mục chi nào còn dư để bù ${formatVND(amount)} cho ${target.label}. Nếu muốn tăng tổng ngân sách, bạn nói "Tăng ngân sách ${target.label.toLowerCase()} thêm ${formatVND(amount)}" nhé.`;
   }
   const list = free.map((c) => `${c.label} (còn dư ${formatVND(c.current! - c.spent)})`).join(', ');
   const first = free[0]!;
-  return `Bạn muốn lấy ${formatVND(amount)} từ danh mục nào để bù cho ${target.label}? Còn dư: ${list}. Ví dụ: "Chuyển ${formatVND(Math.min(amount, first.current! - first.spent))} từ ${first.label.toLowerCase()} sang ${target.label.toLowerCase()}". Muốn tăng tổng ngân sách thì nói "Tăng ngân sách ${target.label.toLowerCase()} thêm ${formatVND(amount)}".`;
+  return `Bạn muốn lấy ${formatVND(amount)} từ mục chi nào để bù cho ${target.label}? Còn dư: ${list}. Ví dụ: "Chuyển ${formatVND(Math.min(amount, first.current! - first.spent))} từ ${first.label.toLowerCase()} sang ${target.label.toLowerCase()}". Muốn tăng tổng ngân sách thì nói "Tăng ngân sách ${target.label.toLowerCase()} thêm ${formatVND(amount)}".`;
 }
 
 /** Lệnh đổi ngân sách chưa đọc được: gợi ý cách nói để trợ lý soạn được bản xem trước. */
 export const BUDGET_COMMAND_HINT =
-  'Mình đổi được hạn mức kỳ này ngay trong chat. Bạn nói rõ danh mục và số tiền nhé, ví dụ "Đặt ngân sách ăn uống 3 triệu", "Tăng ngân sách giải trí thêm 200k" hoặc "Chuyển 200k từ mua sắm sang ăn uống". Mình cho xem trước, bạn xác nhận rồi mới áp dụng. Kỳ sau hay mục dự phòng thì bạn sửa ở Cài đặt → "Ngân sách tháng này".';
+  'Mình đổi được ngân sách tháng này ngay trong chat. Bạn nói rõ mục chi và số tiền nhé, ví dụ "Đặt ngân sách ăn uống 3 triệu", "Tăng ngân sách giải trí thêm 200k" hoặc "Chuyển 200k từ mua sắm sang ăn uống". Mình cho xem trước, bạn xác nhận rồi mới áp dụng. Kỳ sau hay mục dự phòng thì bạn sửa ở Cài đặt → "Ngân sách tháng này".';
 
 // ───────── Trả lời xác nhận bằng lời ─────────
 

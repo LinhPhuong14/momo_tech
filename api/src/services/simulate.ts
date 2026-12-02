@@ -62,12 +62,12 @@ export function simulateSpend(i: SimulateInput): SimulateSpendResponse {
   if (perDayBefore !== null && perDayAfter !== null && !fixed) {
     parts.push(
       flexAfter !== null && flexAfter < 0
-        ? `Chi tiêu linh hoạt cả kỳ sẽ vượt ${formatVND(-flexAfter)}, không còn mức chi mỗi ngày (trước đó ${formatVND(perDayBefore)}/ngày).`
+        ? `Chi tiêu cả tháng (không tính hóa đơn cố định) sẽ vượt ${formatVND(-flexAfter)}, không còn mức chi mỗi ngày (trước đó ${formatVND(perDayBefore)}/ngày).`
         : `Mỗi ngày còn chi được ${formatVND(perDayAfter)} (trước đó ${formatVND(perDayBefore)}).`,
     );
   }
-  if (breaks) parts.push(i.streak.count > 0 ? `Streak ${i.streak.count} ngày sẽ gãy vì hôm nay vượt mục tiêu ${formatVND(goal!)}.` : `Hôm nay sẽ vượt mục tiêu ngày ${formatVND(goal!)}.`);
-  else if (!fixed && goal !== null && todayAfter <= goal) parts.push('Streak vẫn giữ.');
+  if (breaks) parts.push(i.streak.count > 0 ? `Chuỗi ${i.streak.count} ngày liền sẽ đứt vì hôm nay vượt mức chi mỗi ngày ${formatVND(goal!)}.` : `Hôm nay sẽ vượt mức chi mỗi ngày ${formatVND(goal!)}.`);
+  else if (!fixed && goal !== null && todayAfter <= goal) parts.push('Chuỗi ngày vẫn giữ được.');
   if (realloc.suggestions[0]) parts.push(`Có thể lấy bù ${formatVND(realloc.suggestions[0].transferAmount)} từ ${realloc.suggestions[0].fromLabel}.`);
 
   return {

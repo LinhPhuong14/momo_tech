@@ -204,7 +204,7 @@ export async function parseDeterministic(text: string, env: CaptureEnv, notes: s
     }
     const qty = quantityOf(seg);
     const amount = qty && qty > 1 && unit * qty <= MAX_AMOUNT ? unit * qty : unit;
-    if (date && date < env.periodStart) notes.push(`Ngày ${ddmm(date)} thuộc kỳ trước, kỳ đó đã chốt sổ nên mình ghi ${quote(seg)} vào hôm nay.`);
+    if (date && date < env.periodStart) notes.push(`Ngày ${ddmm(date)} thuộc tháng trước, kỳ đó đã chốt sổ nên mình ghi ${quote(seg)} vào hôm nay.`);
     const { description, merchant } = describe(seg);
     const cat = await categorize({ merchant: merchant ?? undefined, description: seg.replace(/\d+/g, ' '), categories: env.categories, history: env.history });
     const category = cat.category ?? fallbackCategory(env);

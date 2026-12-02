@@ -735,8 +735,10 @@ interface Pt {
 }
 
 /**
- * Biểu đồ cộng dồn một đường liền: thực tế (xám) từ đầu kỳ tới hôm nay, nối tiếp dự báo (tím, nét đứt, dải 10–90%) từ
- * hôm nay tới cuối kỳ; đường mức chi thường lệ (nét chấm) và ngân sách (đỏ). Trục ngày theo lịch thật.
+ * Biểu đồ cộng dồn một đường liền (Linh 02/12): những ngày đã qua theo giờ Việt Nam là số đã chi thật, nét xám liền;
+ * từ hôm nay là dự báo Monte Carlo (400 lần chạy, `runSim`), nét hồng liền với dải 10–90%, nối thẳng từ điểm hôm nay của
+ * nét xám. Mức chi thường lệ (nét chấm) chỉ vẽ từ hôm nay trở đi, xuất phát từ số đã chi tới hôm nay ("cứ chi như mọi
+ * khi thì cuối tháng ra sao"); phần quá khứ đã có nét xám nên không vẽ chồng. Ngân sách là vạch đỏ. Trục ngày theo lịch thật.
  */
 function ForecastChart({
   series,
@@ -756,7 +758,9 @@ function ForecastChart({
   const H = 168;
   const P = { l: 4, r: 40, t: 10, b: 30 };
   if (series.length === 0) return null;
-  const max = Math.max(budget ?? 0, ...series.map((d) => d.high), ...bench.map((b) => b.cum), ...(ghost ?? [])) * 1.06 || 1;
+  const lastA = series.reduce((acc, d, i) => (d.actual ? i : acc), -1);
+  const benchTop = lastA >= 0 && bench.length ? series[lastA]!.mid + (bench.at(-1)!.cum - (bench[lastA]?.cum ?? 0)) : (bench.at(-1)?.cum ?? 0);
+  const max = Math.max(budget ?? 0, ...series.map((d) => d.high), benchTop, ...(ghost ?? [])) * 1.06 || 1;
   const n = series.length;
   const x = (i: number) => P.l + (i / Math.max(1, n - 1)) * (W - P.l - P.r);
   const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b);
@@ -776,7 +780,13 @@ function ForecastChart({
           .join('') +
         'Z'
       : '';
-  const benchPts = bench.map((b, i) => [x(i), y(b.cum)] as [number, number]);
+  // Mức chi thường lệ từ hôm nay: dời gốc về số đã chi tới hôm nay để nối liền với nét xám
+  const b0 = lastActual >= 0 ? (bench[lastActual]?.cum ?? 0) : 0;
+  const s0 = lastActual >= 0 ? series[lastActual]!.mid : 0;
+  const benchPts = bench
+    .map((b, i) => ({ b, i }))
+    .filter(({ i }) => i >= Math.max(0, lastActual))
+    .map(({ b, i }) => [x(i), y(s0 + (b.cum - b0))] as [number, number]);
   const last = series.at(-1)!;
   const ti = series.findIndex((d) => d.date === today);
   // Mốc ngày trên trục: đầu kỳ, mỗi tuần (Thứ hai), hôm nay, cuối kỳ.
@@ -808,7 +818,7 @@ function ForecastChart({
           strokeLinecap="round"
         />
       )}
-      {futPts.length > 1 && <path className="sim-morph" d={line(futPts)} fill="none" stroke="#A50064" strokeWidth={2.2} strokeDasharray="5 4" strokeLinecap="round" />}
+      {futPts.length > 1 && <path className="sim-morph" d={line(futPts)} fill="none" stroke="#A50064" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />}
       {ti >= 0 && (
         <g>
           <line x1={x(ti)} x2={x(ti)} y1={P.t} y2={H - P.b} stroke="#5A4752" strokeOpacity={0.3} strokeWidth={1} />

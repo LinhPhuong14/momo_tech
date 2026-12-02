@@ -43,7 +43,7 @@ describe('gợi ý chia ngân sách theo ngày (lỗi UAT 30/11)', () => {
     // tuỳ ngày chạy test (todayVN) số ngày tới chủ nhật là 1..7; với 1 ngày thì không chia
     for (const c of cards) expect(c.price_max).toBeLessThan(200_000);
     if (/mỗi ngày/.test(r.body.reply)) {
-      const per = Number(r.body.reply.match(/khoảng ([\d.]+)đ mỗi ngày/)![1]!.replace(/\./g, ''));
+      const per = Number(r.body.reply.match(/là ([\d.]+)đ mỗi ngày/)![1]!.replace(/\./g, ''));
       expect(cards.every((c: { price_max: number }) => c.price_max <= per)).toBe(true);
     }
   });

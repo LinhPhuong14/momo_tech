@@ -27,14 +27,16 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
   const [budgets, txns] = await Promise.all([repo.listBudgets(userId, cycle.of(today)), repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)]);
   const model = buildSimModel({ userId, today, cycle, budgets, txns, target: 'current' });
   const base = simSummary(model);
+  // Mốc dữ liệu mô phỏng dựa vào, nói rõ ngày thay cho "mấy ngày qua" (Linh 02/12: bỏ từ bất định)
+  const since = txns.filter((t) => !t.isIncome).reduce((m, t) => (t.date < m ? t.date : m), today);
   if (base.flexibleBudget === null) {
-    return { reply: 'Bạn chưa đặt ngân sách kỳ này nên Ví chưa dự báo được. Đặt hạn mức cho vài danh mục rồi hỏi lại nhé.', amounts: [] };
+    return { reply: 'Bạn chưa đặt ngân sách tháng này nên Ví chưa dự báo được. Đặt ngân sách cho vài mục chi rồi hỏi lại nhé.', amounts: [] };
   }
   // Câu đầu trả lời thẳng "đủ / chưa đủ"; không dùng "ngân sách linh hoạt", "khả năng giữ trong ngân sách" (QC 01/12, AG-010, AG-040)
   const verdict = (s: SimSummary) => {
     const left = s.savingsAmount ?? 0;
-    if (left < 0) return `vượt khoảng ${formatVND(-left)}`;
-    return `còn dư khoảng ${formatVND(left)}`;
+    if (left < 0) return `vượt ${formatVND(-left)}`;
+    return `còn dư ${formatVND(left)}`;
   };
   const chance = (p: number | null) => {
     if (p === null) return '';
@@ -48,7 +50,7 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
     const left = base.savingsAmount ?? 0;
     return {
       reply:
-        `${left < 0 ? 'Chưa đủ.' : 'Đủ.'} Nếu cứ chi như mấy ngày qua, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi khoảng ${formatVND(base.projectedSpend)}, ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(base)}.` +
+        `${left < 0 ? 'Chưa đủ.' : 'Đủ.'} Theo các khoản bạn đã chi từ ${ddmm(since)} tới nay, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi ${formatVND(base.projectedSpend)}, ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(base)}.` +
         chance(base.keepWithinProb) +
         (left < 0 ? ' Bạn muốn thử bớt chi ở màn Mô phỏng không?' : ''),
       amounts: [base.projectedSpend, base.flexibleBudget, Math.abs(base.savingsAmount ?? 0), base.spentSoFar],
@@ -66,7 +68,7 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
   const label = CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS] ?? 'Mua sắm';
   return {
     reply:
-      `Nếu chi thêm ${formatVND(amount)} cho ${label}, cuối kỳ bạn sẽ chi khoảng ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(withIt)}.` +
+      `Nếu chi thêm ${formatVND(amount)} cho ${label}, cuối tháng bạn sẽ chi ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(withIt)}.` +
       chance(withIt.keepWithinProb),
     amounts: [amount, withIt.projectedSpend, base.projectedSpend, Math.abs(withIt.savingsAmount ?? 0), base.flexibleBudget],
   };

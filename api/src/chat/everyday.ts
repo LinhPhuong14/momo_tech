@@ -13,9 +13,15 @@ import type { FinanceContext } from './context';
 
 const ABOUT: { re: RegExp; reply: string }[] = [
   {
-    re: /\b(han muc|ngan sach)\b.{0,12}\b(la gi|nghia la gi|la sao|nghia la sao|hieu the nao)\b/,
+    // Người dùng hỏi bằng từ khác trong bảng thuật ngữ: trả lời đúng nghĩa rồi nói tên Ví dùng (docs/THUAT_NGU.md)
+    re: /\bhan muc\b.{0,12}\b(la gi|nghia la gi|la sao|nghia la sao|hieu the nao)\b/,
     reply:
-      'Hạn mức là số tiền tối đa bạn định chi cho một mục trong kỳ lương, ví dụ Ăn uống 2.000.000đ. Chi gần hết thì Ví nhắc, chi quá thì Ví báo và gợi ý chuyển bớt tiền từ mục còn dư.',
+      'Hạn mức là số tiền tối đa bạn định chi cho một mục trong tháng, ví dụ Ăn uống 2.000.000đ; trong Ví gọi là ngân sách của mục đó. Chi gần hết thì Ví nhắc, chi quá thì Ví báo và gợi ý chuyển bớt tiền từ mục còn dư.',
+  },
+  {
+    re: /\bngan sach\b.{0,12}\b(la gi|nghia la gi|la sao|nghia la sao|hieu the nao)\b/,
+    reply:
+      'Ngân sách là số tiền bạn định chi trong tháng, chia cho từng mục chi, ví dụ Ăn uống 2.000.000đ. Chi gần hết thì Ví nhắc, chi quá thì Ví báo và gợi ý chuyển bớt tiền từ mục còn dư.',
   },
   {
     re: /\b(streak|chuoi ngay|chuoi)\b.{0,12}\b(la gi|nghia la gi|la sao|tinh the nao|tinh sao)\b/,
@@ -30,7 +36,7 @@ const ABOUT: { re: RegExp; reply: string }[] = [
   {
     re: /\b(lam sao|cach|lam the nao|the nao|o dau)\b.{0,12}\b(dat|doi|sua|chinh)\b.{0,6}\b(ngan sach|han muc)\b/,
     reply:
-      'Bạn nhắn kiểu "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn bấm xác nhận. Muốn đặt nhiều mục cùng lúc thì vào Cài đặt, mục "Ngân sách kỳ này".',
+      'Bạn nhắn kiểu "Đặt ngân sách ăn uống 3 triệu", mình cho xem trước rồi bạn bấm xác nhận. Muốn đặt nhiều mục cùng lúc thì vào Cài đặt, mục "Ngân sách tháng này".',
   },
   {
     re: /\b(nguoi that|nguoi hay may|nguoi hay bot|bot hay nguoi|la bot|la may|robot|chatbot|tu dong hay)\b/,
@@ -124,10 +130,24 @@ export function isPushback(message: string): boolean {
   return PUSHBACK.test(n) && !EDIT_HINT.test(n);
 }
 
-export function pushbackReply(ctx: FinanceContext): { reply: string; amounts: number[] } {
+/**
+ * Hai kiểu phản bác cần hai câu khác nhau (QC bắt bẻ AG-047/048): "nói sai rồi" → xin lỗi và hỏi số nào; "không tin con số"
+ * → nói con số đó gồm những gì (mục lớn nhất), để người dùng tự đối chiếu.
+ */
+const DISTRUST = /\b(khong tin|chang tin|vo ly|khong hop ly|so (nay )?sai)\b/;
+export function pushbackReply(ctx: FinanceContext, message = ''): { reply: string; amounts: number[] } {
+  const top = [...ctx.categories].filter((c) => c.spent > 0).sort((a, b) => b.spent - a.spent).slice(0, 2);
+  if (DISTRUST.test(normalizeVN(message)) && top.length > 0) {
+    const from = `${ctx.periodStart.slice(8, 10)}/${ctx.periodStart.slice(5, 7)}`;
+    const parts = top.map((c) => `${c.label} ${formatVND(c.spent)}`).join(', rồi ');
+    return {
+      reply: `Mình hiểu. ${formatVND(ctx.totalSpent)} là tổng các khoản bạn đã ghi từ ${from} tới nay, nhiều nhất là ${parts}. Bạn xem từng khoản ở Cài đặt, mục Lịch sử giao dịch; khoản nào ghi nhầm thì sửa hoặc xoá ở đó.`,
+      amounts: [ctx.totalSpent, ...top.map((c) => c.spent)],
+    };
+  }
   return {
-    reply: `Xin lỗi bạn. Con số Ví đưa ra là tổng các khoản chi bạn đã ghi trong kỳ này: đã chi ${formatVND(ctx.totalSpent)}. Bạn xem từng khoản ở Cài đặt, mục Lịch sử giao dịch; khoản nào ghi nhầm thì bấm vào để sửa hoặc xoá. Bạn thấy số nào chưa đúng?`,
-    amounts: [ctx.totalSpent],
+    reply: 'Xin lỗi bạn. Bạn thấy số nào chưa đúng? Bạn nói tên mục hoặc con số, mình chỉ cho bạn nó đến từ những khoản nào (từng khoản có ở Cài đặt, mục Lịch sử giao dịch).',
+    amounts: [],
   };
 }
 
@@ -148,7 +168,7 @@ export function splitAsk(message: string): { total: number; people: number } | n
 export function splitReply(s: { total: number; people: number }): { reply: string; amounts: number[] } {
   const each = Math.ceil(s.total / s.people / 1000) * 1000;
   return {
-    reply: `Chia ${formatVND(s.total)} cho ${s.people} người là khoảng ${formatVND(each)} mỗi người. Bạn vào Cài đặt, mục Chia tiền nhóm để tạo mã QR cho từng người, Ví tự đánh dấu khi tiền về. Phần của bạn thì ghi như một khoản chi bình thường.`,
+    reply: `Chia ${formatVND(s.total)} cho ${s.people} người là ${formatVND(each)} mỗi người. Bạn vào Cài đặt, mục Chia tiền nhóm để tạo mã QR cho từng người, Ví tự đánh dấu khi tiền về. Phần của bạn thì ghi như một khoản chi bình thường.`,
     amounts: [s.total, each],
   };
 }
@@ -197,7 +217,7 @@ export function adviceReply(ctx: FinanceContext): { reply: string; amounts: numb
   if (over) {
     const excess = -(over.remaining ?? 0);
     const src = bestSource(ctx, over.key);
-    if (!src) return { reply: `${over.label} đang vượt ${formatVND(excess)} và các mục khác không còn dư để bù. Từ giờ tới cuối kỳ bạn chi chậm lại ở ${over.label} nhé.`, amounts: [excess] };
+    if (!src) return { reply: `${over.label} đang vượt ${formatVND(excess)} và các mục khác không còn dư để bù. Từ giờ tới cuối tháng bạn chi chậm lại ở ${over.label} nhé.`, amounts: [excess] };
     const move = Math.min(excess, src.remaining ?? 0);
     return {
       reply: `${over.label} đang vượt ${formatVND(excess)}. Bạn có thể chuyển ${formatVND(move)} từ ${src.label} (còn dư ${formatVND(src.remaining ?? 0)}) sang để bù. Muốn vậy bạn nhắn "chuyển ${formatVND(move)} từ ${src.label.toLowerCase()} sang ${over.label.toLowerCase()}", mình cho xem trước rồi bạn xác nhận.`,
@@ -213,7 +233,7 @@ export function adviceReply(ctx: FinanceContext): { reply: string; amounts: numb
     };
   }
   return {
-    reply: `Mọi mục đang ổn. Tháng này bạn còn ${formatVND(ctx.totalRemaining)}. Bạn muốn xem mỗi ngày nên chi bao nhiêu, hay dự báo cuối kỳ?`,
+    reply: `Mọi mục đang ổn. Tháng này bạn còn ${formatVND(ctx.totalRemaining)}. Bạn muốn xem mỗi ngày nên chi bao nhiêu, hay dự báo cuối tháng?`,
     amounts: [ctx.totalRemaining],
   };
 }
@@ -224,7 +244,7 @@ export function tipsReply(ctx: FinanceContext): { reply: string; amounts: number
   if (!top) return { reply: 'Bạn thử mỗi tuần chọn 1 ngày không chi gì, và tự nấu vài bữa thay vì gọi đồ. Ghi vài khoản chi trước rồi mình gợi ý sát hơn nhé.', amounts: [] };
   const cut = Math.round((top.spent * 0.2) / 1000) * 1000;
   return {
-    reply: `Hai cách dễ làm: bớt khoảng 20% ở ${top.label} (kỳ này đã chi ${formatVND(top.spent)}, bớt 20% là để dành thêm khoảng ${formatVND(cut)}), hoặc mỗi tuần chọn 1 ngày không chi gì. Bạn muốn mình tính thử cách nào?`,
+    reply: `Hai cách dễ làm: bớt 20% ở ${top.label} (tháng này đã chi ${formatVND(top.spent)}, bớt 20% là để dành thêm ${formatVND(cut)}), hoặc mỗi tuần chọn 1 ngày không chi gì. Bạn muốn mình tính thử cách nào?`,
     amounts: [top.spent, cut],
   };
 }
@@ -259,15 +279,15 @@ export function whyReply(ctx: FinanceContext, lastAssistant: string | null): { r
     const rem = c.remaining ?? 0;
     return rem < 0
       ? {
-          reply: `${c.label} vượt vì kỳ này bạn đã chi ${formatVND(c.spent)}, trong khi hạn mức là ${formatVND(c.limit)}, nên lố ${formatVND(-rem)}. Bạn muốn xem các khoản ${c.label} tuần này không? Hỏi "${c.label.toLowerCase()} tuần này chi bao nhiêu" nhé.`,
+          reply: `${c.label} vượt vì tháng này bạn đã chi ${formatVND(c.spent)}, trong khi ngân sách là ${formatVND(c.limit)}, nên lố ${formatVND(-rem)}. Bạn muốn xem các khoản ${c.label} tuần này không? Hỏi "${c.label.toLowerCase()} tuần này chi bao nhiêu" nhé.`,
           amounts: [c.spent, c.limit, -rem],
         }
       : {
-          reply: `${c.label}: kỳ này bạn đã chi ${formatVND(c.spent)} trên hạn mức ${formatVND(c.limit)}, còn ${formatVND(rem)}. Mức mỗi ngày là phần còn lại chia đều cho ${ctx.daysLeft} ngày tới hết kỳ. Bạn thắc mắc chỗ nào thì nói mình nhé.`,
+          reply: `${c.label}: tháng này bạn đã chi ${formatVND(c.spent)} trên ngân sách ${formatVND(c.limit)}, còn ${formatVND(rem)}. Mức mỗi ngày là phần còn lại chia đều cho ${ctx.daysLeft} ngày tới hết tháng. Bạn thắc mắc chỗ nào thì nói mình nhé.`,
           amounts: [c.spent, c.limit, rem],
         };
   }
-  return { reply: 'Bạn đang hỏi về con số nào ạ? Bạn nói rõ, ví dụ "vì sao ăn uống vượt", mình giải thích từng bước.', amounts: [] };
+  return { reply: 'Bạn muốn mình giải thích điều gì: con số nào, hay lời gợi ý nào? Bạn nói rõ, ví dụ "vì sao ăn uống vượt", mình giải thích ngay.', amounts: [] };
 }
 
 // ───────── "Muốn tiết kiệm 1 triệu tháng này" ─────────

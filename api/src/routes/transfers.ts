@@ -70,7 +70,10 @@ type Recent = { at: number; sig: string; time: string; blocked?: boolean };
 const vnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
 
 function nowHHMM(): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+  return nowHHMMAt(Date.now());
+}
+function nowHHMMAt(ms: number): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
 }
 
 export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGateway): Router {
@@ -205,15 +208,29 @@ export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGatew
       throw new HttpError(409, 'risk_check', 'Khoản này khác hẳn cách bạn thường chuyển. Trả lời nhanh vài câu của Ví trước khi chuyển nhé.');
     if (b.risk_checked && c.risk.level !== 'none') req.log?.info({ scamCheck: { level: c.risk.level, proceeded: true } }, 'scam_check_proceeded');
     const income = b.direction === 'in';
-    if (income !== isIncomeLabel(b.label as TransferLabelKey)) throw new HttpError(400, 'invalid_label', income ? 'Khoản nhận cần nhãn thu.' : 'Khoản chuyển cần danh mục chi.');
-    if (!income && !c.categories.some((x) => x.key === b.label)) throw new HttpError(400, 'invalid_label', 'Danh mục không tồn tại.');
+    if (income !== isIncomeLabel(b.label as TransferLabelKey)) throw new HttpError(400, 'invalid_label', income ? 'Khoản nhận cần nhãn thu.' : 'Khoản chuyển cần mục chi.');
+    if (!income && !c.categories.some((x) => x.key === b.label)) throw new HttpError(400, 'invalid_label', 'Mục chi không tồn tại.');
     const now = Date.now();
     const recent = recentOf(userId, now);
     // Đếm mọi lần thử (kể cả lệnh bị chặn trùng) để gửi dồn liên tục cũng chạm giới hạn tốc độ.
     if (recent.filter((x) => now - x.at < 60_000).length >= MAX_PER_MINUTE)
       throw new HttpError(429, 'too_many_transfers', `Bạn vừa tạo ${MAX_PER_MINUTE} lệnh trong một phút. Đợi một chút rồi thử lại nhé.`);
     const sig = `${b.direction}|${c.counterpartyKey}|${b.amount}|${b.note}`;
-    const dup = recent.find((x) => x.sig === sig && !x.blocked && now - x.at < DUPLICATE_WINDOW_MS);
+    // Bộ nhớ tiến trình chỉ thấy lệnh trên cùng một instance; trên serverless hai lệnh cách 1 giây có thể rơi vào hai instance
+    // (QC bắt bẻ: cả hai đều 201). Đối chiếu thêm với khoản đã ghi trong DB theo thời điểm tạo.
+    const stored = c.history.find(
+      (t) =>
+        t.date === c.today &&
+        t.isIncome === income &&
+        t.merchant === c.counterpartyKey &&
+        t.amount === b.amount &&
+        (t.description ?? '') === b.note &&
+        t.createdAt !== undefined &&
+        now - Date.parse(t.createdAt) < DUPLICATE_WINDOW_MS,
+    );
+    const dup =
+      recent.find((x) => x.sig === sig && !x.blocked && now - x.at < DUPLICATE_WINDOW_MS) ??
+      (stored ? { at: Date.parse(stored.createdAt!), sig, time: nowHHMMAt(Date.parse(stored.createdAt!)) } : undefined);
     if (dup && !b.confirm_duplicate) {
       recent.push({ at: now, sig, time: nowHHMM(), blocked: true });
       throw new HttpError(
@@ -232,7 +249,7 @@ export function transfersRouter(repo: Repo, auth: RequestHandler, llm?: LlmGatew
           400,
           'daily_limit',
           left > 0
-            ? `Hạn mức chuyển mỗi ngày là ${vnd(DAILY_OUT_LIMIT)}. Hôm nay bạn còn chuyển được ${vnd(left)}.`
+            ? `Ngân sách chuyển mỗi ngày là ${vnd(DAILY_OUT_LIMIT)}. Hôm nay bạn còn chuyển được ${vnd(left)}.`
             : `Hôm nay bạn đã dùng hết hạn mức chuyển ${vnd(DAILY_OUT_LIMIT)}. Mai thử lại nhé.`,
         );
       }

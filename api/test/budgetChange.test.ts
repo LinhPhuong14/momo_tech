@@ -84,7 +84,7 @@ describe('planBudgetChange: số do code tính', () => {
   it.each([
     [[{ category: 'shopping', change: -100_000_000 }], /không giảm thêm/],
     [[{ category: 'food', new_limit: 0 }], /lớn hơn 0/],
-    [[{ category: 'du lịch', new_limit: 1_000_000 }], /Không có danh mục/],
+    [[{ category: 'du lịch', new_limit: 1_000_000 }], /Không có mục chi/],
     [[{ category: 'food', new_limit: 1_000_000, change: 100_000 }], /đúng một/],
     [[{ category: 'food' }], /đúng một/],
     [[{ category: 'food', change: 100_000 }, { category: 'Ăn uống', change: 50_000 }], /hai lần/],
@@ -292,7 +292,7 @@ describe('[R4-279/281] chuyển hạn mức qua chat dùng cùng quy tắc ngu�
     expect(msg).toContain(`chỉ còn dư ${free.toLocaleString('vi-VN')}đ`);
     expect(msg).toContain('vượt');
     expect(msg).toContain('tối đa');
-    expect(msg).toMatch(/Danh mục còn dư: /);
+    expect(msg).toMatch(/Mục chi còn dư: /);
     expect(msg).not.toContain('Hóa đơn');
   });
 
@@ -301,7 +301,7 @@ describe('[R4-279/281] chuyển hạn mức qua chat dùng cùng quy tắc ngu�
     const free = shop.limit! - shop.spent;
     expect(planBudgetChange(ctx, [{ category: 'shopping', change: -free }, { category: 'food', change: free }]).transfer).toBe(true);
     expect(() => planBudgetChange(ctx, [{ category: 'shopping', change: -(free + 1000) }, { category: 'food', change: free + 1000 }])).toThrow(BudgetChangeError);
-    expect(() => planBudgetChange(ctx, [{ category: 'bills', change: -10_000 }, { category: 'food', change: 10_000 }])).toThrow(/chi cố định/);
+    expect(() => planBudgetChange(ctx, [{ category: 'bills', change: -10_000 }, { category: 'food', change: 10_000 }])).toThrow(/hóa đơn cố định/);
   });
 
   it('qua chat: "Chuyển 1 triệu từ mua sắm sang ăn uống" không có bảng xác nhận', async () => {
@@ -317,13 +317,13 @@ describe('[R4-290] "bù X cho Y" không tự tăng tổng ngân sách (QC vòng 
     const r = parseBudgetCommand('Bù 150k cho ăn uống', ctx);
     expect(r.ok).toBe(false);
     const reply = (r as { reply?: string }).reply!;
-    expect(reply).toContain('lấy 150.000đ từ danh mục nào');
+    expect(reply).toContain('lấy 150.000đ từ mục chi nào');
     expect(reply).toMatch(/Còn dư: /);
     expect(reply).not.toContain('Hóa đơn');
     const app = createApp({ cfg: loadConfig() }).app;
     const chat = (await request(app).post('/api/chat').set(H).send({ message: 'Bù 150k cho ăn uống', session_id: 'bu' }).expect(200)).body as ChatResponse;
     expect(chat.budget_change ?? null).toBeNull();
-    expect(chat.reply).toContain('từ danh mục nào');
+    expect(chat.reply).toContain('từ mục chi nào');
   });
   it('có nguồn: thành chuyển hạn mức, tổng giữ nguyên', () => {
     expect(parseBudgetCommand('bù 100k cho ăn uống từ giải trí', ctx)).toEqual({

@@ -27,7 +27,7 @@ describe('trợ lý: đầu tư, nếu-thì, dự báo', () => {
     expect(r.intent).toBe('financial_query');
     expect(r.recommendation_cards).toBeNull();
     expect(r.reply).toContain('Nếu chi thêm 500.000đ cho Mua sắm');
-    const proj = r.reply.match(/cuối kỳ bạn sẽ chi khoảng ([\d.]+)đ \(thay vì ([\d.]+)đ\)/);
+    const proj = r.reply.match(/cuối tháng bạn sẽ chi ([\d.]+)đ \(thay vì ([\d.]+)đ\)/);
     expect(proj).not.toBeNull();
     // Khoản đang tính phải làm dự báo tăng (trước đây đặt vào hôm nay nên bị mô phỏng bỏ qua: "X (thay vì X)")
     const n = (x: string) => Number(x.replace(/\./g, ''));
@@ -37,7 +37,7 @@ describe('trợ lý: đầu tư, nếu-thì, dự báo', () => {
   it.each(['Dự báo cuối tháng?', 'du bao cuoi thang', 'Cứ chi thế này thì cuối tháng có vượt không?'])('[CHAT-forecast] trả chi dự kiến cuối kỳ, không phải số dư tĩnh: %s', async (m) => {
     const r = await chat(m);
     expect(r.intent).toBe('financial_query');
-    expect(r.reply).toMatch(/^(Đủ|Chưa đủ)\. .*bạn sẽ chi khoảng [\d.]+đ, ngân sách là [\d.]+đ/);
+    expect(r.reply).toMatch(/^(Đủ|Chưa đủ)\. .*bạn sẽ chi [\d.]+đ, ngân sách là [\d.]+đ/);
     expect(r.reply).not.toMatch(/linh hoạt|khả năng giữ/i);
   });
 });

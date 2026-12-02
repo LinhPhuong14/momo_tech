@@ -107,15 +107,15 @@ function reasonFor(
   const cur = b.limit ?? 0;
   const delta = x.target - cur;
   if (Math.abs(delta) < 10_000) return null;
-  const ky = n === 1 ? 'kỳ gần nhất' : `${n} kỳ gần nhất`;
-  const usual = `${ky} bạn thường chi khoảng ${formatVND(x.avgSpent)}`;
+  const ky = n === 1 ? 'tháng gần nhất' : `${n} tháng gần nhất`;
+  const usual = `${ky} bạn thường chi ${formatVND(x.avgSpent)}`;
   if (delta > 0) {
-    if (x.inPeriods >= 2) return `Tăng ${formatVND(delta)} vì ${x.inPeriods} kỳ liền bạn đều phải lấy bù cho danh mục này.`;
-    return `Tăng ${formatVND(delta)}: ${usual}, hạn mức đang ${formatVND(cur)} nên dễ vượt.`;
+    if (x.inPeriods >= 2) return `Tăng ${formatVND(delta)} vì ${x.inPeriods} kỳ liền bạn đều phải lấy bù cho mục chi này.`;
+    return `Tăng ${formatVND(delta)}: ${usual}, ngân sách đang ${formatVND(cur)} nên dễ vượt.`;
   }
   const cut = x.cutFor.length ? ` Phần giảm dùng để bù cho ${x.cutFor.join(' và ')}.` : '';
   if (x.outPeriods >= 2) return `Giảm ${formatVND(-delta)} vì ${x.outPeriods} kỳ liền bạn đều lấy bù từ đây.${cut}`;
-  return `Giảm ${formatVND(-delta)}: ${usual}, thấp hơn hạn mức ${formatVND(cur)}.${cut}`;
+  return `Giảm ${formatVND(-delta)}: ${usual}, thấp hơn ngân sách ${formatVND(cur)}.${cut}`;
 }
 
 // ───────── Mô phỏng mục tiêu tiết kiệm ─────────
@@ -191,7 +191,7 @@ export function planSavings(target: number, months: number, cats: SavingsCategor
     cuts,
     monthlySaving: saved,
     feasible: saved >= perMonth,
-    note: saved >= perMonth ? how : `Chỉ để dành được ${formatVND(saved)} mỗi kỳ nếu không cắt quá ${Math.round(MAX_CUT_SHARE * 100)}% mỗi danh mục; cần kéo dài thời gian hoặc giảm mục tiêu.`,
+    note: saved >= perMonth ? how : `Chỉ để dành được ${formatVND(saved)} mỗi kỳ nếu không cắt quá ${Math.round(MAX_CUT_SHARE * 100)}% mỗi mục chi; cần kéo dài thời gian hoặc giảm mục tiêu.`,
   });
   return {
     target,
@@ -200,8 +200,8 @@ export function planSavings(target: number, months: number, cats: SavingsCategor
     flexibleTotal,
     options: [
       opt('low_priority_first', 'Cắt từ mục dự phòng trước', a.cuts, a.saved, 'Cắt trước ở các mục bạn chọn làm dự phòng, giữ nguyên mục khác.'),
-      opt('proportional', 'Chia đều theo hạn mức', prop, propSaved, 'Mỗi danh mục bớt một phần tương ứng hạn mức, không danh mục nào bị cắt mạnh.'),
-      opt('slack_first', 'Dùng phần dư thường có', s.cuts, s.saved, 'Cắt trước ở danh mục mà bạn thường chi không hết.'),
+      opt('proportional', 'Chia đều theo ngân sách', prop, propSaved, 'Mỗi mục chi bớt một phần tương ứng ngân sách, không mục chi nào bị cắt mạnh.'),
+      opt('slack_first', 'Dùng phần dư thường có', s.cuts, s.saved, 'Cắt trước ở mục chi mà bạn thường chi không hết.'),
     ],
   };
 }

@@ -1,4 +1,4 @@
-import { CHAT_MAX_TURNS, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type MemoryChangeStatus, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
+import { CHAT_MAX_TURNS, formatVND, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type MemoryChangeStatus, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
 import { adviceFast, fastReply, routeMessage } from '../agent/router';
 import { availableTools } from '../agent/tools';
@@ -6,12 +6,14 @@ import { selectTools } from '../agent/toolSelect';
 import { addressFromHistory, addressOf, isAdvice, isWhy, whyReply, withAddress } from './everyday';
 import { detectSimAsk, simReply } from './simReply';
 import { detectTimeAsk, timeReply } from './timeReply';
+import { isTodayStreakAsk, todayStreakReply } from './streakReply';
+import { classifyVoice } from '../services/voiceIntent';
 import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
 import type { Repo } from '../data/types';
 import { answerFinancial } from '../llm/answer';
 import { LlmGateway } from '../llm/gateway';
-import { classifyIntent, isQuickReply } from '../llm/intent';
+import { classifyHeuristic, classifyIntent, isQuickReply } from '../llm/intent';
 import { LIMIT_REPLY, OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { buildFinanceContext, type FinanceContext } from './context';
@@ -42,6 +44,7 @@ import {
   TX_STALE_REPLY,
   txCancelledReply,
   TxChangeError,
+  type SealedTx,
   type TxStaleReason,
 } from '../services/txChange';
 import {
@@ -182,9 +185,24 @@ export async function resolveMemoryChange(
   }
 }
 
+/** "xoá giùm khoản đó", "bỏ khoản vừa rồi", "huỷ cái đó đi": nói về khoản vừa đề xuất. */
+const DROP_PENDING = /\b(xoa|bo|huy|khong ghi|dung ghi)\b.{0,25}\b(do|vua roi|vua xong|vua nay|nay|kia|luon|di)\b|^(xoa|bo|huy)( di| luon| giup| gium| dum)*$/;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "khoản "Ăn phở" 50.000đ" hoặc "khoản Ăn uống 45.000đ" (mô tả trống), "2 khoản 95.000đ" khi thẻ có nhiều khoản. */
+function pendingLabel(sealed: SealedTx, ctx: FinanceContext): string {
+  const total = sealed.items.reduce((s, i) => s + i[0], 0);
+  if (sealed.items.length > 1) return `${sealed.items.length} khoản ${formatVND(total)} vừa rồi`;
+  const [amount, category, , description] = sealed.items[0]!;
+  const label = ctx.categories.find((c) => c.key === category)?.label ?? category;
+  return description ? `khoản "${description}" ${formatVND(amount)}` : `khoản ${label} ${formatVND(amount)}`;
+}
+
 export interface ChatOptions {
   /** Mã đề xuất đang mở ở tin trả lời ngay trước (web gửi kèm): câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
   pendingProposalId?: string;
+  /** Câu đến từ micro (nhận dạng giọng nói): phân loại ý định trước khi định tuyến (services/voiceIntent). */
+  voice?: boolean;
 }
 
 /**
@@ -203,8 +221,8 @@ const FAST_STEPS: Partial<Record<string, string[]>> = {
   recommendation: ['Ví đang đọc câu hỏi…', 'Đang tìm chỗ chi hợp túi tiền…', 'Đang so với ngân sách còn lại…'],
   meal_plan: ['Ví đang đọc câu hỏi…', 'Đang chia ngân sách cho ba bữa…', 'Đang chọn món cho từng bữa…'],
   write_action: ['Ví đang đọc câu hỏi…', 'Đang xem cách làm trong app…'],
-  budget_change: ['Ví đang đọc câu hỏi…', 'Đang xem ngân sách các danh mục…', 'Đang soạn đề xuất đổi ngân sách…'],
-  capture: ['Ví đang đọc khoản chi…', 'Đang xếp vào danh mục…', 'Đang soạn bảng để bạn xem lại…'],
+  budget_change: ['Ví đang đọc câu hỏi…', 'Đang xem ngân sách các mục chi…', 'Đang soạn đề xuất đổi ngân sách…'],
+  capture: ['Ví đang đọc khoản chi…', 'Đang xếp vào mục chi…', 'Đang soạn bảng để bạn xem lại…'],
   tx_edit: ['Ví đang đọc yêu cầu…', 'Đang tìm khoản chi…', 'Đang soạn bản xem trước…'],
   memory: ['Ví đang đọc yêu cầu…', 'Đang xem những điều Ví đang nhớ…'],
   out_of_scope: ['Ví đang đọc câu hỏi…'],
@@ -228,6 +246,7 @@ export async function handleChat(
   }
 
   let out: ChatResult;
+  let pendingNote: string | null = null;
   let fallbackDetail: unknown;
   const started = Date.now();
   const useAgent = deps.agent !== undefined && deps.llm.providerName !== 'mock' && !isQuickReply(message);
@@ -271,6 +290,8 @@ export async function handleChat(
     // Router: câu không cần function calling (chào, lệnh ghi, đổi ngân sách đọc được, gợi ý rõ ràng, ngoài phạm vi) →
     // trả lời ngay, không gọi LLM.
     const asksCoins = !isQuickReply(message) && COINS_ASK.test(normalizeVN(message)) && routeKind !== 'care';
+    // "Làm sao để đạt streak hôm nay": số của chính hôm nay và một việc làm ngay (nút hỏi nhanh ở Thử thách tuần)
+    const asksStreakToday = !isQuickReply(message) && routeKind !== 'care' && isTodayStreakAsk(message);
     const fast = isQuickReply(message) || asksCoins ? null : fastReply(message, session.history, ctx, { agent: useAgent });
     // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
     const simAsk = fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message);
@@ -303,7 +324,42 @@ export async function handleChat(
       }
       return runPipeline(llm, ctx, message, session.history);
     };
-    if (routeKind === 'memory') {
+    // Thẻ ghi khoản chi còn chờ Lưu ở tin trước (QC 01/12 bắt bẻ, AG-020/039): "xoá giùm khoản đó" là bỏ thẻ đó, và câu hỏi
+    // số liệu được nhắc rằng khoản đó chưa tính.
+    const pendingAdd = pendingId && isTxProposalId(pendingId) && !answer ? openTx(proposalSecret(deps), userId, pendingId) : null;
+    const pendingName = pendingAdd?.kind === 'add' ? pendingLabel(pendingAdd, ctx) : null;
+    pendingNote = pendingName ? `${cap(pendingName)} đang chờ bạn bấm Lưu nên chưa tính vào số trên.` : null;
+    // Câu nói qua micro mà luật định tuyến hiểu khác bộ phân loại giọng nói (vd "tai nghe hai triệu" thiếu chữ "vừa"): theo
+    // bộ phân loại khi nó chắc chắn (Linh 02/12: phân biệt ý định với nhận diện sản phẩm cho câu nói).
+    const voice = opts.voice && !isQuickReply(message) && !pendingId ? await classifyVoice(deps.llm, message) : null;
+    const voiceRoute =
+      voice && voice.confident
+        ? voice.intent === 'capture' && routeKind !== 'capture' && routeKind !== 'tx_edit'
+          ? 'capture'
+          : voice.intent === 'whatif' && voice.amount !== null && !simAsk
+            ? 'whatif'
+            : voice.intent === 'search' && routeKind !== 'recommendation'
+              ? 'search'
+              : null
+        : null;
+    if (voiceRoute === 'capture') {
+      for (const t of FAST_STEPS.capture ?? []) status(t);
+      const plan = await planCapture(deps.repo, userId, ctx, message, deps.llm);
+      out = { reply: plan.reply, intent: 'financial_query', recommendation_cards: null, tx_change: plan.proposal ?? null, debug: { mode: 'fast', route: 'voice_capture', usedLlm: voice!.source === 'llm' } };
+    } else if (voiceRoute === 'whatif') {
+      status('Đang mô phỏng khoản chi này tới cuối tháng…');
+      const s = await simReply(deps.repo, userId, 'whatif', message);
+      out = { reply: s.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'voice_whatif', usedLlm: voice!.source === 'llm' } };
+    } else if (voiceRoute === 'search') {
+      const h = classifyHeuristic(message);
+      const q = voice!.product?.match?.name ?? voice!.product?.text ?? message;
+      const r = recommendationReply(ctx, { ...h, intent: 'recommendation_query', maxBudget: h.maxBudget ?? voice!.amount, source: 'heuristic' }, q);
+      out = { reply: r.reply, intent: 'recommendation_query', recommendation_cards: r.cards.length > 0 ? r.cards : null, debug: { mode: 'fast', route: 'voice_search', usedLlm: voice!.source === 'llm' } };
+    } else if (asksStreakToday) {
+      status('Đang xem mức chi hôm nay…');
+      const t = await todayStreakReply(deps.repo, userId, ctx);
+      out = { reply: t.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'streak_today', usedLlm: false } };
+    } else if (routeKind === 'memory') {
       // Nhờ nhớ / quên / hỏi Ví đang nhớ gì: code soạn thẻ; chỉ lưu khi người dùng bấm Lưu hoặc trả lời đồng ý.
       for (const t of FAST_STEPS.memory ?? []) status(t);
       const plan = await planMemoryCommand(deps.repo, userId, parseMemoryCommand(message)!);
@@ -314,6 +370,15 @@ export async function handleChat(
         memory_change: plan.proposal ?? null,
         debug: { mode: 'fast', route: 'memory', usedLlm: false },
       };
+    } else if (pendingName && routeKind === 'tx_edit' && DROP_PENDING.test(normalizeVN(message))) {
+      out = {
+        reply: `${cap(pendingName)} chưa được lưu nên mình bỏ luôn, không ghi gì cả.`,
+        intent: 'financial_query',
+        recommendation_cards: null,
+        tx_change_result: { proposal_id: pendingId!, status: 'cancelled' },
+        debug: { mode: 'fast', route: 'tx_drop_pending', usedLlm: false },
+      };
+      pendingNote = null;
     } else if (routeKind === 'capture' || routeKind === 'tx_edit') {
       // Ghi / sửa / xoá khoản chi: code đọc câu và soạn thẻ xem trước; chỉ ghi khi người dùng bấm hoặc trả lời đồng ý.
       for (const t of FAST_STEPS[routeKind] ?? []) status(t);
@@ -347,7 +412,7 @@ export async function handleChat(
       };
     } else if (simAsk) {
       status('Ví đang đọc câu hỏi…');
-      status(simAsk === 'whatif' ? 'Đang mô phỏng khoản chi này tới cuối kỳ…' : 'Đang mô phỏng chi tiêu tới cuối kỳ…');
+      status(simAsk === 'whatif' ? 'Đang mô phỏng khoản chi này tới cuối tháng…' : 'Đang mô phỏng chi tiêu tới cuối tháng…');
       const s = await simReply(deps.repo, userId, simAsk, message);
       out = { reply: s.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: simAsk, usedLlm: false } };
     } else if (fast) {
@@ -401,6 +466,9 @@ export async function handleChat(
     }
   }
 
+  if (pendingNote && !out.tx_change && !out.tx_change_result && !out.budget_change && /\d\.\d{3}đ/.test(out.reply)) {
+    out.reply = `${out.reply} ${pendingNote}`;
+  }
   // Người dùng tự xưng chú/cô/bác: câu do code soạn gọi lại đúng như vậy (QC 01/12, AG-015). Câu của agent đã được dặn
   // trong prompt và có thể đã phát trực tiếp từng chữ, nên không sửa sau.
   if ((out.debug as { mode?: string }).mode !== 'agent') out.reply = withAddress(out.reply, addressOf(message) ?? addressFromHistory(session.history));

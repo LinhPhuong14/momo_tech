@@ -589,6 +589,18 @@ export interface ChatRequest {
   session_id: string;
   /** Mã đề xuất (đổi ngân sách hoặc khoản chi) còn mở ở tin trả lời ngay trước: câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
   pending_proposal_id?: string;
+  /** Câu đến từ micro (nhận dạng giọng nói): máy chủ phân loại ý định trước khi định tuyến. */
+  voice?: boolean;
+}
+
+/** POST /api/voice/intent {text}: câu nói qua micro là ghi chi, tính thử, tìm món, hỏi số liệu hay đổi hạn mức; kèm món nhận ra. */
+export interface VoiceIntentResponse {
+  intent: 'capture' | 'whatif' | 'search' | 'question' | 'budget_change';
+  amount: number | null;
+  product: { text: string; match: { id: string; name: string; category: string; type: string } | null } | null;
+  /** false: câu mơ hồ và model không trả lời kịp, intent là đoán theo luật. */
+  confident: boolean;
+  source: 'rule' | 'llm';
 }
 
 export interface ChatResponse {
@@ -1288,6 +1300,45 @@ export interface DailyReport {
   momo_txns: number;
   line: string;
 }
+/** GET /api/streak/today-tip: thẻ "Làm sao giữ chuỗi hôm nay" ở Thử thách tuần (gọi mỗi ngày, mỗi lần mở màn). */
+export interface StreakTodayTip {
+  date: string;
+  /** Mức chi linh hoạt hôm nay; null = chưa có ngân sách. */
+  goal: number | null;
+  spent: number;
+  /** goal − spent (âm = đã quá mức); null khi chưa có mức. */
+  left: number | null;
+  status: 'on_track' | 'at_limit' | 'over' | 'no_goal';
+  /** Dòng chính của thẻ, vd "Còn 120.000đ để giữ chuỗi hôm nay". */
+  headline: string;
+  /** 1–2 việc làm ngay. */
+  tips: string[];
+  /** Số ngày liền đã giữ trước hôm nay. */
+  streak_days: number;
+  tomorrow_goal: number | null;
+  /** Câu hỏi gửi sẵn cho trợ lý khi bấm "Hỏi thêm trợ lý". */
+  ask: string;
+}
+/** Một ngày đã qua trong trang Báo cáo từng ngày (GET /api/reports/daily?days=30, mới nhất trước, không có hôm nay). */
+export interface DailyReportDay {
+  date: string;
+  /** Mức chi linh hoạt của ngày (cùng bộ máy với Thử thách tuần); null = kỳ đó chưa có ngân sách. */
+  goal: number | null;
+  /** Đã chi linh hoạt (không tính hóa đơn cố định). */
+  spent: number;
+  status: 'kept' | 'over' | 'no_spend' | 'no_goal';
+  line: string;
+  /** Ví dụ minh hoạ từ ưu đãi mẫu: trả bằng MoMo có thể bớt bao nhiêu. */
+  momo_savings: number;
+  momo_txns: number;
+}
+export interface DailyReportsResponse {
+  days: DailyReportDay[];
+  /** Số ngày giữ được mức trong khoảng trả về. */
+  kept_days: number;
+  /** Số ngày liền giữ được mức tính từ hôm qua lùi lại. */
+  streak: number;
+}
 /** POST /api/week (body: các khoản chi sắp tới từ màn Mô phỏng). */
 export interface WeekPlanRequest {
   planned?: { date: string; amount: number; label: string }[];
@@ -1422,6 +1473,11 @@ export interface ScenarioParseResponse {
   /** Các ý Ví hiểu được, do code ghép từ kịch bản (để người dùng kiểm tra). */
   understood: string[];
   source: 'llm' | 'rule';
+  /**
+   * 'question': câu hỏi giải thích ("giải thích chi tiết", "sao lại vượt"), không phải kịch bản: scenario rỗng, web giải thích
+   * kết quả đang xem thay vì tạo kịch bản mới (Linh 02/12). Thiếu = 'scenario' (bản cũ).
+   */
+  intent?: 'scenario' | 'question';
 }
 export interface ScenarioOutcome {
   projected: number;
@@ -1435,6 +1491,11 @@ export interface ScenarioExplainRequest {
   scenario: ScenarioOutcome;
   /** Mô tả các thay đổi, vd "Ăn uống −20%", "Mua sắm 2.000.000đ ngày 15/12". */
   changes: string[];
+  /**
+   * Người dùng hỏi giải thích chi tiết (simulate/parse trả intent 'question'): web gửi kèm số của kịch bản đang xem để Ví
+   * nói rõ đã chi bao nhiêu, còn mấy ngày, mục nào kéo vượt (Linh 02/12). Thiếu = câu nhận xét ngắn như cũ.
+   */
+  detail?: { spent_so_far: number; days_left: number; categories: { label: string; limit: number | null; projected: number }[] };
 }
 export interface ScenarioExplainResponse {
   text: string;

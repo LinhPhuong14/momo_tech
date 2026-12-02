@@ -127,7 +127,7 @@ describe('nhận định mỗi ngày', () => {
     const forecast = forecastCategories({ userId: 'u', today, cycle: CALENDAR, budgets, txns, views });
     const i = pickInsight({ state: periodState(views, today, CALENDAR), pace: null, forecast, views, recentTxns: txns, today })!;
     expect(i.kind).toBe('forecast_over');
-    expect(i.fallback).toBe('Nếu cứ chi như mấy ngày qua, food sẽ hết tiền vào ngày 26/11.');
+    expect(i.fallback).toBe('Theo dự báo của Ví, food sẽ hết tiền vào ngày 26/11.');
     expect(i.action).toMatchObject({ kind: 'simulate', category: 'food' });
     expect(i.amounts).toContain(500_000);
   });
@@ -143,13 +143,13 @@ describe('nhận định mỗi ngày', () => {
     const views = [view('food', 3_000_000, 100_000)];
     const i = pickInsight({ state: periodState(views, '2026-11-25', CALENDAR), pace: null, forecast: [], views, recentTxns: [], today: '2026-11-25' })!;
     expect(i.kind).toBe('per_day');
-    expect(i.fallback).toBe('Còn 6 ngày nữa là hết kỳ lương này. Mỗi ngày chi không quá 483.000đ là vừa đủ.');
+    expect(i.fallback).toBe('Còn 6 ngày nữa là hết tháng này. Mỗi ngày chi không quá 483.000đ là vừa đủ.');
   });
 
   it('ngày cuối kỳ: không nói "mỗi ngày" (UAT 30/11)', () => {
     const views = [view('food', 3_000_000, 100_000)];
     const i = pickInsight({ state: periodState(views, '2026-11-30', CALENDAR), pace: null, forecast: [], views, recentTxns: [], today: '2026-11-30' })!;
-    expect(i.fallback).toMatch(/^Hôm nay là ngày cuối kỳ: bạn còn chi được tối đa [\d.]+đ mà vẫn trong ngân sách\.$/);
+    expect(i.fallback).toMatch(/^Hôm nay là ngày cuối tháng: bạn còn chi được tối đa [\d.]+đ mà vẫn trong ngân sách\.$/);
   });
 
   it('thứ sáu nào cũng vượt mục tiêu ngày', () => {
@@ -196,7 +196,7 @@ describe('thử trước khi chi', () => {
     expect(r.streak.breaks).toBe(true);
     expect(r.suggestions[0]).toMatchObject({ fromCategory: 'entertainment', transferAmount: 600_000 });
     expect(r.perDayAfter).toBeLessThan(r.perDayBefore!);
-    expect(r.summary).toContain('Streak 5 ngày sẽ gãy');
+    expect(r.summary).toContain('Chuỗi 5 ngày liền sẽ đứt');
   });
 
   it('Hóa đơn không ảnh hưởng streak; vẫn đủ → ok', () => {
@@ -334,8 +334,8 @@ describe('đề xuất ngân sách kỳ sau và mục tiêu tiết kiệm', () =
     const shop = items.find((i) => i.key === 'shopping')!;
     expect(shop.proposed!).toBeGreaterThanOrEqual(900_000);
     expect(food.proposed!).toBeGreaterThanOrEqual(1_500_000);
-    expect(shop.reason).toMatch(/^Giảm 100\.000đ: .*900\.000đ, thấp hơn hạn mức 1\.000\.000đ/);
-    expect(food.reason).toMatch(/^Tăng .*thường chi khoảng 1\.500\.000đ, hạn mức đang 1\.000\.000đ/);
+    expect(shop.reason).toMatch(/^Giảm 100\.000đ: .*900\.000đ, thấp hơn ngân sách 1\.000\.000đ/);
+    expect(food.reason).toMatch(/^Tăng .*thường chi 1\.500\.000đ, ngân sách đang 1\.000\.000đ/);
   });
 
   it('3 triệu trong 2 tháng: 1.500.000đ mỗi kỳ, 3 phương án', () => {

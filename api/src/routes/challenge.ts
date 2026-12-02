@@ -53,7 +53,7 @@ export function challengeRouter(repo: Repo, auth: RequestHandler): Router {
       const b = l.budgets[m]!.find((x) => x.key === key);
       if (b) return { label: b.label, icon: b.icon };
     }
-    return isDefaultCategory(key) ? { label: CATEGORY_LABELS[key], icon: CATEGORY_ICONS[key] } : { label: 'Danh mục đã xoá', icon: 'tag' };
+    return isDefaultCategory(key) ? { label: CATEGORY_LABELS[key], icon: CATEGORY_ICONS[key] } : { label: 'Mục chi đã xoá', icon: 'tag' };
   }
 
   function view(l: Loaded, row: ChallengeRow, ranked: ChallengeCandidate[]): WeeklyChallenge {
@@ -128,14 +128,14 @@ export function challengeRouter(repo: Repo, auth: RequestHandler): Router {
     await respond(userId); // bảo đảm đã có đề xuất và đã chốt tuần cũ
     const ws = weekStartOf(todayVN());
     const row = await repo.getChallenge(userId, ws);
-    if (!row) throw new HttpError(404, 'no_challenge', 'Tuần này chưa có thử thách. Hãy đặt hạn mức cho ít nhất một danh mục.');
+    if (!row) throw new HttpError(404, 'no_challenge', 'Tuần này chưa có thử thách. Hãy đặt ngân sách cho ít nhất một mục chi.');
     if (row.status !== 'offered') throw new HttpError(409, 'challenge_decided', 'Bạn đã chọn cho thử thách tuần này rồi.');
     if (action === 'accept') await repo.saveChallenge({ ...row, status: 'active' });
     else if (action === 'skip') await repo.saveChallenge({ ...row, status: 'skipped' });
     else {
-      if (row.swapped) throw new HttpError(409, 'swap_used', 'Mỗi tuần chỉ đổi danh mục được một lần.');
+      if (row.swapped) throw new HttpError(409, 'swap_used', 'Mỗi tuần chỉ đổi mục chi được một lần.');
       const next = rank(await load(userId)).find((c) => c.category !== row.category);
-      if (!next) throw new HttpError(409, 'no_alternative', 'Chưa có danh mục nào khác có hạn mức để đổi.');
+      if (!next) throw new HttpError(409, 'no_alternative', 'Chưa có mục chi nào khác có ngân sách để đổi.');
       await repo.saveChallenge({ ...row, category: next.category, target: next.target, swapped: true });
     }
     return respond(userId);

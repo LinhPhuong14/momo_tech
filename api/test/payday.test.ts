@@ -101,7 +101,7 @@ describe('API theo ngày lương', () => {
     const c = cycleOf(28);
     const before = addDays(c.start(c.of(todayVN())), -4);
     const r = await request(app).post('/api/transactions').set(H).send({ amount: 10_000, category: 'food', date: before }).expect(400);
-    expect(r.body.error.message).toContain('kỳ');
+    expect(r.body.error.message).toContain('tháng trước');
   });
 });
 

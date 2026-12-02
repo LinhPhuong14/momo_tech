@@ -1,6 +1,7 @@
 import type { BudgetChangeProposal, ChatIntent, MemoryChangeProposal, RecommendationCard, TxChangeProposal } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
 import { MAX_WORDS } from '../llm/answer';
+import { addressFromHistory, addressOf } from '../chat/everyday';
 import type { LlmGateway } from '../llm/gateway';
 import { classifyHeuristic } from '../llm/intent';
 import { checkNumbers } from '../llm/numberGuard';
@@ -111,7 +112,14 @@ export async function runAgent(
     env.ctx.today,
     env.ctx.daysLeft,
     env.ctx.categories.map((c) => c.label),
-    { fx: tools.some((t) => t.name === 'get_exchange_rate'), search: tools.some((t) => t.name === 'web_search'), tools: toolNames, notes },
+    {
+      fx: tools.some((t) => t.name === 'get_exchange_rate'),
+      search: tools.some((t) => t.name === 'web_search'),
+      tools: toolNames,
+      notes,
+      // Xưng hô theo người dùng từ câu đầu (QC bắt bẻ AG-015): câu agent phát trực tiếp nên không sửa sau được
+      address: addressOf(rawMessage) ?? addressFromHistory(history),
+    },
   );
 
   const userAmount = parseMoney(message);
@@ -271,7 +279,7 @@ function reviewReply(
   if (kinds.size === 0 && needsData) {
     return {
       reason: 'no_tool',
-      nudge: `${NUDGE_PREFIX} chưa tra dữ liệu. Hãy gọi tool phù hợp (propose_budget_change nếu người dùng muốn đổi/chuyển hạn mức, how_to_in_app nếu muốn thêm/sửa giao dịch, decline_out_of_scope nếu ngoài phạm vi) rồi trả lời lại câu hỏi trước.`,
+      nudge: `${NUDGE_PREFIX} chưa tra dữ liệu. Hãy gọi tool phù hợp (propose_budget_change nếu người dùng muốn đổi/chuyển ngân sách, how_to_in_app nếu muốn thêm/sửa giao dịch, decline_out_of_scope nếu ngoài phạm vi) rồi trả lời lại câu hỏi trước.`,
     };
   }
   const guard = checkNumbers(reply, allowed);

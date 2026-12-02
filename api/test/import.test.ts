@@ -142,7 +142,7 @@ describe('POST /api/transactions: tên nơi, ngày, ghi chú (FLOW 2.2)', () => 
     const from = addDays(first, -3);
     for (const date of [addDays(today, 1), addDays(first, -4)]) {
       const r = await request(app).post('/api/transactions').set(H).send({ amount: 1_000, category: 'food', date }).expect(400);
-      expect(r.body.error.message).toBe(`Chỉ thêm được khoản chi từ ngày ${from.slice(8, 10)}/${from.slice(5, 7)} (vài ngày cuối kỳ trước) tới hôm nay`);
+      expect(r.body.error.message).toBe(`Chỉ thêm được khoản chi từ ngày ${from.slice(8, 10)}/${from.slice(5, 7)} (vài ngày cuối tháng trước) tới hôm nay`);
     }
     await request(app).post('/api/transactions').set(H).send({ amount: 1_000, category: 'food', date: '2026-02-30' }).expect(400);
   });

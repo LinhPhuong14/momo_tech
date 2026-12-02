@@ -21,7 +21,7 @@ const INVITE_DAYS = 7;
 /** Chốt lười tối đa ngần này ngày mỗi lần đọc (nhóm bỏ trống lâu không làm request chậm). */
 const MAX_CLOSE_DAYS = 60;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const Cap = z.number('Vui lòng nhập số tiền hợp lệ.').int('Vui lòng nhập số tiền hợp lệ.').min(10_000, 'Hạn mức ngày tối thiểu 10.000đ').max(100_000_000, 'Vui lòng nhập số tiền hợp lệ.');
+const Cap = z.number('Vui lòng nhập số tiền hợp lệ.').int('Vui lòng nhập số tiền hợp lệ.').min(10_000, 'Ngân sách ngày tối thiểu 10.000đ').max(100_000_000, 'Vui lòng nhập số tiền hợp lệ.');
 
 /** Mã mời 10 ký tự từ bảng chữ không dễ nhầm (bỏ 0/O/1/I): 32^10 khả năng (QC 30/11, GRP-BRUTE). Mã 6 ký tự cũ vẫn dùng tới hết hạn. */
 export const INVITE_LENGTH = 10;
@@ -275,13 +275,13 @@ export function groupRouter(repo: Repo, auth: RequestHandler, joinGuard: JoinGua
       .object({ cap: Cap.optional(), share_amounts: z.boolean().optional(), daily_cap: Cap.optional(), name: z.string().trim().min(1).max(40).optional() })
       .parse(req.body);
     const { group } = await membership(userId);
-    if ((b.daily_cap !== undefined || b.name !== undefined) && group.ownerId !== userId) throw new HttpError(403, 'not_owner', 'Chỉ trưởng nhóm đổi được tên và hạn mức chung.');
+    if ((b.daily_cap !== undefined || b.name !== undefined) && group.ownerId !== userId) throw new HttpError(403, 'not_owner', 'Chỉ trưởng nhóm đổi được tên và ngân sách chung.');
     const groupCap = b.daily_cap ?? group.dailyCap;
     if (b.daily_cap !== undefined || b.name !== undefined) {
       await g.updateGroup(group.id, { ...(b.daily_cap !== undefined && { dailyCap: b.daily_cap }), ...(b.name !== undefined && { name: b.name }) });
       if (b.daily_cap !== undefined) for (const m of await g.listMembers(group.id)) if (m.cap > b.daily_cap) await g.updateMember(group.id, m.userId, { cap: b.daily_cap });
     }
-    if (b.cap !== undefined && b.cap > groupCap) throw new HttpError(400, 'cap_too_high', 'Hạn mức riêng không được cao hơn hạn mức chung của nhóm.');
+    if (b.cap !== undefined && b.cap > groupCap) throw new HttpError(400, 'cap_too_high', 'Ngân sách riêng không được cao hơn ngân sách chung của nhóm.');
     await g.updateMember(group.id, userId, { ...(b.cap !== undefined && { cap: b.cap }), ...(b.share_amounts !== undefined && { shareAmounts: b.share_amounts }) });
     res.json(await view(userId));
   });

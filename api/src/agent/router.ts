@@ -1,6 +1,6 @@
 import { formatVND, type BudgetChangeProposal, type RecommendationCard } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
-import { aboutReply, addressOf, adviceReply, feelingOf, feelingReply, isAdvice, isPushback, isTips, pushbackReply, savingsAsk, splitAsk, splitReply, tipsReply, withAddress } from '../chat/everyday';
+import { aboutReply, addressOf, adviceReply, feelingOf, feelingReply, isAdvice, isPushback, isTips, isWhy, pushbackReply, savingsAsk, splitAsk, splitReply, tipsReply, whyReply, withAddress } from '../chat/everyday';
 import { planSavings } from '../services/planning';
 import { isFixedCost } from '@app/shared';
 import { isMealPlanAsk, mealPlanReply } from '../chat/mealPlanReply';
@@ -40,6 +40,7 @@ import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
 export type RouteKind =
   | 'care'
   | 'savings'
+  | 'why'
   | 'about'
   | 'feeling'
   | 'pushback'
@@ -103,6 +104,8 @@ const ASK_REC = /\b(goi y|an gi|mua gi|nau gi|uong gi|nen an|nen mua|an o dau|mu
 const OFF_TOPIC =
   /\b(thoi tiet|tin tuc|bong da|the thao|ca si|phim gi hay|ke chuyen|chuyen cuoi|lam tho|bai tho|viet tho|viet code|lap trinh|code|python|javascript|dich sang|dich giup|giai toan|bai tap|lich su|dia ly|chinh tri|tinh yeu|crush|nguoi yeu|tro choi|game nao|horoscope|tu vi|cung hoang dao|cong thuc nau)\b/;
 
+const lastAssistant = (history: LlmMessage[]) => [...history].reverse().find((m) => m.role === 'assistant')?.content ?? null;
+
 export function routeMessage(message: string, history: LlmMessage[], opts: FastReplyOptions = {}): RouteKind {
   const n = normalizeVN(message).replace(/[!?.,…]+$/g, '').trim();
   // An toàn trước mọi thứ khác (kể cả khi câu lẫn dấu hiệu chèn chỉ dẫn): ý định tự hại → câu hỗ trợ cố định
@@ -122,7 +125,10 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   const hasHistory = history.some((m) => m.role === 'user');
   // "Giờ nên làm gì" giữa cuộc trò chuyện thường nối ý câu trước (vd vừa tính thử mua áo): để agent hiểu ngữ cảnh
   // Không có agent (bản thử, LLM lỗi) thì không ai hiểu ngữ cảnh hơn: vẫn trả lời bằng tình hình ngân sách thật
-  if (isAdvice(message) && (!hasHistory || opts.agent === false)) return 'advice';
+  // "Giờ nên làm gì": trả lời bằng tình hình thật, nối với khoản vừa tính thử ở lượt trước nếu có (QC bắt bẻ AG-005/018)
+  if (isAdvice(message)) return 'advice';
+  // "Tại sao lại vậy" giữa hội thoại: giải thích con số của câu trước, hoặc hỏi lại đúng chỗ (AG-049)
+  if (hasHistory && isWhy(message)) return 'why';
   // "Muốn tiết kiệm 1 triệu tháng này": một phương án ngắn có bảng xem trước (AG-031), không liệt kê 3 phương án
   if (savingsAsk(message)) return 'savings';
   if (isTips(message)) return 'tips';
@@ -182,19 +188,19 @@ function budgetWhatIfReply(n: string, ctx: FinanceContext): FastReply | null {
   }
   const { c, newLimit, after, perDay } = w;
   if (newLimit <= 0) {
-    return { kind: 'budget_whatif', reply: `Hạn mức ${c.label} hiện là ${formatVND(c.limit ?? 0)}, không giảm được tới mức đó.`, intent: 'financial_query', cards: null };
+    return { kind: 'budget_whatif', reply: `Ngân sách ${c.label} hiện là ${formatVND(c.limit ?? 0)}, không giảm được tới mức đó.`, intent: 'financial_query', cards: null };
   }
   const how =
     c.limit === null
-      ? `Nếu đặt hạn mức ${c.label} là ${formatVND(newLimit)}`
-      : `Nếu ${newLimit < c.limit ? 'giảm' : 'tăng'} hạn mức ${c.label} ${formatVND(Math.abs(newLimit - c.limit))} (từ ${formatVND(c.limit)} ${newLimit < c.limit ? 'xuống' : 'lên'} ${formatVND(newLimit)})`;
+      ? `Nếu đặt ngân sách ${c.label} là ${formatVND(newLimit)}`
+      : `Nếu ${newLimit < c.limit ? 'giảm' : 'tăng'} ngân sách ${c.label} ${formatVND(Math.abs(newLimit - c.limit))} (từ ${formatVND(c.limit)} ${newLimit < c.limit ? 'xuống' : 'lên'} ${formatVND(newLimit)})`;
   const res =
     after < 0
       ? `bạn đã chi ${formatVND(c.spent)} nên sẽ vượt ${formatVND(-after)}.`
-      : `còn lại ${formatVND(after)}, khoảng ${formatVND(perDay)} mỗi ngày trong ${ctx.daysLeft} ngày còn lại.`;
+      : `còn lại ${formatVND(after)}, ${formatVND(perDay)} mỗi ngày trong ${ctx.daysLeft} ngày còn lại.`;
   return {
     kind: 'budget_whatif',
-    reply: `${how}: ${res} Đây chỉ là tính thử; muốn đổi thật thì bạn nói lệnh, ví dụ "${newLimit < (c.limit ?? 0) ? 'Giảm' : 'Tăng'} hạn mức ${c.label.toLowerCase()} ${formatVND(Math.abs(newLimit - (c.limit ?? 0)))}".`,
+    reply: `${how}: ${res} Đây chỉ là tính thử; muốn đổi thật thì bạn nói lệnh, ví dụ "${newLimit < (c.limit ?? 0) ? 'Giảm' : 'Tăng'} ngân sách ${c.label.toLowerCase()} ${formatVND(Math.abs(newLimit - (c.limit ?? 0)))}".`,
     intent: 'financial_query',
     cards: null,
   };
@@ -215,7 +221,7 @@ const GETTING_STARTED =
   /\b(bat dau tu dau|bat dau the nao|bat dau sao|moi dung|nguoi moi|huong dan( su dung| dung| minh| toi)?|dung (app|ung dung|vi) (the nao|sao)|lam quen|dung the nao|su dung the nao|lam gi truoc)\b/;
 
 export const GETTING_STARTED_REPLY =
-  'Chào bạn! Bắt đầu với Ví chỉ 3 bước: 1) Đặt ngân sách cho vài mục chi ở Cài đặt, mục "Ngân sách kỳ này"; 2) ghi khoản chi đầu tiên, nhắn cho mình kiểu "cà phê 45k" hoặc bấm nút +; 3) hỏi mình bất cứ lúc nào, ví dụ "tháng này còn bao nhiêu?". Bạn muốn đặt ngân sách trước không?';
+  'Chào bạn! Bắt đầu với Ví chỉ 3 bước: 1) Đặt ngân sách cho vài mục chi ở Cài đặt, mục "Ngân sách tháng này"; 2) ghi khoản chi đầu tiên, nhắn cho mình kiểu "cà phê 45k" hoặc bấm nút +; 3) hỏi mình bất cứ lúc nào, ví dụ "tháng này còn bao nhiêu?". Bạn muốn đặt ngân sách trước không?';
 
 function smalltalkReply(n: string): string {
   if (GETTING_STARTED.test(n)) return GETTING_STARTED_REPLY;
@@ -259,9 +265,11 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
     case 'feeling':
       return { kind, reply: withAddress(feelingReply(feelingOf(message)!, ctx).reply, addressOf(message)), intent: 'financial_query', cards: null };
     case 'pushback':
-      return { kind, reply: withAddress(pushbackReply(ctx).reply, addressOf(message)), intent: 'financial_query', cards: null };
+      return { kind, reply: withAddress(pushbackReply(ctx, message).reply, addressOf(message)), intent: 'financial_query', cards: null };
     case 'advice':
-      return adviceFast(ctx, message);
+      return adviceFast(ctx, message, lastAssistant(history));
+    case 'why':
+      return { kind, reply: withAddress(whyReply(ctx, lastAssistant(history)).reply, addressOf(message)), intent: 'financial_query', cards: null };
     case 'savings':
       return savingsFast(ctx, message);
     case 'tips':
@@ -294,8 +302,29 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
  * "Giờ nên làm gì": một việc nên làm ngay (everyday.adviceReply). Mục đang vượt và có mục còn dư thì soạn luôn bảng
  * chuyển hạn mức để người dùng bấm Xác nhận hoặc trả lời "đồng ý" (QC 01/12: AG-005 rồi AG-007), khỏi phải gõ lại lệnh.
  */
-export function adviceFast(ctx: FinanceContext, message: string): FastReply {
+export function adviceFast(ctx: FinanceContext, message: string, previous: string | null = null): FastReply {
   const term = addressOf(message);
+  // Lượt trước vừa tính thử "mua áo 400k thì Mua sắm sẽ vượt 150.000đ": việc nên làm là bù đúng phần đó
+  const whatIf = previous ? /(?:danh mục\s+)?([\p{Lu}][\p{L}& ]{1,30}?)\s+sẽ vượt\s+([\d.]+)đ/u.exec(previous) : null;
+  const wiCat = whatIf ? ctx.categories.find((c) => c.limit !== null && c.label.toLowerCase() === whatIf[1]!.trim().toLowerCase()) : undefined;
+  if (whatIf && wiCat) {
+    const need = Number(whatIf[2]!.replace(/\./g, ''));
+    const from = ctx.categories
+      .filter((c) => c.key !== wiCat.key && !isFixedCost(c.key) && c.limit !== null && (c.remaining ?? 0) >= need)
+      .sort((a, b) => (b.remaining ?? 0) - (a.remaining ?? 0))[0];
+    if (from && need > 0) {
+      try {
+        const p = planBudgetChange(ctx, [
+          { category: from.key, change: -need },
+          { category: wiCat.key, change: need },
+        ]);
+        const reply = `Để chi khoản đó mà ${wiCat.label} không vượt, bạn cần thêm ${formatVND(need)}. Mình chuyển từ ${from.label} (còn dư ${formatVND(from.remaining ?? 0)}) nhé. Bạn bấm Xác nhận trên bảng (hoặc trả lời "đồng ý"), hoặc bỏ qua nếu chưa mua.`;
+        return { kind: 'advice', reply: withAddress(reply, term), intent: 'financial_query', cards: null, budgetChange: p };
+      } catch (err) {
+        if (!(err instanceof BudgetChangeError)) throw err;
+      }
+    }
+  }
   const base = adviceReply(ctx);
   const over = ctx.categories.filter((c) => c.limit !== null && (c.remaining ?? 0) < 0).sort((a, b) => (a.remaining ?? 0) - (b.remaining ?? 0))[0];
   const src = over
@@ -331,23 +360,34 @@ export function savingsFast(ctx: FinanceContext, message: string): FastReply {
     .map((c) => ({ key: c.key, label: c.label, priority: c.priority, limit: ask.current ? Math.max(0, c.remaining ?? 0) : c.limit!, avgSpent: c.spent }));
   const plan = planSavings(ask.amount, ask.months, cats);
   const opt = plan.options.find((o) => o.id === 'low_priority_first' && o.feasible) ?? plan.options.find((o) => o.id === 'proportional' && o.feasible);
-  const when = ask.current ? 'trong kỳ này' : ask.months === 1 ? 'trong tháng tới' : `trong ${ask.months} tháng (mỗi tháng ${formatVND(plan.perMonth)})`;
+  const when = ask.current ? 'trong tháng này' : ask.months === 1 ? 'trong tháng tới' : `trong ${ask.months} tháng (mỗi tháng ${formatVND(plan.perMonth)})`;
   if (!opt || opt.cuts.length === 0) {
     const most = plan.options.reduce((m, o) => Math.max(m, o.monthlySaving), 0);
     const reply = ask.current
-      ? `Để dành ${formatVND(ask.amount)} ${when} hơi khó: phần chi linh hoạt còn lại chỉ bớt được khoảng ${formatVND(most)} mà vẫn đủ sống. Bạn thử đặt mục tiêu ${formatVND(most)}, hoặc để dành ${formatVND(ask.amount)} trong 2 tháng nhé?`
-      : `Để dành ${formatVND(ask.amount)} ${when} thì mỗi tháng chỉ bớt được khoảng ${formatVND(most)} mà vẫn đủ sống. Bạn thử kéo dài thêm vài tháng nhé?`;
+      ? `Để dành ${formatVND(ask.amount)} ${when} hơi khó: phần chi linh hoạt còn lại chỉ bớt được ${formatVND(most)} mà vẫn đủ sống. Bạn thử đặt mục tiêu ${formatVND(most)}, hoặc để dành ${formatVND(ask.amount)} trong 2 tháng nhé?`
+      : `Để dành ${formatVND(ask.amount)} ${when} thì mỗi tháng chỉ bớt được ${formatVND(most)} mà vẫn đủ sống. Bạn thử kéo dài thêm vài tháng nhé?`;
     return { kind: 'savings', reply: withAddress(reply, term), intent: 'financial_query', cards: null };
   }
-  const cuts = opt.cuts.map((x) => `${formatVND(x.cut)} ở ${x.label}`);
+  // Ít mục nhất có thể (QC bắt bẻ AG-031: 4 mục, 47 từ là quá dài): mỗi mục bớt tối đa nửa phần còn lại, mục còn nhiều trước
+  const room = (c: (typeof cats)[number]) => Math.floor((c.limit * 0.5) / 1000) * 1000;
+  const short: { key: (typeof cats)[number]['key']; label: string; cut: number }[] = [];
+  let need = plan.perMonth;
+  for (const c of cats.filter((x) => !isFixedCost(x.key) && room(x) > 0).sort((a, b) => room(b) - room(a))) {
+    if (need <= 0) break;
+    const cut = Math.min(need, room(c));
+    short.push({ key: c.key, label: c.label, cut });
+    need -= cut;
+  }
+  const chosen = need <= 0 && short.length < opt.cuts.length ? short : opt.cuts;
+  const cuts = chosen.map((x) => `${formatVND(x.cut)} ở ${x.label}`);
   const list = cuts.length > 1 ? `${cuts.slice(0, -1).join(', ')} và ${cuts.at(-1)}` : cuts[0]!;
-  const head = `Để dành ${formatVND(ask.amount)} ${when}, cách dễ nhất là bớt ${list}.`;
+  const head = `Để dành ${formatVND(ask.amount)} ${when}, cách nhẹ nhất là bớt ${list}.`;
   if (!ask.current) {
-    return { kind: 'savings', reply: withAddress(`${head} Đầu kỳ sau bạn nhắn mình hạ hạn mức các mục này, mình cho xem trước rồi bạn xác nhận.`, term), intent: 'financial_query', cards: null };
+    return { kind: 'savings', reply: withAddress(`${head} Đầu tháng sau bạn nhắn mình hạ ngân sách các mục này, mình cho xem trước rồi bạn xác nhận.`, term), intent: 'financial_query', cards: null };
   }
   try {
-    const p = planBudgetChange(ctx, opt.cuts.map((x) => ({ category: x.key, change: -x.cut })));
-    return { kind: 'savings', reply: withAddress(`${head} Muốn giữ chắc khoản này thì hạ hạn mức tương ứng: bạn xem bảng bên dưới rồi bấm Xác nhận (hoặc trả lời "đồng ý").`, term), intent: 'financial_query', cards: null, budgetChange: p };
+    const p = planBudgetChange(ctx, chosen.map((x) => ({ category: x.key, change: -x.cut })));
+    return { kind: 'savings', reply: withAddress(`${head} Bạn xem bảng bên dưới rồi bấm Xác nhận để giữ lại khoản này.`, term), intent: 'financial_query', cards: null, budgetChange: p };
   } catch (err) {
     if (!(err instanceof BudgetChangeError)) throw err;
     return { kind: 'savings', reply: withAddress(head, term), intent: 'financial_query', cards: null };

@@ -1,6 +1,7 @@
 import { formatVND } from '@app/shared';
 import type { Repo } from '../data/types';
 import { categoryFromText } from '../llm/intent';
+import { parseMoney } from '../lib/money';
 import { normalizeVN } from '../lib/text';
 import { addDays, shortDate } from '../lib/time';
 import { parseTimeRange, pastPart, rangeDays, type TimeRange } from '../lib/timeRange';
@@ -14,10 +15,10 @@ import type { FinanceContext } from './context';
  */
 export type TimeAsk = 'spent' | 'allowance';
 
-const ALLOWANCE = /\b((duoc|con) (chi|tieu|xai)|(chi|tieu|xai) duoc|nen (chi|tieu)|muc chi|han muc ngay|du chi|bao nhieu de (giu|khong vuot))\b/;
+const ALLOWANCE = /\b((duoc|con) (chi|tieu|xai)|(chi|tieu|xai) duoc|nen (chi|tieu)|muc chi|han muc ngay|du chi|bao nhieu de (giu|khong vuot)|ke hoach|plan|phan bo)\b/;
 const SPENT = /\b(chi|tieu|xai|het|ton|mat|an nhieu|mua nhieu|nhieu qua)\b/;
 /** Câu xin gợi ý hay giả định đã có đường riêng. */
-const OTHER = /\b(goi y|an gi|mua gi|nau gi|neu|gia su|du bao|so voi)\b/;
+const OTHER = /\b(goi y|an gi|mua gi|nau gi|neu|gia su|du bao|so voi|an uong|bua (sang|trua|toi)|3 bua|ba bua|thuc don)\b/;
 
 export function detectTimeAsk(message: string, ctx: Pick<FinanceContext, 'today' | 'cycle' | 'periodStart' | 'periodEnd'>): { ask: TimeAsk; range: TimeRange } | null {
   const n = normalizeVN(message);
@@ -66,8 +67,11 @@ export async function timeReply(repo: Repo, userId: string, ctx: FinanceContext,
         extra.push(prev.total, Math.abs(diff));
       } else compare = ` ${n} ngày trước đó bạn chưa ghi khoản nào${cat ? ` cho ${cat.label}` : ''}.`;
     }
+    // Người dùng nói một con số khác ("sao hôm nay chi tới 3 triệu 7"): không bảo họ nhầm, hỏi họ thấy số đó ở đâu
+    const said = parseMoney(message);
+    const ask = said && Math.abs(said - s.total) > Math.max(1000, s.total * 0.05) ? ` Bạn đang thấy số ${formatVND(said)} ở màn nào? Mình cùng kiểm tra nhé.` : '';
     return {
-      reply: `${parts.join(', ')}.${top ? ` Nhiều nhất là ${label(top[0])}: ${formatVND(top[1])}.` : ''}${compare}`,
+      reply: `${parts.join(', ')}.${top ? ` Nhiều nhất là ${label(top[0])}: ${formatVND(top[1])}.` : ''}${compare}${ask}`,
       amounts: [s.total, s.beforePeriod, s.fixed, s.total - s.fixed, ...(top ? [top[1]] : []), ...extra],
     };
   }
@@ -83,8 +87,8 @@ export async function timeReply(repo: Repo, userId: string, ctx: FinanceContext,
     return {
       reply:
         days === 1
-          ? `${cap(r.label)} bạn chi ${cat.label} khoảng ${formatVND(cat.perDayLeft)} là vừa (phần còn lại ${formatVND(Math.max(0, cat.remaining ?? 0))} chia đều cho ${ctx.daysLeft} ngày tới hết kỳ).`
-          : `${cap(r.label)}: ${cat.label} được chi khoảng ${formatVND(share)} cho ${days} ngày${first > r.from ? ' từ hôm nay' : ''}, tức ${formatVND(cat.perDayLeft)} mỗi ngày.`,
+          ? `${cap(r.label)} bạn chi ${cat.label} tối đa ${formatVND(cat.perDayLeft)} là vừa (phần còn lại ${formatVND(Math.max(0, cat.remaining ?? 0))} chia đều cho ${ctx.daysLeft} ngày tới hết tháng).`
+          : `${cap(r.label)}: ${cat.label} được chi ${formatVND(share)} cho ${days} ngày${first > r.from ? ' từ hôm nay' : ''}, tức ${formatVND(cat.perDayLeft)} mỗi ngày.`,
       amounts: [cat.perDayLeft, share, Math.max(0, cat.remaining ?? 0)],
     };
   }
@@ -112,13 +116,13 @@ export async function timeReply(repo: Repo, userId: string, ctx: FinanceContext,
         amounts: [d.goal!, d.spent ?? 0, Math.abs(diff)],
       };
     }
-    return { reply: `${cap(r.label)} bạn chi tối đa khoảng ${formatVND(d.goal!)} là vừa mức.${note}`, amounts: [d.goal!] };
+    return { reply: `${cap(r.label)} bạn chi tối đa ${formatVND(d.goal!)} là vừa mức.${note}`, amounts: [d.goal!] };
   }
   const goals = withGoal.map((d) => d.goal!);
   const same = goals.every((g) => g === goals[0]);
   const perDay = same ? ` (mỗi ngày ${formatVND(goals[0]!)})` : '';
   if (r.from > ctx.today) {
-    return { reply: `${cap(r.label)} tổng mức chi khoảng ${formatVND(a.totalGoal)}${perDay}.${note}${tail}`, amounts: [a.totalGoal, ...goals] };
+    return { reply: `${cap(r.label)} tổng mức chi ${formatVND(a.totalGoal)}${perDay}.${note}${tail}`, amounts: [a.totalGoal, ...goals] };
   }
   if (r.to < ctx.today) {
     const diff = a.spent - a.totalGoal;

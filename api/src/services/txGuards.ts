@@ -35,7 +35,7 @@ export function unusualAmount(amount: number, category: string, history: Transac
     message:
       typical === null
         ? `Khoản ${formatVND(amount)} khá lớn. Bạn kiểm lại số tiền giúp mình, có thừa số 0 nào không?`
-        : `Khoản ${formatVND(amount)} lớn hơn nhiều so với mức bạn thường chi (khoảng ${formatVND(typical)}). Bạn chắc chứ?`,
+        : `Khoản ${formatVND(amount)} lớn hơn nhiều so với mức bạn thường chi (${formatVND(typical)}). Bạn chắc chứ?`,
   };
 }
 

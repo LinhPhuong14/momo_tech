@@ -33,7 +33,7 @@ export function safeLabel(label: string): string {
     .replace(/\s{2,}/g, ' ')
     .trim()
     .slice(0, 40);
-  return s || 'Danh mục';
+  return s || 'Mục chi';
 }
 
 /**

@@ -20,7 +20,7 @@ const MIN_PER_DAY = 15_000;
 export function recommendationReply(ctx: FinanceContext, intent: IntentResult, text: string, days?: number) {
   const catKey = intent.categoryHint ?? (intent.intentType === 'food' ? 'food' : 'shopping');
   const cat = ctx.categories.find((c) => c.key === catKey);
-  const label = cat?.label ?? CATEGORY_LABELS[catKey as keyof typeof CATEGORY_LABELS] ?? 'danh mục này';
+  const label = cat?.label ?? CATEGORY_LABELS[catKey as keyof typeof CATEGORY_LABELS] ?? 'mục chi này';
 
   // Ngân sách: số người dùng nêu (chia theo ngày nếu là tiền cho nhiều ngày); không nêu → phần còn lại chia đều
   // cho số ngày còn lại của kỳ.
@@ -39,7 +39,7 @@ export function recommendationReply(ctx: FinanceContext, intent: IntentResult, t
 
   if (res.cards.length === 0) {
     const extra = derived && cat && (cat.remaining ?? 0) <= 0 ? ` ${label} tháng này đã hết ngân sách.` : '';
-    const spanNote = span ? `${formatVND(total)} cho ${span.days} ngày chỉ khoảng ${formatVND(perDay)} mỗi ngày. ` : '';
+    const spanNote = span ? `${formatVND(total)} cho ${span.days} ngày là ${formatVND(perDay)} mỗi ngày. ` : '';
     const msg = span && perDay < MIN_PER_DAY ? 'Mức này hơi sát, thử tự nấu hoặc dời một khoản sang ngày khác nhé!' : (res.message ?? '');
     return { reply: `${spanNote}${msg}${extra}`.trim(), cards: [], budget, amounts };
   }
@@ -52,12 +52,12 @@ export function recommendationReply(ctx: FinanceContext, intent: IntentResult, t
         ? `Với ${short} cho ${label}, đây là vài món đáng cân nhắc:`
         : `Với ${short} cho ${label} hôm nay, đây là một số gợi ý phù hợp:`;
   if (res.message) {
-    intro = span ? `${formatVND(total)} cho ${span.days} ngày chỉ khoảng ${formatVND(perDay)} mỗi ngày. ${res.message}` : res.message;
+    intro = span ? `${formatVND(total)} cho ${span.days} ngày là ${formatVND(perDay)} mỗi ngày. ${res.message}` : res.message;
     amounts.push(...extractMoneyAmounts(res.message));
   }
   else if (span) {
-    intro = `${formatVND(total)} ${span.label}${/^\d+ ngày$/.test(span.label) ? '' : ` (${span.days} ngày)`} là khoảng ${formatVND(perDay)} mỗi ngày. Đây là gợi ý trong mức đó để cuối kỳ vẫn đủ tiền:`;
-  } else if (derived) intro = `${label} còn khoảng ${formatVND(budget)} cho hôm nay. ${intro}`;
+    intro = `${formatVND(total)} ${span.label}${/^\d+ ngày$/.test(span.label) ? '' : ` (${span.days} ngày)`} là ${formatVND(perDay)} mỗi ngày. Đây là gợi ý trong mức đó để cuối tháng vẫn đủ tiền:`;
+  } else if (derived) intro = `${label} còn ${formatVND(budget)} cho hôm nay. ${intro}`;
   // Cảnh báo nhẹ khi số người dùng nêu lớn hơn phần còn lại của danh mục
   if (!derived && cat?.remaining !== null && cat?.remaining !== undefined && total > cat.remaining) {
     intro += ` Lưu ý: ${label} tháng này chỉ còn ${formatVND(Math.max(0, cat.remaining))}.`;

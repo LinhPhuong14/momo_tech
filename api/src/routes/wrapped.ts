@@ -53,7 +53,7 @@ export function wrappedRouter(repo: Repo, auth: RequestHandler, llm?: LlmGateway
     const label = (key: CategoryKey) => {
       const b = (budgets[month] ?? []).find((x) => x.key === key);
       if (b) return { label: b.label, icon: b.icon };
-      return isDefaultCategory(key) ? { label: CATEGORY_LABELS[key], icon: CATEGORY_ICONS[key] } : { label: 'Danh mục đã xoá', icon: 'tag' };
+      return isDefaultCategory(key) ? { label: CATEGORY_LABELS[key], icon: CATEGORY_ICONS[key] } : { label: 'Mục chi đã xoá', icon: 'tag' };
     };
     const w = buildWrapped({
       month,

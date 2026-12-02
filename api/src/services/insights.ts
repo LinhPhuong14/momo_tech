@@ -74,7 +74,7 @@ export function paceAlert(p: PeriodState): PaceAlert | null {
     days: p.days,
     spent: p.flexibleSpent,
     budget: p.flexibleBudget,
-    message: `Mới qua ${p.dayIndex}/${p.days} ngày của kỳ lương mà bạn đã dùng ${pct}% ngân sách. Chi chậm lại một chút để đủ tiền tới lần nhận lương sau.`,
+    message: `Mới qua ${p.dayIndex}/${p.days} ngày của tháng mà bạn đã dùng ${pct}% ngân sách. Chi chậm lại một chút để đủ tiền tới lần nhận lương sau.`,
   };
 }
 
@@ -185,8 +185,8 @@ export function weekdayPattern(spentOn: (d: string) => number, goalOf: (d: strin
     kind: 'weekday_pattern',
     score: 45 + best.over * 5 + (weekdayOf(today) === best.wd ? 20 : 0),
     text: always
-      ? `${name} nào gần đây bạn cũng vượt mục tiêu ngày (${best.over}/${best.seen} tuần). Hôm nay thử đặt trước một mức chi cho ${name.toLowerCase()} nhé.`
-      : `Bạn hay vượt mục tiêu ngày vào ${name.toLowerCase()}: ${best.over} trong ${best.seen} tuần gần nhất.`,
+      ? `${name} nào gần đây bạn cũng vượt mức chi mỗi ngày (${best.over}/${best.seen} tuần). Hôm nay thử đặt trước một mức chi cho ${name.toLowerCase()} nhé.`
+      : `Bạn hay vượt mức chi mỗi ngày vào ${name.toLowerCase()}: ${best.over} trong ${best.seen} tuần gần nhất.`,
     category: null,
     action: act('simulate', 'Tính thử'),
     amounts: [],
@@ -213,7 +213,7 @@ export function pickInsight(i: InsightInput): (Omit<DailyInsight, 'text' | 'sour
     cands.push({
       kind: 'forecast_over',
       score: 70 + Math.min(25, (over.overBy / over.limit) * 100),
-      text: `Nếu cứ chi như mấy ngày qua, ${over.label} sẽ hết tiền vào ngày ${shortDate(over.date100)}.`,
+      text: `Theo dự báo của Ví, ${over.label} sẽ hết tiền vào ngày ${shortDate(over.date100)}.`,
       category: over.key,
       action: act('simulate', 'Tính thử', over.key),
       amounts: [round1k(over.overBy)],
@@ -225,7 +225,7 @@ export function pickInsight(i: InsightInput): (Omit<DailyInsight, 'text' | 'sour
     cands.push({
       kind: 'forecast_over',
       score: 85,
-      text: `${alreadyOver.label} đã vượt ${formatVND(excess)}. Cân lại từ danh mục còn dư để giữ tổng ngân sách.`,
+      text: `${alreadyOver.label} đã vượt ${formatVND(excess)}. Cân lại từ mục chi còn dư để giữ tổng ngân sách.`,
       category: alreadyOver.key,
       action: act('reallocate', 'Cân lại', alreadyOver.key),
       amounts: [excess],
@@ -248,8 +248,8 @@ export function pickInsight(i: InsightInput): (Omit<DailyInsight, 'text' | 'sour
       // Ngày cuối kỳ thì không nói "mỗi ngày" (UAT 30/11: câu nghe như "mỗi ngày trong một ngày")
       text:
         daysLeft <= 1
-          ? `Hôm nay là ngày cuối kỳ: bạn còn chi được tối đa ${formatVND(perDayLeft)} mà vẫn trong ngân sách.`
-          : `Còn ${daysLeft} ngày nữa là hết kỳ lương này. Mỗi ngày chi không quá ${formatVND(perDayLeft)} là vừa đủ.`,
+          ? `Hôm nay là ngày cuối tháng: bạn còn chi được tối đa ${formatVND(perDayLeft)} mà vẫn trong ngân sách.`
+          : `Còn ${daysLeft} ngày nữa là hết tháng này. Mỗi ngày chi không quá ${formatVND(perDayLeft)} là vừa đủ.`,
       category: null,
       action: act('simulate', 'Tính thử'),
       amounts: [perDayLeft],

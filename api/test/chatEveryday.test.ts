@@ -34,8 +34,8 @@ describe('định tuyến câu đời thường', () => {
     expect(['about', 'feeling', 'pushback', 'split', 'advice', 'tips']).not.toContain(routeMessage(m, []));
   });
 
-  it('"nên làm gì" giữa cuộc trò chuyện để agent hiểu ngữ cảnh', () => {
-    expect(routeMessage('vậy giờ mình nên làm gì', [{ role: 'user', content: 'nếu mua áo 300k thì sao' }])).not.toBe('advice');
+  it('"nên làm gì" giữa cuộc trò chuyện: code trả lời, nối với khoản vừa tính thử (QC bắt bẻ AG-005)', () => {
+    expect(routeMessage('vậy giờ mình nên làm gì', [{ role: 'user', content: 'nếu mua áo 300k thì sao' }])).toBe('advice');
   });
 
   it('nhận ra cảm xúc, phản bác, chia tiền', () => {

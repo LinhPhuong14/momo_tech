@@ -117,7 +117,7 @@ export function buildWrapped(input: WrappedInput): WrappedResult {
     value: `${moves.length} lần`,
     detail: moves.length ? `Đã chuyển ${formatVND(moved)}` : 'Không cần điều chỉnh',
     line: moves.length
-      ? `Bạn đã cân lại ngân sách ${moves.length} lần, chuyển tổng ${formatVND(moved)} giữa các danh mục thay vì để danh mục vượt.`
+      ? `Bạn đã cân lại ngân sách ${moves.length} lần, chuyển tổng ${formatVND(moved)} giữa các mục chi thay vì để mục chi vượt.`
       : `Tháng ${mm(month)} bạn không phải cân lại ngân sách lần nào.`,
     icon: 'transfer',
   });
@@ -128,10 +128,10 @@ export function buildWrapped(input: WrappedInput): WrappedResult {
     kind: 'longest_streak',
     title: 'Chuỗi dài nhất',
     value: `${streak} ngày`,
-    detail: 'Liền nhau chi trong mục tiêu ngày',
+    detail: 'Liền nhau chi trong mức chi mỗi ngày',
     line:
       streak > 1
-        ? `Chuỗi dài nhất của bạn là ${streak} ngày liền chi trong mục tiêu ngày.`
+        ? `Chuỗi dài nhất của bạn là ${streak} ngày liền chi trong mức chi mỗi ngày.`
         : streak === 1
           ? 'Có ngày bạn giữ được mục tiêu, nhưng chưa được hai ngày liền nhau. Tháng mới thử nối dài nhé.'
           : 'Tháng này chưa có ngày nào giữ được mục tiêu. Tháng mới là cơ hội làm lại.',

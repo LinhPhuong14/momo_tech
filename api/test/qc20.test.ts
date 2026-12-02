@@ -67,7 +67,7 @@ describe('S17: khoản lớn bất thường', () => {
     const t = (amount: number, category = 'food') => ({ id: 'x', userId: 'u', amount, category, merchant: null, date: '2026-12-01', description: null, isIncome: false }) as never;
     const hist = Array.from({ length: 20 }, (_, i) => t(100_000 + i * 10_000));
     expect(typicalExpense(hist)).toBe(280_000);
-    expect(unusualAmount(10_000_000, 'food', hist)?.message).toContain('lớn hơn nhiều so với mức bạn thường chi (khoảng 280.000đ)');
+    expect(unusualAmount(10_000_000, 'food', hist)?.message).toContain('lớn hơn nhiều so với mức bạn thường chi (280.000đ)');
     expect(unusualAmount(1_200_000, 'food', hist)).toBeNull();
     expect(unusualAmount(10_000_000, 'bills', hist)).toBeNull();
     expect(unusualAmount(900_000, 'food', [])).toBeNull();

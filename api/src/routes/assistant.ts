@@ -30,7 +30,7 @@ import { forecastCategories, paceAlert, periodState, pickInsight } from '../serv
 import { buildBudgetProposal } from '../services/budgetProposal';
 import { simulateSpend } from '../services/simulate';
 import { buildSimModel, projectBudgets, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
-import { describeScenario, isEmptyScenario, parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
+import { describeScenario, isEmptyScenario, isExplainQuestion, parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
 import { explainScenario, parseScenarioLlm } from '../llm/scenario';
 import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
@@ -162,7 +162,7 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
     const key = b.target === 'next' ? cycle.of(addDays(cycle.end(cur), 1)) : cur;
     const first = b.target === 'next' ? cycle.start(key) : addDays(today, 1);
     if (b.planned && (b.planned.date < first || b.planned.date > cycle.end(key))) {
-      throw new HttpError(400, 'invalid_date', 'Ngày dự định chi phải nằm trong kỳ đang mô phỏng, từ ngày mai trở đi.');
+      throw new HttpError(400, 'invalid_date', 'Ngày dự định chi phải nằm trong tháng đang mô phỏng, từ ngày mai trở đi.');
     }
     const [own, txns] = await Promise.all([d.repo.listBudgets(userId, key), d.repo.listTransactions(userId, addDays(today, -SIM_HISTORY_DAYS), today)]);
     // Kỳ tới chưa đặt ngân sách thì tạm dùng ngân sách kỳ này.
@@ -215,11 +215,15 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
       first: b.target === 'next' ? cycle.start(key) : addDays(today, 1),
       end: cycle.end(key),
     };
+    if (isExplainQuestion(b.text)) {
+      const body: ScenarioParseResponse = { scenario: {}, understood: [], source: 'rule', intent: 'question' };
+      return res.json(body);
+    }
     const fromLlm = await parseScenarioLlm(d.llm, b.text, sc);
     const llmScen = fromLlm ? sanitizeScenario(fromLlm, sc) : null;
     const useLlm = llmScen !== null && !isEmptyScenario(llmScen);
     const scenario = useLlm ? llmScen : sanitizeScenario(parseScenarioRules(b.text, sc), sc);
-    const body: ScenarioParseResponse = { scenario, understood: describeScenario(scenario, sc), source: useLlm ? 'llm' : 'rule' };
+    const body: ScenarioParseResponse = { scenario, understood: describeScenario(scenario, sc), source: useLlm ? 'llm' : 'rule', intent: 'scenario' };
     res.json(body);
   });
 
@@ -231,7 +235,12 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
       overProb: z.number().min(0).max(1).nullable(),
       goal: z.object({ target: z.number().int().min(0), reachProb: z.number().min(0).max(1), cutPerDay: z.number().int().min(0) }).nullish(),
     });
-    const b = z.object({ base: Outcome, scenario: Outcome, changes: z.array(z.string().max(80)).max(12) }).parse(req.body);
+    const Detail = z.object({
+      spent_so_far: z.number().int().min(0),
+      days_left: z.number().int().min(0).max(62),
+      categories: z.array(z.object({ label: z.string().trim().min(1).max(40), limit: z.number().int().min(0).nullable(), projected: z.number().int().min(0) })).max(30),
+    });
+    const b = z.object({ base: Outcome, scenario: Outcome, changes: z.array(z.string().max(80)).max(12), detail: Detail.optional() }).parse(req.body);
     const body: ScenarioExplainResponse = await explainScenario(d.llm, b);
     res.json(body);
   });

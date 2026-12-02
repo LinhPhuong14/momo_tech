@@ -127,9 +127,9 @@ export function challengeTarget(weekly: number, med: number, profile: StreakProf
 /** Câu giải thích tất định cho thẻ thử thách. */
 export function challengeReason(c: ChallengeCandidate, label: string): string {
   if (c.overWeeks === null || c.median === 0) {
-    return `${label} đang dùng nhiều hạn mức nhất tháng này. Giữ dưới ${formatVND(c.target)} trong tuần để vào nhịp.`;
+    return `${label} đang dùng nhiều ngân sách nhất tháng này. Giữ dưới ${formatVND(c.target)} trong tuần để vào nhịp.`;
   }
-  const how = c.overWeeks > 0 ? `${label} vượt hạn mức ${c.overWeeks}/${HISTORY_WEEKS} tuần gần đây` : `${label} là danh mục sát hạn mức nhất của bạn`;
+  const how = c.overWeeks > 0 ? `${label} vượt ngân sách ${c.overWeeks}/${HISTORY_WEEKS} tuần gần đây` : `${label} là mục chi sát ngân sách nhất của bạn`;
   const tail = c.target < c.median ? 'vừa sức mà vẫn tiết kiệm hơn' : 'giúp bạn giữ nhịp';
-  return `${how}, mỗi tuần thường chi khoảng ${formatVND(c.median)}. Mức ${formatVND(c.target)} ${tail}.`;
+  return `${how}, mỗi tuần thường chi ${formatVND(c.median)}. Mức ${formatVND(c.target)} ${tail}.`;
 }

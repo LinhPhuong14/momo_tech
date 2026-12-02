@@ -59,6 +59,12 @@ export function createApp({ cfg, repo, llm, logger, tts }: AppOptions) {
   });
   app.use(pinoHttp({ logger: log, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
 
+  // Dữ liệu cá nhân không được lưu ở bộ nhớ đệm chung (QC bắt bẻ: Vercel mặc định "public, max-age=0"). Route nào cần
+  // cache riêng (giọng đọc) tự đặt lại.
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
   app.use('/api', buildRouter(deps));
 
   app.use((_req, res) => res.status(404).json({ error: { code: 'not_found', message: 'Không tìm thấy' } }));

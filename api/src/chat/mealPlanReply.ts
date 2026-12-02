@@ -118,22 +118,22 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
   const head =
     source === 'stated'
       ? span
-        ? `${formatVND(stated!)} ${span.label} là khoảng ${formatVND(day)} mỗi ngày.`
+        ? `${formatVND(stated!)} ${span.label} là ${formatVND(day)} mỗi ngày.`
         : ''
       : source === 'derived'
-        ? `${label} còn khoảng ${formatVND(day)} cho ${tomorrow ? 'ngày mai' : 'hôm nay'}.`
-        : `${label} chưa đặt hạn mức nên mình lên ở mức vừa phải.`;
-  const perNote = people > 1 ? ` Chia cho ${people} người là khoảng ${formatVND(per)} mỗi người.` : '';
+        ? `${label} còn ${formatVND(day)} cho ${tomorrow ? 'ngày mai' : 'hôm nay'}.`
+        : `${label} chưa đặt ngân sách nên mình lên ở mức vừa phải.`;
+  const perNote = people > 1 ? ` Chia cho ${people} người là ${formatVND(per)} mỗi người.` : '';
   const overNote =
     source === 'stated' && cat?.remaining !== null && cat?.remaining !== undefined && stated! > cat.remaining
-      ? ` Lưu ý: ${label} kỳ này chỉ còn ${formatVND(Math.max(0, cat.remaining))}.`
+      ? ` Lưu ý: ${label} tháng này chỉ còn ${formatVND(Math.max(0, cat.remaining))}.`
       : '';
   if (overNote) amounts.push(Math.max(0, cat!.remaining!));
   const each = people > 1 ? ' mỗi người' : '';
 
   if (source === 'derived' && day <= 0) {
     return {
-      reply: `${label} kỳ này đã hết ngân sách nên mình chưa lên kế hoạch gọi món được. Bạn thử tự nấu, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.`,
+      reply: `${label} tháng này đã hết ngân sách nên mình chưa lên kế hoạch gọi món được. Bạn thử tự nấu, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.`,
       cards: [],
       amounts,
     };
@@ -145,10 +145,10 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
     if (low) amounts.push(low);
     const lead =
       source === 'derived'
-        ? `${label} chỉ còn khoảng ${formatVND(day)} cho ${tomorrow ? 'ngày mai' : 'hôm nay'}${people > 1 ? `, khoảng ${formatVND(per)} mỗi người` : ''}, chưa đủ`
+        ? `${label} chỉ còn ${formatVND(day)} cho ${tomorrow ? 'ngày mai' : 'hôm nay'}${people > 1 ? `, ${formatVND(per)} mỗi người` : ''}, chưa đủ`
         : `${head}${perNote} ${head || perNote ? 'Mức này' : formatVND(per)} chưa đủ`;
     return {
-      reply: `${lead} cho 3 bữa gọi món: 3 bữa rẻ nhất cũng cần khoảng ${formatVND(low)}${each}. Bạn thử tự nấu một hai bữa, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.${overNote}`.replace(/\s+/g, ' ').trim(),
+      reply: `${lead} cho 3 bữa gọi món: 3 bữa rẻ nhất cũng cần ${formatVND(low)}${each}. Bạn thử tự nấu một hai bữa, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.${overNote}`.replace(/\s+/g, ' ').trim(),
       cards: [],
       amounts,
     };
@@ -163,6 +163,6 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
   const body =
     res.fit === 'within'
       ? `Kế hoạch 3 bữa ${tomorrow ? 'ngày mai' : 'hôm nay'}: ${names(plan)}. Tổng tối đa ${formatVND(plan.total)}${each}${source === 'default' ? '' : `, vừa mức ${formatVND(per)}`}.`
-      : `${head || perNote ? 'Mức này' : `Mức ${formatVND(per)}${each}`} hơi sát cho 3 bữa gọi món. Kế hoạch tiết kiệm nhất: ${names(plan)}, tổng khoảng ${formatVND(plan.totalMin)} đến ${formatVND(plan.total)}${each} tuỳ quán. Chọn quán giá thấp thì vừa; muốn chắc đủ thì tự nấu một bữa.`;
+      : `${head || perNote ? 'Mức này' : `Mức ${formatVND(per)}${each}`} hơi sát cho 3 bữa gọi món. Kế hoạch tiết kiệm nhất: ${names(plan)}, tổng từ ${formatVND(plan.totalMin)} đến ${formatVND(plan.total)}${each} tuỳ quán. Chọn quán giá thấp thì vừa; muốn chắc đủ thì tự nấu một bữa.`;
   return { reply: `${head}${perNote} ${body}${overNote}`.replace(/\s+/g, ' ').trim(), cards, amounts };
 }

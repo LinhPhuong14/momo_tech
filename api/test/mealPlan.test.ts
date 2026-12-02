@@ -126,29 +126,29 @@ describe('mealPlanReply: câu trả lời và thẻ từng bữa', () => {
 
   it('không nêu số: lấy phần còn lại mỗi ngày của Ăn uống', () => {
     const r = mealPlanReply(foodCtx(150_000), 'Lên kế hoạch ăn uống một ngày cho tôi');
-    expect(r.reply).toMatch(/^Ăn uống còn khoảng 150\.000đ cho hôm nay\. Kế hoạch 3 bữa hôm nay: sáng /);
+    expect(r.reply).toMatch(/^Ăn uống còn 150\.000đ cho hôm nay\. Kế hoạch 3 bữa hôm nay: sáng /);
     expect(r.cards).toHaveLength(3);
   });
 
   it('tiền cho nhiều ngày, nhiều người: chia trước khi lên kế hoạch', () => {
     const week = mealPlanReply(foodCtx(100_000), 'kế hoạch ăn uống 3 ngày với 450k');
-    expect(week.reply).toMatch(/^450\.000đ 3 ngày là khoảng 150\.000đ mỗi ngày\./);
+    expect(week.reply).toMatch(/^450\.000đ 3 ngày là 150\.000đ mỗi ngày\./);
     const two = mealPlanReply(foodCtx(100_000), 'thực đơn cả ngày cho 2 người 300k');
-    expect(two.reply).toContain('Chia cho 2 người là khoảng 150.000đ mỗi người.');
+    expect(two.reply).toContain('Chia cho 2 người là 150.000đ mỗi người.');
     expect(two.cards).toHaveLength(3);
   });
 
   it('sát ngân sách: vẫn ba bữa, nói rõ tổng là một khoảng', () => {
     const r = mealPlanReply(foodCtx(64_000), 'Lên kế hoạch ăn uống một ngày cho tôi');
     expect(r.cards).toHaveLength(3);
-    expect(r.reply).toMatch(/hơi sát cho 3 bữa gọi món.+tổng khoảng [\d.]+đ đến [\d.]+đ tuỳ quán/);
+    expect(r.reply).toMatch(/hơi sát cho 3 bữa gọi món.+tổng từ [\d.]+đ đến [\d.]+đ tuỳ quán/);
     for (const x of extractMoneyAmounts(r.reply)) expect(r.amounts).toContain(x);
   });
 
   it('không đủ hoặc đã hết ngân sách: không đưa thẻ, gợi ý tự nấu hoặc chuyển tiền', () => {
     const low = mealPlanReply(foodCtx(7_000), 'Lên kế hoạch ăn uống một ngày cho tôi');
     expect(low.cards).toHaveLength(0);
-    expect(low.reply).toMatch(/^Ăn uống chỉ còn khoảng 7\.000đ cho hôm nay, chưa đủ cho 3 bữa gọi món: 3 bữa rẻ nhất cũng cần khoảng [\d.]+đ\./);
+    expect(low.reply).toMatch(/^Ăn uống chỉ còn 7\.000đ cho hôm nay, chưa đủ cho 3 bữa gọi món: 3 bữa rẻ nhất cũng cần [\d.]+đ\./);
     const out = mealPlanReply(foodCtx(0, -50_000), 'Lên kế hoạch ăn uống một ngày cho tôi');
     expect(out.cards).toHaveLength(0);
     expect(out.reply).toContain('đã hết ngân sách');
@@ -156,7 +156,7 @@ describe('mealPlanReply: câu trả lời và thẻ từng bữa', () => {
 
   it('chưa đặt hạn mức Ăn uống: kế hoạch ở mức vừa phải', () => {
     const r = mealPlanReply(foodCtx(null), 'Lên kế hoạch ăn uống một ngày cho tôi');
-    expect(r.reply).toMatch(/^Ăn uống chưa đặt hạn mức/);
+    expect(r.reply).toMatch(/^Ăn uống chưa đặt ngân sách/);
     expect(r.cards).toHaveLength(3);
   });
 });

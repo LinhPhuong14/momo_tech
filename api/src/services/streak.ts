@@ -214,11 +214,11 @@ export function planReason(plan: StreakPlan, goal: number | null, base: number |
   const ladder = plan.milestones.join(', ');
   let why: string;
   if (plan.overRate === null) why = `Chưa đủ ${MIN_DATA_DAYS} ngày có chi tiêu để cá nhân hóa, Ví tạm dùng các mốc ${ladder} ngày.`;
-  else if (plan.profile === 'steady') why = `Bạn hiếm khi vượt mục tiêu ngày nên các mốc được đặt xa hơn: ${ladder} ngày.`;
+  else if (plan.profile === 'steady') why = `Bạn hiếm khi vượt mức chi mỗi ngày nên các mốc được đặt xa hơn: ${ladder} ngày.`;
   else if (plan.profile === 'building') why = `Các mốc ${ladder} ngày giúp bạn xây thói quen từng bước.`;
-  else why = `Gần đây bạn hay vượt mục tiêu ngày nên mốc đầu tiên chỉ ${plan.milestones[0]} ngày, để có chiến thắng sớm: ${ladder} ngày.`;
+  else why = `Gần đây bạn hay vượt mức chi mỗi ngày nên mốc đầu tiên chỉ ${plan.milestones[0]} ngày, để có chiến thắng sớm: ${ladder} ngày.`;
   if (!overridden && goal !== null && base !== null && goal > base) {
-    why += ` Tuần này mục tiêu ngày được nới thêm ${formatVND(goal - base)} và sẽ siết dần khi bạn chạm mốc.`;
+    why += ` Tuần này mức chi mỗi ngày được nới thêm ${formatVND(goal - base)} và sẽ siết dần khi bạn chạm mốc.`;
   }
   return why;
 }

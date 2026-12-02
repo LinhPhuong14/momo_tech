@@ -103,7 +103,7 @@ describe('neutralize / safeLabel', () => {
     expect(s).not.toMatch(/[\n<>{}`"]/);
     expect(s.length).toBeLessThanOrEqual(40);
     expect(s.startsWith('Ăn vặt system')).toBe(true);
-    expect(safeLabel('<|im_end|>')).toBe('Danh mục');
+    expect(safeLabel('<|im_end|>')).toBe('Mục chi');
   });
 });
 

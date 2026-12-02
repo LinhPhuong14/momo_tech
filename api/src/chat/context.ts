@@ -95,7 +95,7 @@ export function allowedAmounts(ctx: FinanceContext, extra: number[] = []): numbe
 /** Bản text gọn để nhét vào system prompt (đã format sẵn, LLM chỉ việc chép). */
 export function contextForPrompt(ctx: FinanceContext): string {
   const [y, m] = ctx.month.split('-');
-  const label = ctx.cycle.payday === 1 ? `Tháng ${m}/${y}` : `Kỳ lương ${ctx.periodStart} → ${ctx.periodEnd}`;
+  const label = ctx.cycle.payday === 1 ? `Tháng ${m}/${y}` : `Tháng ${ctx.periodStart} → ${ctx.periodEnd}`;
   const lines = ctx.categories.map((c) => {
     if (c.limit === null) return `- ${c.label}: đã chi ${formatVND(c.spent)} (chưa đặt ngân sách)`;
     const state =
@@ -108,7 +108,7 @@ export function contextForPrompt(ctx: FinanceContext): string {
     `${label}, hôm nay ${ctx.today}, còn ${ctx.daysLeft} ngày (tính cả hôm nay).`,
     `Tổng: đã chi ${formatVND(ctx.totalSpent)} / ngân sách ${formatVND(ctx.totalLimit)}, còn lại ${formatVND(ctx.totalRemaining)}.`,
     ctx.top ? `Chi nhiều nhất: ${ctx.top.label} (${formatVND(ctx.top.spent)}).` : 'Chưa có giao dịch tháng này.',
-    'Theo danh mục:',
+    'Theo mục chi:',
     ...lines,
   ].join('\n');
 }

@@ -66,12 +66,12 @@ describe('POST /api/budget (US-02)', () => {
   });
 
   it.each([
-    ['không mục nào > 0', { month, items: [{ key: 'food', limit: null, priority: 2 }] }, 'Nhập ngân sách cho ít nhất 1 danh mục'],
+    ['không mục nào > 0', { month, items: [{ key: 'food', limit: null, priority: 2 }] }, 'Nhập ngân sách cho ít nhất 1 mục chi'],
     ['số âm', { month, items: [{ key: 'food', limit: -500_000, priority: 2 }] }, null],
     ['tháng đã qua', { month: previousMonth(month), items: items() }, 'Chỉ sửa được ngân sách từ tháng này trở đi'],
-    ['key trùng', { month, items: [...items(), { key: 'food', limit: 1, priority: 2 }] }, 'Danh mục bị trùng'],
-    ['tự tạo thiếu tên', { month, items: items([{ key: 'custom_x', limit: 1000, priority: 2 }]) }, 'Danh mục tự tạo cần có tên'],
-    ['tên trùng', { month, items: items([{ key: 'custom_an-uong', label: 'ăn uống', limit: 1000, priority: 2 }]) }, 'Đã có danh mục cùng tên'],
+    ['key trùng', { month, items: [...items(), { key: 'food', limit: 1, priority: 2 }] }, 'Mục chi bị trùng'],
+    ['tự tạo thiếu tên', { month, items: items([{ key: 'custom_x', limit: 1000, priority: 2 }]) }, 'Mục chi tự tạo cần có tên'],
+    ['tên trùng', { month, items: items([{ key: 'custom_an-uong', label: 'ăn uống', limit: 1000, priority: 2 }]) }, 'Đã có mục chi cùng tên'],
   ])('400: %s', async (_name, body, message) => {
     const r = await request(app).post('/api/budget').set(H).send(body).expect(400);
     if (message) expect(r.body.error.message).toBe(message);

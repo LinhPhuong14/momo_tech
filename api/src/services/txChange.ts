@@ -53,7 +53,7 @@ export class StaleTxError extends Error {
 export const TX_EXPIRED_REPLY = 'Thẻ này đã hết hạn (sau 15 phút). Bạn nhắn lại khoản chi, mình soạn lại nhé.';
 export const TX_STALE_REPLY: Record<TxStaleReason, string> = {
   already: 'Các khoản này đã được lưu rồi, mình không ghi thêm lần nữa.',
-  period: 'Kỳ ngân sách đã sang kỳ mới nên mình chưa làm. Bạn nhắn lại, mình soạn theo kỳ này nhé.',
+  period: 'Kỳ ngân sách đã sang kỳ mới nên mình chưa làm. Bạn nhắn lại, mình soạn theo tháng này nhé.',
   changed: 'Khoản chi này vừa được sửa hoặc xoá ở nơi khác nên mình chưa làm. Bạn nhắn lại, mình xem theo số mới nhất nhé.',
 };
 export const txCancelledReply = (kind: TxChangeKind) => (kind === 'add' ? 'Đã huỷ, mình chưa ghi khoản nào.' : 'Đã huỷ, khoản chi giữ nguyên.');
@@ -106,7 +106,7 @@ function effectSentence(
     const x = formatVND(-o.remainingAfter!);
     parts.push(
       phase === 'done'
-        ? `${o.label} đã vượt ${x}. Muốn bù từ danh mục còn dư thì bạn nhắn "bù ${x} cho ${o.label.toLowerCase()}" nhé.`
+        ? `${o.label} đã vượt ${x}. Muốn bù từ mục chi còn dư thì bạn nhắn "bù ${x} cho ${o.label.toLowerCase()}" nhé.`
         : phase === 'add'
           ? `Lưu xong ${o.label} sẽ vượt ${x}.`
           : `${lead} ${o.label} sẽ vượt ${x}.`,
@@ -123,7 +123,7 @@ function proposalReply(p: TxChangeProposal, today: string): string {
     const total = p.items.reduce((s, i) => s + i.amount, 0);
     const head =
       p.items.length === 1
-        ? `Mình ghi ${formatVND(cur.amount)} ${quoted(cur.description)} vào ${cur.label}, ${dayWord(cur.date, today)}.`
+        ? `Mình ghi ${formatVND(cur.amount)} ${named(cur.description)}vào ${cur.label}, ${dayWord(cur.date, today)}.`
         : `Mình tách được ${p.items.length} khoản, tổng ${formatVND(total)}.`;
     return [head, effectSentence(p, [], p.items, 'add'), ...p.notes, 'Bạn xem lại rồi bấm Lưu (hoặc trả lời "đồng ý") nhé.'].filter(Boolean).join(' ');
   }
@@ -141,7 +141,7 @@ function proposalReply(p: TxChangeProposal, today: string): string {
   const after = p.after!;
   const what = [
     after.amount !== cur.amount ? `số tiền ${formatVND(cur.amount)} → ${formatVND(after.amount)}` : '',
-    after.category !== cur.category ? `danh mục ${cur.label} → ${after.label}` : '',
+    after.category !== cur.category ? `mục chi ${cur.label} → ${after.label}` : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -166,6 +166,26 @@ export function stripCaptureCommand(text: string): string {
 }
 
 /** "Vừa ăn phở" → "Ăn phở": bỏ từ đệm ở đầu mô tả. */
+const DESC_FILLER = new Set(['an', 'uong', 'xai', 'vua', 'moi', 'di', 'minh', 'toi', 'em', 'da', 'tien']);
+const HAS_MARK = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+/**
+ * Mô tả chỉ nhắc lại danh mục ("an 50k" → "An", "tien nha 1tr5" → "Tien nha", "uống cafe 45k") thì bỏ, để thẻ ghi
+ * "Ăn uống 50.000đ" thay vì một chữ gõ không dấu (QC 01/12 bắt bẻ, AG-026/029/038). Giữ mô tả có thông tin riêng ("Ăn phở").
+ */
+export function genericDescription(desc: string, _category?: string): boolean {
+  const words = desc.trim().split(/\s+/).filter(Boolean);
+  const rest = words.filter((w) => !DESC_FILLER.has(normalizeVN(w)));
+  if (rest.length === 0) return true;
+  if (rest.some((w) => HAS_MARK.test(w))) return false;
+  // Chỉ những chữ chung chung, không mang tên nơi hay món (giữ "Grab", "Highlands")
+  return GENERIC.has(normalizeVN(rest.join(' '))) || GENERIC.has(normalizeVN(words.join(' ')));
+}
+const GENERIC = new Set(['cafe', 'ca phe', 'coffee', 'an uong', 'tien an', 'an sang', 'an trua', 'an toi', 'tien nha', 'thue nha', 'tien phong', 'tien tro', 'tien dien', 'tien nuoc', 'dien', 'nuoc', 'dien nuoc', 'xang', 'do xang', 'mua sam', 'mua do', 'giai tri', 'hoa don', 'khac', 'nha']);
+
+/** Mô tả để nói trong câu trả lời: rỗng (chỉ là tên danh mục) thì không nhắc. */
+const named = (s: string) => (s ? `${quoted(s)} ` : '');
+
 function tidyDescription(s: string): string {
   const t = s.replace(/^(?:(?:mình|minh|tôi|toi|em|vừa|vua|mới|moi|đã|da|có|co|thì|thi)\s+)+/iu, '').trim();
   return t ? t[0]!.toLocaleUpperCase('vi') + t.slice(1) : s;
@@ -187,7 +207,7 @@ export async function planCapture(repo: Repo, userId: string, ctx: FinanceContex
   const proposal: TxChangeProposal = {
     id: '',
     kind: 'add',
-    items: out.items.map((i) => ({ amount: i.amount, category: i.category, label: i.label, date: i.date, description: tidyDescription(i.description), merchant: i.merchant })),
+    items: out.items.map((i) => ({ amount: i.amount, category: i.category, label: i.label, date: i.date, description: genericDescription(tidyDescription(i.description), i.category) && !i.merchant ? '' : tidyDescription(i.description), merchant: i.merchant })),
     tx_id: null,
     after: null,
     categories,
@@ -331,18 +351,18 @@ export function matchTransactions(txns: TransactionRow[], target: TxTarget, ctx:
 
 function itemOf(t: Pick<TransactionRow, 'amount' | 'category' | 'date' | 'description' | 'merchant'>, categories: TxChangeCategory[]): TxChangeItem {
   const c = categories.find((x) => x.key === t.category);
-  const label = c?.label ?? (isDefaultCategory(t.category) ? CATEGORY_LABELS[t.category] : 'Danh mục đã xoá');
-  return { amount: t.amount, category: t.category, label, date: t.date, description: t.description || t.merchant || 'Khoản chi', merchant: t.merchant };
+  const label = c?.label ?? (isDefaultCategory(t.category) ? CATEGORY_LABELS[t.category] : 'Mục chi đã xoá');
+  return { amount: t.amount, category: t.category, label, date: t.date, description: t.description || t.merchant || label, merchant: t.merchant };
 }
 
 /** Soạn bản xem trước sửa/xoá. Không ghi gì. */
 export async function planTxEdit(repo: Repo, userId: string, ctx: FinanceContext, cmd: TxEditCommand, now = new Date()): Promise<TxPlan> {
   const categories = cardCategories(ctx);
   const txns = await repo.listTransactions(userId, ctx.periodStart, ctx.today);
-  if (!txns.some((t) => !t.isIncome)) return { reply: 'Kỳ này chưa có khoản chi nào để sửa hay xoá.', proposal: null };
+  if (!txns.some((t) => !t.isIncome)) return { reply: 'Tháng này chưa có khoản chi nào để sửa hay xoá.', proposal: null };
   const found = matchTransactions(txns, cmd.target, ctx);
   if (!found.length) {
-    return { reply: 'Mình chưa thấy khoản chi nào như vậy trong kỳ này. Bạn tả rõ hơn (món, số tiền, ngày) hoặc xem ở Cài đặt → "Lịch sử giao dịch" nhé.', proposal: null };
+    return { reply: 'Mình chưa thấy khoản chi nào như vậy trong tháng này. Bạn tả rõ hơn (món, số tiền, ngày) hoặc xem ở Cài đặt → "Lịch sử giao dịch" nhé.', proposal: null };
   }
   const tx = found[0]!;
   const cur = itemOf(tx, categories);
@@ -352,7 +372,7 @@ export async function planTxEdit(repo: Repo, userId: string, ctx: FinanceContext
     const amount = cmd.newAmount ?? tx.amount;
     if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_AMOUNT) return { reply: `Số tiền phải từ 1đ tới ${formatVND(MAX_AMOUNT)}.`, proposal: null };
     const cat = cmd.newCategory ? categories.find((c) => c.key === cmd.newCategory) : undefined;
-    if (cmd.newCategory && !cat) return { reply: `Không có danh mục này. Danh mục hiện có: ${categories.map((c) => c.label).join(', ')}.`, proposal: null };
+    if (cmd.newCategory && !cat) return { reply: `Không có mục chi này. Mục chi hiện có: ${categories.map((c) => c.label).join(', ')}.`, proposal: null };
     after = { ...cur, amount, ...(cat ? { category: cat.key, label: cat.label } : {}) };
     if (after.amount === cur.amount && after.category === cur.category) {
       return { reply: `Khoản ${quoted(cur.description)} đã là ${formatVND(cur.amount)} trong ${cur.label} rồi, không cần sửa.`, proposal: null };
@@ -460,7 +480,7 @@ export async function applyTxChange(repo: Repo, userId: string, sealed: SealedTx
     const ids: string[] = [];
     try {
       for (const i of items) {
-        const tx = await repo.addTransaction({ userId, amount: i.amount, category: i.category, merchant: i.merchant, date: i.date, description: i.description, isIncome: false });
+        const tx = await repo.addTransaction({ userId, amount: i.amount, category: i.category, merchant: i.merchant, date: i.date, description: i.description || null, isIncome: false });
         ids.push(tx.id);
       }
     } catch (err) {
@@ -472,7 +492,7 @@ export async function applyTxChange(repo: Repo, userId: string, sealed: SealedTx
     await repo.completeIdempotency(userId, key, 201, { ids });
     const alerts = await raiseAlerts(repo, userId, cycle, ctx.month, items.map((i) => i.category));
     const total = items.reduce((s, i) => s + i.amount, 0);
-    const head = items.length === 1 ? `Đã lưu ${formatVND(total)} ${quoted(items[0]!.description)} vào ${items[0]!.label}.` : `Đã lưu ${items.length} khoản, tổng ${formatVND(total)}.`;
+    const head = items.length === 1 ? `Đã lưu ${formatVND(total)} ${named(items[0]!.description)}vào ${items[0]!.label}.` : `Đã lưu ${items.length} khoản, tổng ${formatVND(total)}.`;
     return { reply: [head, effectSentence({ categories }, [], items, 'done')].filter(Boolean).join(' '), transactionIds: ids, alerts };
   }
 

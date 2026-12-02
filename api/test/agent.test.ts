@@ -43,7 +43,7 @@ describe('agent tools', () => {
   it('danh mục không tồn tại / tham số sai → lỗi trả cho model, không ném', async () => {
     const bad = await runTool('get_category_status', { category: 'du lịch' }, env);
     expect(bad.ok).toBe(false);
-    expect(JSON.parse(bad.content).error).toContain('Danh mục hiện có');
+    expect(JSON.parse(bad.content).error).toContain('Mục chi hiện có');
     const invalid = await runTool('simulate_spending', { category: 'food', amount: -5 }, env);
     expect(invalid.ok).toBe(false);
     expect((await runTool('khong_co', {}, env)).ok).toBe(false);

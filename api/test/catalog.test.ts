@@ -130,6 +130,6 @@ describe('GET /api/catalog/search và tool search_catalog', () => {
     const out = await tool.run({ query: 'kem chống nắng', max_price: 300000 }, {} as never);
     expect(out.final!.cards!.length).toBeGreaterThan(0);
     for (const c of out.final!.cards!) expect(out.amounts).toContain(c.price_max);
-    expect(out.final!.reply).toContain('danh mục mẫu');
+    expect(out.final!.reply).toContain('danh sách món mẫu');
   });
 });

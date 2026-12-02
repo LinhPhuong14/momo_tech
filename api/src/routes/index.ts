@@ -24,6 +24,9 @@ import {
   type ImportTransactionsResponse,
   type MeResponse,
   type PaidTodayResponse,
+  type DailyReportsResponse,
+  type VoiceIntentResponse,
+  type StreakTodayTip,
   type ReallocationSuggestResponse,
   type SeedDemoResponse,
   type StreakBadgeCode,
@@ -67,7 +70,9 @@ import { MIN_BUDGET, recommend } from '../services/recommendation';
 import { seedDemoGroup } from '../services/demoGroup';
 import { catalogRouter } from './catalog';
 import { idempotent } from '../middleware/idempotency';
-import { buildWeekPlan } from '../services/weekPlan';
+import { buildDailyReports, buildWeekPlan } from '../services/weekPlan';
+import { classifyVoice } from '../services/voiceIntent';
+import { todayStreakTip } from '../chat/streakReply';
 import { LARGE_MIN, LARGE_WINDOW_DAYS, txVersion, unusualAmount } from '../services/txGuards';
 import { loadStreakInput } from '../services/dayAllocation';
 import { periodInfo } from '../services/period';
@@ -101,8 +106,8 @@ const Email = z
 const NO_DATASET_MESSAGE: Record<string, string> = {
   transport: 'Ví chưa có danh sách gợi ý cho Di chuyển, ưu đãi MoMo (nếu có) nằm bên dưới.',
   entertainment: 'Ví chưa có danh sách gợi ý cho Giải trí, ưu đãi MoMo (nếu có) nằm bên dưới.',
-  bills: 'Hóa đơn & Tiện ích là chi cố định nên Ví không gợi ý mua thêm. Thanh toán hóa đơn qua MoMo để không trễ hạn và nhận ưu đãi nếu có.',
-  other: 'Ví chưa có danh sách gợi ý cho danh mục này. Gợi ý quán ăn và đồ dùng vừa túi tiền có ở Ăn uống và Mua sắm.',
+  bills: 'Hóa đơn & Tiện ích là hóa đơn cố định nên Ví không gợi ý mua thêm. Thanh toán hóa đơn qua MoMo để không trễ hạn và nhận ưu đãi nếu có.',
+  other: 'Ví chưa có danh sách gợi ý cho mục chi này. Gợi ý quán ăn và đồ dùng vừa túi tiền có ở Ăn uống và Mua sắm.',
 };
 
 const BUDGET_LIMIT_MIN = 10_000;
@@ -130,7 +135,9 @@ const TxBody = z.object({
   suggested_category: CategoryKeyZ.optional(),
   /** Người dùng đã xác nhận khoản lớn bất thường (409 unusual_amount). */
   confirm_large: z.boolean().optional(),
-});
+})
+  // Trường lạ (vd "note") trước đây bị bỏ qua im lặng mà vẫn 201, người gọi tưởng đã lưu (QC bắt bẻ): báo lỗi rõ
+  .strict();
 
 /**
  * Ghi bù được vài ngày cuối kỳ trước (QC 01/12 S20: sáng 01/12 không ghi được khoản quên của 30/11). Khoản đó vẫn thuộc
@@ -186,7 +193,7 @@ export function buildRouter(d: Deps): Router {
     const list = (cloneHits.get(ip) ?? []).filter((t) => now - t < 600_000);
     if (list.length >= max) {
       const wait = Math.ceil((list[0]! + 600_000 - now) / 60_000);
-      throw new HttpError(429, 'demo_rate_limited', `Bạn đã mở bản demo ${max} lần trong 10 phút. Đợi khoảng ${wait} phút rồi thử lại, hoặc dùng tiếp bản demo đang mở.`);
+      throw new HttpError(429, 'demo_rate_limited', `Bạn đã mở bản thử ${max} lần trong 10 phút. Đợi ${wait} phút rồi thử lại, hoặc dùng tiếp bản thử đang mở.`);
     }
     list.push(now);
     cloneHits.set(ip, list);
@@ -430,7 +437,7 @@ export function buildRouter(d: Deps): Router {
 
   const BudgetItemZ = z.object({
     key: CategoryKeyZ.max(64),
-    label: z.string().trim().min(1, 'Vui lòng nhập tên danh mục').max(40, 'Tên danh mục tối đa 40 ký tự').optional(),
+    label: z.string().trim().min(1, 'Vui lòng nhập tên mục chi').max(40, 'Tên mục chi tối đa 40 ký tự').optional(),
     icon: z.enum(CUSTOM_CATEGORY_ICONS).optional(),
     // null = danh mục không theo dõi (màn Thiết lập cho để trống). Khoảng hợp lý kiểm trong route (QC vòng 4)
     limit: z.number('Vui lòng nhập số tiền hợp lệ.').int('Vui lòng nhập số tiền hợp lệ.').positive('Vui lòng nhập số tiền hợp lệ.').max(10_000_000_000, 'Vui lòng nhập số tiền hợp lệ.').nullable(),
@@ -440,19 +447,19 @@ export function buildRouter(d: Deps): Router {
     const userId = userIdOf(res);
     const b = z.object({ month: Month, items: z.array(BudgetItemZ).min(1).max(30) }).parse(req.body);
     if (b.month < (await cycleFor(userId)).current()) throw new HttpError(400, 'past_month', 'Chỉ sửa được ngân sách từ tháng này trở đi');
-    if (new Set(b.items.map((i) => i.key)).size !== b.items.length) throw new HttpError(400, 'duplicate_category', 'Danh mục bị trùng');
-    if (!b.items.some((i) => (i.limit ?? 0) > 0)) throw new HttpError(400, 'empty_budget', 'Nhập ngân sách cho ít nhất 1 danh mục');
+    if (new Set(b.items.map((i) => i.key)).size !== b.items.length) throw new HttpError(400, 'duplicate_category', 'Mục chi bị trùng');
+    if (!b.items.some((i) => (i.limit ?? 0) > 0)) throw new HttpError(400, 'empty_budget', 'Nhập ngân sách cho ít nhất 1 mục chi');
     const rows: BudgetRow[] = b.items.map((i) => {
       if (isDefaultCategory(i.key)) return { key: i.key, label: CATEGORY_LABELS[i.key], icon: CATEGORY_ICONS[i.key], limit: i.limit, priority: i.priority };
-      if (!i.label) throw new HttpError(400, 'invalid_input', 'Danh mục tự tạo cần có tên');
+      if (!i.label) throw new HttpError(400, 'invalid_input', 'Mục chi tự tạo cần có tên');
       return { key: i.key as BudgetRow['key'], label: i.label, icon: i.icon ?? 'tag', limit: i.limit, priority: i.priority };
     });
     const labels = rows.map((r) => r.label.toLocaleLowerCase('vi'));
-    if (new Set(labels).size !== labels.length) throw new HttpError(400, 'duplicate_category', 'Đã có danh mục cùng tên');
+    if (new Set(labels).size !== labels.length) throw new HttpError(400, 'duplicate_category', 'Đã có mục chi cùng tên');
     // Hạn mức trong khoảng hợp lý (QC vòng 4, R4-859/866: 999đ và 10 tỷ từng được lưu)
     const bad = rows.find((r) => r.limit !== null && (r.limit < BUDGET_LIMIT_MIN || r.limit > BUDGET_LIMIT_MAX));
     if (bad) {
-      throw new HttpError(400, 'limit_out_of_range', `Hạn mức ${bad.label} phải từ ${formatVND(BUDGET_LIMIT_MIN)} đến ${formatVND(BUDGET_LIMIT_MAX)}.`, {
+      throw new HttpError(400, 'limit_out_of_range', `Ngân sách ${bad.label} phải từ ${formatVND(BUDGET_LIMIT_MIN)} đến ${formatVND(BUDGET_LIMIT_MAX)}.`, {
         [`items.${rows.indexOf(bad)}.limit`]: `Từ ${formatVND(BUDGET_LIMIT_MIN)} đến ${formatVND(BUDGET_LIMIT_MAX)}`,
       });
     }
@@ -471,7 +478,7 @@ export function buildRouter(d: Deps): Router {
     if (existing.length > 0) throw new HttpError(409, 'has_transactions', 'Bạn đã có giao dịch nên không thêm dữ liệu mẫu nữa.');
     const rows = sampleTransactions(budgets, first, today, cycle.days(month));
     // Không bao giờ báo thành công khi không thêm được gì (QC vòng 5, R5-1012)
-    if (rows.length === 0) throw new HttpError(422, 'no_sample', 'Chưa tạo được dữ liệu mẫu. Bạn đặt ngân sách ít nhất một danh mục rồi thử lại nhé.');
+    if (rows.length === 0) throw new HttpError(422, 'no_sample', 'Chưa tạo được dữ liệu mẫu. Bạn đặt ngân sách ít nhất một mục chi rồi thử lại nhé.');
     for (const t of rows) await d.repo.addTransaction({ ...t, userId });
     const body: SeedDemoResponse = { added: rows.length };
     res.status(201).json(body);
@@ -512,6 +519,31 @@ export function buildRouter(d: Deps): Router {
     await d.repo.addTransactions(toAdd.map((t) => ({ userId, amount: t.amount, category: t.category, merchant: t.merchant, date: t.date, description: t.description, isIncome: false })));
     const body: ImportTransactionsResponse = { added: toAdd.length, skipped: rows.length - toAdd.length, months: [...new Set(toAdd.map((t) => cycle.of(t.date)))].sort() };
     res.status(201).json(body);
+  });
+
+  // ───── Phân loại câu nói qua micro (ý định + món), cho các màn có nút nói ngoài chat ─────
+  r.post('/voice/intent', auth, async (req, res) => {
+    const b = z.object({ text: z.string().trim().min(1).max(300) }).parse(req.body);
+    const v = await classifyVoice(d.llm, b.text);
+    const body: VoiceIntentResponse = { intent: v.intent, amount: v.amount, product: v.product, confident: v.confident, source: v.source };
+    res.json(body);
+  });
+
+  // ───── Thẻ "giữ chuỗi hôm nay" (Linh 02/12) ─────
+  r.get('/streak/today-tip', auth, async (_req, res) => {
+    const userId = userIdOf(res);
+    const body: StreakTodayTip = await todayStreakTip(d.repo, userId, { today: todayVN(), cycle: await cycleFor(userId) });
+    res.json(body);
+  });
+
+  // ───── Báo cáo từng ngày (Linh 02/12: trang riêng thay cho thẻ "Báo cáo hôm qua") ─────
+  r.get('/reports/daily', auth, async (req, res) => {
+    const days = z.coerce.number().int('Số ngày từ 1 tới 90').min(1, 'Số ngày từ 1 tới 90').max(90, 'Số ngày từ 1 tới 90').optional().parse(req.query.days) ?? 30;
+    const userId = userIdOf(res);
+    const today = todayVN();
+    const input = await loadStreakInput(d.repo, userId, today, await cycleFor(userId), { from: addDays(today, -days), to: today });
+    const body: DailyReportsResponse = buildDailyReports(input, days);
+    res.json(body);
   });
 
   // ───── Streak (US-05, FLOW 6) ─────
@@ -578,7 +610,7 @@ export function buildRouter(d: Deps): Router {
         daily_goal: z
           .number('Vui lòng nhập số tiền hợp lệ.')
           .int('Vui lòng nhập số tiền hợp lệ.')
-          .min(1_000, 'Mục tiêu ngày tối thiểu 1.000đ')
+          .min(1_000, 'Mức chi mỗi ngày tối thiểu 1.000đ')
           .max(100_000_000, 'Vui lòng nhập số tiền hợp lệ.')
           .nullable(),
       })
@@ -637,7 +669,7 @@ export function buildRouter(d: Deps): Router {
     const body = TxBody.parse(req.body);
     const date = body.date ?? todayVN();
     const cycle = await cycleFor(userId);
-    assertEditableDate(date, 'Chỉ thêm được khoản chi từ ngày {from} (vài ngày cuối kỳ trước) tới hôm nay', cycle);
+    assertEditableDate(date, 'Chỉ thêm được khoản chi từ ngày {from} (vài ngày cuối tháng trước) tới hôm nay', cycle);
     if (!body.confirm_large && body.amount >= LARGE_MIN) {
       const today = todayVN();
       const odd = unusualAmount(body.amount, body.category, await d.repo.listTransactions(userId, addDays(today, -LARGE_WINDOW_DAYS), today));
@@ -696,7 +728,7 @@ export function buildRouter(d: Deps): Router {
           id: t.id,
           amount: t.amount,
           category: t.category,
-          label: b?.label ?? (def ? CATEGORY_LABELS[def] : 'Danh mục đã xoá'),
+          label: b?.label ?? (def ? CATEGORY_LABELS[def] : 'Mục chi đã xoá'),
           icon: b?.icon ?? (def ? CATEGORY_ICONS[def] : 'tag'),
           merchant: t.merchant,
           date: t.date,
@@ -759,20 +791,20 @@ export function buildRouter(d: Deps): Router {
       .object({ from_category: CategoryKeyZ, to_category: CategoryKeyZ, transfer_amount: Money })
       .parse(req.body);
     // Cùng quy tắc nguồn như màn gợi ý (QC 30/11, RE-APPLY): không tự chuyển cho chính mình, không lấy từ chi cố định
-    if (b.from_category === b.to_category) throw new HttpError(400, 'same_category', 'Danh mục nguồn và danh mục nhận phải khác nhau.');
+    if (b.from_category === b.to_category) throw new HttpError(400, 'same_category', 'Mục chi nguồn và mục chi nhận phải khác nhau.');
     if (isFixedCost(b.from_category)) {
-      throw new HttpError(400, 'invalid_source', 'Không lấy tiền từ Hóa đơn & Tiện ích: đây là chi cố định, hạn mức cần giữ nguyên. Chọn danh mục khác còn dư.');
+      throw new HttpError(400, 'invalid_source', 'Không lấy tiền từ Hóa đơn & Tiện ích: đây là hóa đơn cố định, ngân sách cần giữ nguyên. Chọn mục chi khác còn dư.');
     }
     const month = (await cycleFor(userId)).current();
     const { views } = await monthViews(userId, month);
     const from = views.find((v) => v.key === b.from_category);
     const to = views.find((v) => v.key === b.to_category);
     if (!from || !to || from.limit === null || to.limit === null) {
-      throw new HttpError(400, 'invalid_category', 'Danh mục không hợp lệ');
+      throw new HttpError(400, 'invalid_category', 'Mục chi không hợp lệ');
     }
     const excess = Math.max(0, to.spent - to.limit);
     if (excess === 0) throw new HttpError(409, 'not_over', `${to.label} hiện không vượt ngân sách`);
-    if ((from.remaining ?? 0) <= 0) throw new HttpError(400, 'invalid_source', `${from.label} không còn dư để chuyển. Chọn danh mục khác còn dư.`);
+    if ((from.remaining ?? 0) <= 0) throw new HttpError(400, 'invalid_source', `${from.label} không còn dư để chuyển. Chọn mục chi khác còn dư.`);
     if ((from.remaining ?? 0) < b.transfer_amount) {
       throw new HttpError(409, 'insufficient', `${from.label} không còn đủ ${formatVND(b.transfer_amount)}`);
     }
@@ -801,7 +833,7 @@ export function buildRouter(d: Deps): Router {
     if (!last || last.id !== id) throw new HttpError(409, 'not_latest', 'Chỉ hoàn tác được lần chuyển gần nhất.');
     const month = (await cycleFor(userId)).current();
     if (last.month !== month || Date.now() - Date.parse(last.appliedAt) > REALLOC_UNDO_MS) {
-      throw new HttpError(409, 'too_late', 'Lần chuyển này đã quá lâu để hoàn tác. Bạn đổi lại số tiền ở Cài đặt, mục Ngân sách kỳ này nhé.');
+      throw new HttpError(409, 'too_late', 'Lần chuyển này đã quá lâu để hoàn tác. Bạn đổi lại số tiền ở Cài đặt, mục Ngân sách tháng này nhé.');
     }
     if (!(await d.repo.deleteReallocation(userId, id))) throw new HttpError(409, 'already_undone', 'Lần chuyển này đã được hoàn tác rồi.');
     await d.repo.adjustLimit(userId, month, last.toCategory, -last.amount);
@@ -857,6 +889,8 @@ export function buildRouter(d: Deps): Router {
     message: z.string().trim().min(1).max(500),
     session_id: z.string().min(1).max(100),
     pending_proposal_id: ProposalId.optional(),
+    /** Câu đến từ micro: phân loại ý định trước khi định tuyến. */
+    voice: z.boolean().optional(),
   });
   const chatDeps = (req: express.Request) => ({
     repo: d.repo,
@@ -885,6 +919,7 @@ export function buildRouter(d: Deps): Router {
     try {
       const out = await handleChat(chatDeps(req), userIdOf(res), b.session_id, b.message, (e) => send(e.type, e), {
         pendingProposalId: b.pending_proposal_id,
+        voice: b.voice,
       });
       const { debug, ...body } = out;
       send('done', req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
@@ -897,7 +932,7 @@ export function buildRouter(d: Deps): Router {
 
   r.post('/chat', auth, chatLimiter, async (req, res) => {
     const b = ChatBody.parse(req.body);
-    const out = await handleChat(chatDeps(req), userIdOf(res), b.session_id, b.message, undefined, { pendingProposalId: b.pending_proposal_id });
+    const out = await handleChat(chatDeps(req), userIdOf(res), b.session_id, b.message, undefined, { pendingProposalId: b.pending_proposal_id, voice: b.voice });
     const { debug, ...body } = out;
     res.json(req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
   });
