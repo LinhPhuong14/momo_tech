@@ -1,4 +1,4 @@
-import { formatVND } from '@app/shared';
+import { formatVND, isFixedCost } from '@app/shared';
 import type { Repo } from '../data/types';
 import { categoryFromText } from '../llm/intent';
 import { parseMoney } from '../lib/money';
@@ -31,6 +31,23 @@ export function detectTimeAsk(message: string, ctx: Pick<FinanceContext, 'today'
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Mức chi mỗi ngày của chuỗi ngày chia ngân sách đều từ đầu tháng (vd 170.000đ), còn Tổng quan nói phần còn lại chia cho số
+ * ngày còn lại (vd 103.000đ). QC 02/12 vòng 2 thấy hai số trái nhau: khi mức chuỗi ngày cao hơn phần còn lại mỗi ngày, nói
+ * thêm con số thứ hai để người dùng biết chi theo mức nào thì cả tháng không vượt. Cùng phép tính với insights.periodState.
+ */
+function paceNote(ctx: FinanceContext, goal: number): { text: string; amounts: number[] } {
+  const flex = ctx.categories.filter((c) => c.limit !== null && c.limit > 0 && !isFixedCost(c.key));
+  if (flex.length === 0 || ctx.daysLeft <= 0) return { text: '', amounts: [] };
+  const remaining = flex.reduce((t, c) => t + Math.max(0, c.remaining ?? 0), 0);
+  const perDay = Math.floor(remaining / ctx.daysLeft / 1000) * 1000;
+  if (goal - perDay < 1000) return { text: '', amounts: [] };
+  return {
+    text: ` Mức này chia đều ngân sách từ đầu tháng. Ngân sách chi tiêu còn ${formatVND(remaining)} cho ${ctx.daysLeft} ngày, nên muốn cả tháng không vượt thì mỗi ngày chỉ nên chi ${formatVND(perDay)}.`,
+    amounts: [remaining, perDay, ctx.daysLeft],
+  };
+}
 
 export async function timeReply(repo: Repo, userId: string, ctx: FinanceContext, message: string, found: { ask: TimeAsk; range: TimeRange }): Promise<{ reply: string; amounts: number[] }> {
   const { ask, range: r } = found;
@@ -104,9 +121,10 @@ export async function timeReply(repo: Repo, userId: string, ctx: FinanceContext,
     const d = a.days[0]!;
     if (d.date === ctx.today) {
       const left = a.todayLeft ?? 0;
+      const pace = paceNote(ctx, d.goal!);
       return {
-        reply: `Hôm nay mức chi của bạn là ${formatVND(d.goal!)}, đã chi ${formatVND(d.spent ?? 0)}, ${left >= 0 ? `còn chi được ${formatVND(left)}` : `đã vượt ${formatVND(-left)}`}.${note}`,
-        amounts: [d.goal!, d.spent ?? 0, Math.abs(left)],
+        reply: `Hôm nay mức chi của bạn là ${formatVND(d.goal!)}, đã chi ${formatVND(d.spent ?? 0)}, ${left >= 0 ? `còn chi được ${formatVND(left)}` : `đã vượt ${formatVND(-left)}`}.${note}${pace.text}`,
+        amounts: [d.goal!, d.spent ?? 0, Math.abs(left), ...pace.amounts],
       };
     }
     if (d.date < ctx.today) {
@@ -116,13 +134,15 @@ export async function timeReply(repo: Repo, userId: string, ctx: FinanceContext,
         amounts: [d.goal!, d.spent ?? 0, Math.abs(diff)],
       };
     }
-    return { reply: `${cap(r.label)} bạn chi tối đa ${formatVND(d.goal!)} là vừa mức.${note}`, amounts: [d.goal!] };
+    const pace = paceNote(ctx, d.goal!);
+    return { reply: `${cap(r.label)} bạn chi tối đa ${formatVND(d.goal!)} là vừa mức.${note}${pace.text}`, amounts: [d.goal!, ...pace.amounts] };
   }
   const goals = withGoal.map((d) => d.goal!);
   const same = goals.every((g) => g === goals[0]);
   const perDay = same ? ` (mỗi ngày ${formatVND(goals[0]!)})` : '';
   if (r.from > ctx.today) {
-    return { reply: `${cap(r.label)} tổng mức chi ${formatVND(a.totalGoal)}${perDay}.${note}${tail}`, amounts: [a.totalGoal, ...goals] };
+    const pace = paceNote(ctx, Math.max(...goals));
+    return { reply: `${cap(r.label)} tổng mức chi ${formatVND(a.totalGoal)}${perDay}.${note}${pace.text}${tail}`, amounts: [a.totalGoal, ...goals, ...pace.amounts] };
   }
   if (r.to < ctx.today) {
     const diff = a.spent - a.totalGoal;

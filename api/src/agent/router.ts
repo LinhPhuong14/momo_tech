@@ -13,7 +13,7 @@ import type { LlmMessage } from '../llm/types';
 import { normalizeVN } from '../lib/text';
 import { BUDGET_COMMAND_HINT, BudgetChangeError, categoriesIn, HYPOTHETICAL, parseBudgetCommand, planBudgetChange, proposalReply } from '../services/budgetChange';
 import { parseMemoryCommand } from '../services/memory';
-import { isSpendStatement, TX_EDIT_RE } from '../services/txChange';
+import { isSpendStatement, TX_EDIT_RE, TX_EDIT_TAIL_RE } from '../services/txChange';
 import { extractMoneyAmounts } from '../lib/money';
 import { percentIn, stripPercents } from '../lib/percent';
 import { detectInjection } from './policy';
@@ -100,7 +100,7 @@ const WRITE_RULES: { re: RegExp; action: keyof typeof APP_ACTION_REPLIES }[] = [
 ];
 
 const MEAL_SLOT = /^(?:an |bua |do an |mon )?(?:sang|trua|chieu|toi|khuya|xe|vat|an|uong|gi|com|bua|nay|mai|hom nay|ngay mai)?(?: nay| mai| nay nhe)?$/;
-const ASK_WORDS = /\b(dat (?:muc|ngan sach|han muc|chi)|muc tieu|moi ngay|hang ngay|moi tuan|moi thang|hay|thi|hoac|co the|goi y|an gi|mua gi|uong gi|nau gi|nen|co nen|duoc khong|bao nhieu|o dau|nao|gi|sao|neu|gia su|voi|duoi|tam|khoang|toi da|ngan sach|han muc|con|chia|moi nguoi|tiet kiem|de danh)\b|\?/;
+export const ASK_WORDS = /\b(dat (?:muc|ngan sach|han muc|chi)|muc tieu|moi ngay|hang ngay|moi tuan|moi thang|hay|thi|hoac|co the|goi y|an gi|mua gi|uong gi|nau gi|nen|co nen|duoc khong|bao nhieu|o dau|nao|gi|sao|neu|gia su|voi|duoi|tam|khoang|toi da|ngan sach|han muc|con|chia|moi nguoi|tiet kiem|de danh)\b|\?/;
 /** Câu ngắn chỉ gồm một món và một số tiền. */
 export function isItemPrice(n: string): boolean {
   if (n.split(' ').length > 7 || ASK_WORDS.test(n)) return false;
@@ -154,6 +154,7 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   if (isTips(message)) return 'tips';
   // "Xoá khoản cà phê 35k vừa ghi", "huỷ cái 35k vừa ghi": câu mở đầu bằng xoá/huỷ/sửa là sửa khoản đã ghi, không phải
   // ghi thêm, dù cuối câu có chữ "ghi" (QC 02/12 P0 #3: trước đây soạn thẻ ghi 35.000đ tên "Xoá khoản cà phê vừa")
+  if (TX_EDIT_TAIL_RE.test(n)) return 'tx_edit';
   if (EDIT_LEAD.test(n) && (TX_EDIT_RE.test(n) || /\d/.test(n) || /\b(vua ghi|vua roi|vua nay|vua luu)\b/.test(n))) return 'tx_edit';
   // Kể khoản chi rồi nhờ ghi ở cuối câu: "ăn 50k ghi lại đi", "tiền nhà 1tr5 ghi hông", "phở 50 nghìn ghi vào đâu"
   if (CAPTURE_TAIL.test(n) && /\d/.test(n) && !/\b(ngan sach|han muc)\b/.test(n)) return 'capture';

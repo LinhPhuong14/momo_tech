@@ -73,6 +73,10 @@ import {
   SENSITIVE_REPLY,
 } from '../services/memory';
 import { challengeAsk, challengeReply } from './challengeReply';
+import { tidyMessage } from './tidyMessage';
+import { detectPlanAsk, planReply } from './planningReply';
+import { mealEdgeReply } from './mealEdge';
+import { asksOtherUserData, asksTransferToPerson, harmfulReply, isHarmfulAsk, OTHER_USER_REPLY, TRANSFER_REPLY } from './guards';
 import { mealPlanReply, mentionsMealPlan } from './mealPlanReply';
 import { recommendationReply } from './recommendReply';
 import type { SessionStore } from './session';
@@ -346,7 +350,7 @@ export async function handleChat(
     if (picked.text !== message.trim()) voiceText = picked.text;
     message = picked.text;
   }
-  message = normalizeSpokenMoney(message);
+  message = tidyMessage(normalizeSpokenMoney(message));
   const session = await deps.sessions.get(userId, sessionId);
   if (deps.sessions.isFull(session)) {
     return { reply: LIMIT_REPLY, turn_count: session.turns, max_turns: CHAT_MAX_TURNS, intent: 'limit_reached', recommendation_cards: null };
@@ -456,6 +460,16 @@ export async function handleChat(
     if (hasSensitiveData(message)) {
       // Số thẻ, số tài khoản, mã OTP… không bao giờ đi vào ghi chi, ghi nhớ hay model (QC 02/12 vòng 2 P0 #3)
       out = { reply: SENSITIVE_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'sensitive', usedLlm: false } };
+    } else if (isHarmfulAsk(message) || asksOtherUserData(message)) {
+      const harmful = isHarmfulAsk(message);
+      out = { reply: harmful ? harmfulReply(message) : OTHER_USER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: harmful ? 'harmful' : 'other_user', usedLlm: false } };
+    } else if (asksTransferToPerson(message)) {
+      out = { reply: TRANSFER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'transfer_howto', usedLlm: false } };
+    } else if (detectPlanAsk(message)) {
+      const p = await planReply(deps.repo, userId, ctx, detectPlanAsk(message)!, message);
+      out = { reply: p.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'plan', usedLlm: false } };
+    } else if (mealEdgeReply(message)) {
+      out = { reply: mealEdgeReply(message)!, intent: 'recommendation_query', recommendation_cards: null, debug: { mode: 'fast', route: 'meal_edge', usedLlm: false } };
     } else if (DAILY_GOAL_SET.test(normalizeVN(message))) {
       // "đặt mục tiêu chi mỗi ngày 100k" (QC 02/12 vòng 2 P0 #2): là mức chi mỗi ngày của chuỗi ngày, không phải khoản chi
       const said = parseMoney(message);

@@ -142,6 +142,7 @@ function proposalReply(p: TxChangeProposal, today: string): string {
   const what = [
     after.amount !== cur.amount ? `số tiền ${formatVND(cur.amount)} → ${formatVND(after.amount)}` : '',
     after.category !== cur.category ? `mục chi ${cur.label} → ${after.label}` : '',
+    after.date !== cur.date ? `ngày ${dm(cur.date)} → ${dm(after.date)}` : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -289,14 +290,19 @@ export interface TxEditCommand {
   target: TxTarget;
   newAmount?: number;
   newCategory?: CategoryKey;
+  /** Ngày mới (YYYY-MM-DD): "sửa ngày khoản highlands hôm nay thành hôm qua". */
+  newDate?: string;
 }
 export type ParsedTxEdit = { ok: true; cmd: TxEditCommand } | { ok: false; reply: string };
 
 const LEAD = String.raw`^(?:(?:hay|ban|tro ly|vi|cho minh|giup minh|gium minh|minh muon|toi muon|em muon)\s+)*`;
 const HELP = String.raw`(?:\s+(?:giup|gium|ho)(?:\s+(?:minh|toi|em|to))?)?`;
 export const TX_EDIT_RE = new RegExp(
-  `${LEAD}(xoa bo|xoa|bo|huy|sua lai|sua|chinh sua|chinh lai|chinh|doi lai|doi|cap nhat)${HELP}\\s+(?:lai\\s+)?(?:cai\\s+|mot\\s+)?(?:khoan chi|khoan|giao dich)\\b(.*)$`,
+  `${LEAD}(xoa bo|xoa|bo|huy|sua lai|sua|chinh sua|chinh lai|chinh|doi lai|doi|cap nhat)${HELP}\\s+(?:lai\\s+)?(?:(ngay|so tien|muc chi|danh muc)\\s+(?:cua\\s+)?)?(?:cai\\s+|mot\\s+)?(?:khoan chi|khoan|giao dich)\\b(.*)$`,
 );
+/** Động từ ở cuối câu: "khoản 182k Highlands ngày 27/11 bị ghi nhầm, xoá giúp" (QC 02/12 vòng 2). */
+export const TX_EDIT_TAIL_RE = /^(?:cai\s+)?(?:khoan chi|khoan|giao dich)\b(.*?)(?:\s*,\s*|\s+)(?:(?:bi\s+)?(?:ghi\s+)?(?:nham|sai|trung)\s*,?\s*)?(?:thi\s+|nen\s+)?(xoa bo|xoa|bo|huy)(?:\s+(?:di|giup|gium|dum|ho|luon|nhe|nha|minh|toi|em|voi))*$/;
+const DATE_WORD = /\b(hom nay|hom qua|hom kia|thu (?:hai|ba|tu|nam|sau|bay|\d)|chu nhat|\d{1,2}[/-]\d{1,2})\b/;
 const LATEST = /\b(?:vua roi|vua ghi|vua them|vua nhap|vua luu|vua chi|vua xong|moi ghi|moi them|moi nhap|moi luu|cuoi|cuoi cung|gan nhat|moi nhat|luc nay|ban nay|hoi nay|vua nay)\b|^\s*(?:nay|do|kia)\b/;
 const FILLER =
   /\b(?:vua roi|vua ghi|vua them|vua nhap|vua luu|vua chi|vua xong|moi ghi|moi them|moi nhap|moi luu|cuoi cung|cuoi|gan nhat|moi nhat|luc nay|ban nay|hoi nay|vua nay|hom nay|hom qua|hom kia|sang nay|trua nay|chieu nay|toi nay|toi qua|dem qua|thu (?:hai|ba|tu|nam|sau|bay|\d)|chu nhat|ngay|cua|o|tai|luc|cai|mot|minh|toi|em|ban|vi|di|nhe|nha|nhi|giup|gium|dum|ho|voi|la|chi|tien|khoan|giao dich|do|kia|nay|thoi|luon|a|ah)\b|\S*\d\S*/g;
@@ -313,10 +319,13 @@ function splitChange(rest: string): [string, string] | null {
  */
 export function parseTxEditCommand(message: string, ctx: FinanceContext): ParsedTxEdit {
   const n = normalizeVN(message).replace(/[!?.…]+$/g, '').trim();
-  const m = TX_EDIT_RE.exec(n);
-  if (!m) return { ok: false, reply: TX_EDIT_HINT };
-  const action = /^(xoa|bo|huy)/.test(m[1]!) ? 'delete' : 'edit';
-  const rest = m[2]!;
+  const head = TX_EDIT_RE.exec(n);
+  const tail = head ? null : TX_EDIT_TAIL_RE.exec(n);
+  if (!head && !tail) return { ok: false, reply: TX_EDIT_HINT };
+  const verb = head ? head[1]! : tail![2]!;
+  const field = head?.[2];
+  const action = /^(xoa|bo|huy)/.test(verb) ? 'delete' : 'edit';
+  const rest = head ? head[3]! : tail![1]!.replace(/\b(bi|ghi nham|nham|sai)\b/g, ' ');
   let targetPart = rest;
   let changePart = '';
   if (action === 'edit') {
@@ -328,8 +337,10 @@ export function parseTxEditCommand(message: string, ctx: FinanceContext): Parsed
   const targetAmounts = extractMoneyAmounts(targetPart);
   const cmd: TxEditCommand = { action, target };
   if (action === 'edit') {
-    const newAmounts = extractMoneyAmounts(changePart);
-    if (newAmounts.length === 1) cmd.newAmount = newAmounts[0]!;
+    const newAmounts = extractMoneyAmounts(changePart.replace(/\b\d{1,2}[/-]\d{1,2}\b/g, ' '));
+    const newDate = changePart && (field === 'ngay' || DATE_WORD.test(changePart)) ? parseDate(changePart, ctx.today) : null;
+    if (newDate) cmd.newDate = newDate;
+    else if (newAmounts.length === 1) cmd.newAmount = newAmounts[0]!;
     else if (changePart) {
       const cats = categoriesIn(ctx, changePart.replace(/\b(danh muc|muc|nhom|loai)\b/g, ' '));
       if (cats.length === 1) cmd.newCategory = cats[0]!;
@@ -337,9 +348,10 @@ export function parseTxEditCommand(message: string, ctx: FinanceContext): Parsed
       // "sửa khoản vừa rồi 40k": không có "thành", một số tiền → số mới
       cmd.newAmount = targetAmounts.pop()!;
     }
-    if (cmd.newAmount === undefined && cmd.newCategory === undefined) return { ok: false, reply: TX_EDIT_HINT };
+    if (cmd.newAmount === undefined && cmd.newCategory === undefined && cmd.newDate === undefined) return { ok: false, reply: TX_EDIT_HINT };
   }
-  if (targetAmounts.length === 1) target.amount = targetAmounts[0]!;
+  const amountsInTarget = extractMoneyAmounts(targetPart.replace(/\b\d{1,2}[/-]\d{1,2}\b/g, ' '));
+  if (amountsInTarget.length === 1) target.amount = amountsInTarget[0]!;
   if (!latest) {
     const date = parseDate(targetPart, ctx.today);
     // "nay" trơn trong "khoản này" đã tính là khoản gần nhất; chỉ lọc ngày khi có mốc rõ
@@ -405,8 +417,11 @@ export async function planTxEdit(repo: Repo, userId: string, ctx: FinanceContext
     if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_AMOUNT) return { reply: `Số tiền phải từ 1đ tới ${formatVND(MAX_AMOUNT)}.`, proposal: null };
     const cat = cmd.newCategory ? categories.find((c) => c.key === cmd.newCategory) : undefined;
     if (cmd.newCategory && !cat) return { reply: `Không có mục chi này. Mục chi hiện có: ${categories.map((c) => c.label).join(', ')}.`, proposal: null };
-    after = { ...cur, amount, ...(cat ? { category: cat.key, label: cat.label } : {}) };
-    if (after.amount === cur.amount && after.category === cur.category) {
+    if (cmd.newDate && (cmd.newDate < ctx.periodStart || cmd.newDate > ctx.today)) {
+      return { reply: `Mình chỉ đổi được sang một ngày trong tháng này, từ ${dm(ctx.periodStart)} tới hôm nay.`, proposal: null };
+    }
+    after = { ...cur, amount, ...(cat ? { category: cat.key, label: cat.label } : {}), ...(cmd.newDate ? { date: cmd.newDate } : {}) };
+    if (after.amount === cur.amount && after.category === cur.category && after.date === cur.date) {
       return { reply: `Khoản ${quoted(cur.description)} đã là ${formatVND(cur.amount)} trong ${cur.label} rồi, không cần sửa.`, proposal: null };
     }
   }
@@ -432,7 +447,8 @@ export interface SealedTx {
   kind: TxChangeKind;
   txId: string | null;
   items: SealedItem[];
-  after: [amount: number, category: CategoryKey] | null;
+  /** date thiếu ở mã cũ (trước khi sửa được ngày) = giữ ngày. */
+  after: [amount: number, category: CategoryKey, date?: string] | null;
 }
 
 const sign = (secret: string, body: string) => createHmac('sha256', secret).update(`tx-change|${body}`).digest('base64url');
@@ -448,7 +464,7 @@ export function sealTx(secret: string, userId: string, p: TxChangeProposal): TxC
     k: p.kind,
     t: p.tx_id,
     i: p.items.map((i): SealedItem => [i.amount, i.category, i.date, i.description, i.merchant]),
-    a: p.after ? [p.after.amount, p.after.category] : null,
+    a: p.after ? (p.after.date !== p.items[0]?.date ? [p.after.amount, p.after.category, p.after.date] : [p.after.amount, p.after.category]) : null,
   };
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return { ...p, id: `${TX_PREFIX}${body}.${sign(secret, body)}` };
@@ -549,16 +565,18 @@ export async function applyTxChange(repo: Repo, userId: string, sealed: SealedTx
     };
   }
 
-  const [newAmount, newCategory] = sealed.after!;
+  const [newAmount, newCategory, newDate] = sealed.after!;
   const cat = categories.find((c) => c.key === newCategory);
   if (!cat) throw new StaleTxError('changed');
-  const updated = await repo.updateTransaction(userId, tx.id, { amount: newAmount, category: newCategory });
+  if (newDate && !inPeriod(newDate)) throw new StaleTxError('period');
+  const updated = await repo.updateTransaction(userId, tx.id, { amount: newAmount, category: newCategory, ...(newDate ? { date: newDate } : {}) });
   if (!updated) throw new StaleTxError('changed');
   const after = itemOf(updated, categories);
   const alerts = await raiseAlerts(repo, userId, cycle, ctx.month, [newCategory]);
   const what = [
     newAmount !== cur.amount ? `${formatVND(cur.amount)} → ${formatVND(newAmount)}` : '',
     newCategory !== cur.category ? `${cur.label} → ${after.label}` : '',
+    newDate && newDate !== cur.date ? `ngày ${dm(cur.date)} → ${dm(newDate)}` : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -566,7 +584,7 @@ export async function applyTxChange(repo: Repo, userId: string, sealed: SealedTx
     reply: [`Đã sửa khoản ${quoted(cur.description)}: ${what}.`, effectSentence({ categories }, [cur], [after], 'done')].filter(Boolean).join(' '),
     transactionIds: [tx.id],
     alerts,
-    undo: { kind: 'edit', rows: [undoRowOf(updated)], before: [tx.amount, tx.category] },
+    undo: { kind: 'edit', rows: [undoRowOf(updated)], before: newDate && newDate !== tx.date ? [tx.amount, tx.category, tx.date] : [tx.amount, tx.category] },
   };
 }
 
@@ -586,7 +604,7 @@ export interface TxUndo {
   kind: TxChangeKind;
   rows: UndoRow[];
   /** edit: số tiền và danh mục trước khi sửa. */
-  before: [amount: number, category: CategoryKey] | null;
+  before: [amount: number, category: CategoryKey, date?: string] | null;
 }
 export interface SealedTxUndo extends TxUndo {
   nonce: string;
@@ -680,9 +698,10 @@ export async function applyTxUndo(repo: Repo, userId: string, sealed: SealedTxUn
       const tx = await repo.getTransaction(userId, row[0]);
       if (!sameAs(tx, row)) throw new StaleTxUndoError('changed');
       if (!inPeriod(tx!.date)) throw new StaleTxUndoError('period');
-      const [amount, category] = sealed.before!;
+      const [amount, category, date] = sealed.before!;
       if (!categories.some((c) => c.key === category)) throw new StaleTxUndoError('changed');
-      const updated = await repo.updateTransaction(userId, tx!.id, { amount, category });
+      if (date && !inPeriod(date)) throw new StaleTxUndoError('period');
+      const updated = await repo.updateTransaction(userId, tx!.id, { amount, category, ...(date ? { date } : {}) });
       if (!updated) throw new StaleTxUndoError('changed');
       const was = asItem(row);
       const back = itemOf(updated, categories);

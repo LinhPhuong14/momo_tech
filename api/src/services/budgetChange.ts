@@ -13,6 +13,7 @@ import {
 import type { FinanceContext } from '../chat/context';
 import type { BudgetRow, Repo } from '../data/types';
 import { extractMoneyAmounts } from '../lib/money';
+import { percentsIn, stripPercents } from '../lib/percent';
 import { normalizeVN } from '../lib/text';
 import { cycleOf, todayVN, type Cycle } from '../lib/time';
 
@@ -340,7 +341,11 @@ export function parseBudgetCommand(message: string, ctx: FinanceContext): Budget
   if (!n || HYPOTHETICAL.test(n) || WHOLE.test(n) || OTHER_PERIOD.test(n)) return { ok: false };
   const month = /\bthang (\d{1,2})\b/.exec(n);
   if (month && Number(month[1]) !== Number(ctx.month.slice(5, 7))) return { ok: false };
-  const amounts = extractMoneyAmounts(n);
+  const pcts = percentsIn(n);
+  const amounts = extractMoneyAmounts(stripPercents(n));
+  // "tăng ngân sách ăn uống thêm 10%" (QC 02/12 vòng 2): phần trăm của hạn mức hiện tại, làm tròn 1.000đ. Chỉ chiều tăng:
+  // "giảm ngân sách X 20%" có hai nghĩa (hạ hạn mức hay chỉ tiêu ít lại) nên hỏi lại ở chỗ khác (Linh 02/12).
+  if (pcts.length === 1 && amounts.length === 0) return percentCommand(n, pcts[0]!, ctx);
   if (amounts.length !== 1) return { ok: false };
   const amount = amounts[0]!;
 
@@ -379,6 +384,20 @@ export function parseBudgetCommand(message: string, ctx: FinanceContext): Budget
   const kind = new RegExp(`^(${UP_VERBS})$`).test(verb) ? 'up' : new RegExp(`^(${DOWN_VERBS})$`).test(verb) ? 'down' : 'set';
   if (kind === 'set' || toLevel) return { ok: true, changes: [{ category, new_limit: amount }] };
   return { ok: true, changes: [{ category, change: kind === 'up' ? amount : -amount }] };
+}
+
+function percentCommand(n: string, pct: number, ctx: FinanceContext): BudgetCommand {
+  const a = ADJUST.exec(stripPercents(n));
+  if (!a || !new RegExp(`^(${UP_VERBS})$`).test(a[1]!) || pct <= 0 || pct > 200) return { ok: false };
+  const cats = categoriesIn(ctx, a[2]!.replace(/\b(len|thanh|them|muc)\b/g, ' '));
+  if (cats.length !== 1) return { ok: false };
+  const current = candidates(ctx).find((c) => c.key === cats[0])?.current ?? null;
+  if (current === null || current <= 0) {
+    return { ok: false, reply: `Mục này chưa có ngân sách nên chưa tính được ${pct}%. Bạn nói số tiền cụ thể nhé, ví dụ "Đặt ngân sách ${(candidates(ctx).find((c) => c.key === cats[0])?.label ?? '').toLowerCase()} 1 triệu".` };
+  }
+  const change = Math.round((current * pct) / 100 / 1000) * 1000;
+  if (change <= 0) return { ok: false };
+  return { ok: true, changes: [{ category: cats[0]!, change }] };
 }
 
 /** "Bù X cho Y" chưa nói lấy từ đâu: hỏi lại, kèm các danh mục còn dư (không lấy từ chi cố định), không tự tăng tổng. */

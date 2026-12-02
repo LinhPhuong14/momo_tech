@@ -23,6 +23,8 @@ export const CATEGORY_RULES: Record<DefaultCategoryKey, string[]> = {
     'an', 'uong', 'di cho', 'bach hoa xanh', 'winmart', 'co.op', 'coopmart', 'big c', 'lotte mart', 'aeon', 'rau', 'thit', 'trai cay',
     // Đi chợ (QC 01/12 S5: "gạo 120k, cá 70k" bị xếp vào Khác)
     'gao', 'ca', 'ca loc', 'ca thu', 'tom', 'cua', 'muc', 'trung', 'thit heo', 'thit bo', 'thit ga', 'suon', 'rau cu', 'cu qua', 'hoa qua',
+    // Ăn nhậu (QC 02/12 vòng 2: "đi nhậu hết 1 củ rưỡi" vào Khác)
+    'nhau', 'di nhau', 'an nhau', 'bia', 'bia hoi', 'quan nhau',
     'dau hu', 'dau phu', 'dau an', 'nuoc mam', 'mam', 'gia vi', 'mi tom', 'mi goi', 'sua tuoi', 'sua chua', 'thuc pham', 'sieu thi', 'nguyen lieu',
   ],
   transport: [
