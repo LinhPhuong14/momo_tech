@@ -62,7 +62,6 @@ export async function explainReply(repo: Repo, userId: string, ctx: FinanceConte
   const [budgets, txns] = await Promise.all([repo.listBudgets(userId, ctx.month), repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)]);
   const model = buildSimModel({ userId, today, cycle: ctx.cycle, budgets, txns, target: 'current' });
   const sum = simSummary(model);
-  const since = txns.filter((t) => !t.isIncome).reduce((m, t) => (t.date < m ? t.date : m), today);
   const over = sum.byCategory
     .filter((c) => !isFixedCost(c.key) && c.limit !== null && c.projected > c.limit)
     .map((c) => ({ ...c, excess: c.projected - c.limit! }))
@@ -72,7 +71,7 @@ export async function explainReply(repo: Repo, userId: string, ctx: FinanceConte
   if (over.length === 0) {
     const total = sum.projectedSpend;
     return {
-      reply: `Theo nhịp chi từ ${ddmm(since)} tới nay, tháng này chưa có mục nào vượt: tới hết ${ddmm(sum.periodEnd)} bạn dự kiến chi ${formatVND(total)}${sum.flexibleBudget !== null ? ` trên ${formatVND(sum.flexibleBudget)} ngân sách chi tiêu` : ''}.${fixedNote}`,
+      reply: `Theo nhịp chi của bạn, tháng này chưa có mục nào vượt: tới hết ${ddmm(sum.periodEnd)} bạn dự kiến chi ${formatVND(total)}${sum.flexibleBudget !== null ? ` trên ${formatVND(sum.flexibleBudget)} ngân sách chi tiêu` : ''}.${fixedNote}`,
       amounts: [total, ...(sum.flexibleBudget !== null ? [sum.flexibleBudget] : [])],
     };
   }
@@ -86,7 +85,7 @@ export async function explainReply(repo: Repo, userId: string, ctx: FinanceConte
   return {
     reply:
       `Mục kéo tháng này vượt là ${top.label}: đã chi ${formatVND(cat?.spent ?? 0)}${pct !== null ? ` (${pct}% ngân sách)` : ''} khi còn ${ctx.daysLeft} ngày. ` +
-      `Theo nhịp chi từ ${ddmm(since)}, tới hết ${ddmm(sum.periodEnd)} ${top.label} sẽ chi ${formatVND(top.projected)}, vượt ${formatVND(top.excess)}.` +
+      `Theo nhịp chi của bạn, tới hết ${ddmm(sum.periodEnd)} ${top.label} sẽ chi ${formatVND(top.projected)}, vượt ${formatVND(top.excess)}.` +
       (second ? ` ${second.label} cũng có thể vượt ${formatVND(second.excess)}.` : '') +
       fixedNote +
       (perDayToKeep !== null ? ` Muốn giữ ${top.label} trong ngân sách thì mỗi ngày chi không quá ${formatVND(perDayToKeep)} cho mục này.` : ''),

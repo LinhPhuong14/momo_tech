@@ -451,7 +451,8 @@ export interface SimSummary {
   savingsPotentialPct: number | null;
   keepWithinProb: number | null;
   plannedOneOffs: (SimPlanned & { label: string })[];
-  byCategory: { key: string; label: string; limit: number | null; projected: number }[];
+  /** spent: đã chi của mục tới hôm nay. */
+  byCategory: { key: string; label: string; limit: number | null; projected: number; spent: number }[];
   dailyAllowance: { date: string; weekday: number; amount: number }[];
 }
 
@@ -469,7 +470,7 @@ export function simSummary(m: SimModel, s: SimScenario = {}): SimSummary {
     savingsPotentialPct: r.savingsPotentialPct,
     keepWithinProb: r.keepWithinProb,
     plannedOneOffs: r.plannedList,
-    byCategory: r.categories.map((c) => ({ key: c.key, label: c.label, limit: c.limit, projected: c.projected })),
+    byCategory: r.categories.map((c) => ({ key: c.key, label: c.label, limit: c.limit, projected: c.projected, spent: c.spent })),
     dailyAllowance: r.days.filter((d) => d.actual === null).map((d) => ({ date: d.date, weekday: d.weekday, amount: d.allowance ?? 0 })),
   };
 }

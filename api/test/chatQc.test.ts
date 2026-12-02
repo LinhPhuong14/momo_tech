@@ -56,10 +56,18 @@ describe('trợ lý: đầu tư, nếu-thì, dự báo', () => {
     expect(n(m![3]!)).toBe(n(m![2]!) - n(m![1]!));
   });
 
-  it.each(['Dự báo cuối tháng?', 'du bao cuoi thang', 'Cứ chi thế này thì cuối tháng có vượt không?'])('[CHAT-forecast] trả chi dự kiến cuối kỳ, không phải số dư tĩnh: %s', async (m) => {
+  // Không mở đầu bằng "Chưa đủ." cho câu dự báo (QC 02/12 vòng 7, C01, G9)
+  it.each(['Dự báo cuối tháng?', 'du bao cuoi thang'])('[CHAT-forecast] trả chi dự kiến cuối kỳ, không phải số dư tĩnh: %s', async (m) => {
     const r = await chat(m);
     expect(r.intent).toBe('financial_query');
-    expect(r.reply).toMatch(/^(Đủ|Chưa đủ)\. .*bạn sẽ chi [\d.]+đ, ngân sách chi tiêu là [\d.]+đ \(tổng [\d.]+đ trừ [\d.]+đ hóa đơn cố định\)/);
+    expect(r.reply).toMatch(/bạn sẽ chi [\d.]+đ, ngân sách chi tiêu là [\d.]+đ \(tổng [\d.]+đ trừ [\d.]+đ hóa đơn cố định\)/);
+    expect(r.reply).not.toMatch(/^(Đủ|Chưa đủ)\./);
     expect(r.reply).not.toMatch(/linh hoạt|khả năng giữ/i);
+  });
+  // Câu có/không về việc vượt: câu đầu là "Có, … vượt X" / "Không, … còn dư X" theo dự báo (QC vòng 7, C05)
+  it('[CHAT-forecast] "có vượt không" trả lời có/không bằng số dự báo', async () => {
+    const r = await chat('Cứ chi thế này thì cuối tháng có vượt không?');
+    expect(r.intent).toBe('financial_query');
+    expect(r.reply).toMatch(/^(Có, cuối tháng vượt|Không, cuối tháng bạn còn dư) [\d.]+đ/);
   });
 });

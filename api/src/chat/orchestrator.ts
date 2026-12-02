@@ -4,7 +4,8 @@ import { adviceFast, fastReply, routeMessage } from '../agent/router';
 import { availableTools } from '../agent/tools';
 import { selectTools } from '../agent/toolSelect';
 import { addressFromHistory, addressOf, isAdvice, isWhy, whyReply, withAddress } from './everyday';
-import { detectSimAsk, simReply } from './simReply';
+import { detectSimAsk, detectSimFollowup, simReply } from './simReply';
+import { CAPABILITIES_REPLY, isCapabilitiesAsk } from './capabilities';
 import { detectTimeAsk, timeReply } from './timeReply';
 import { isTodayStreakAsk, todayStreakReply } from './streakReply';
 import { classifyVoice, pickTranscript } from '../services/voiceIntent';
@@ -475,9 +476,11 @@ export async function handleChat(
     const asksStreakToday = !isQuickReply(message) && routeKind !== 'care' && isTodayStreakAsk(message);
     const asksSplitStatus = !isQuickReply(message) && routeKind !== 'care' && isSplitStatusAsk(message);
     const asksFund = !isQuickReply(message) && routeKind !== 'care' && isFundAsk(message);
-    const fast = isQuickReply(message) || asksCoins ? null : fastReply(message, session.history, ctx, { agent: useAgent });
+    // Câu hỏi nối tiếp sau dự báo ("tại sao", "còn mục nào", "vậy bớt bao nhiêu thì đủ"): trả lời theo dự báo, trước đường nhanh
+    const simFollow = isQuickReply(message) || asksCoins ? null : detectSimFollowup(message, session.history);
+    const fast = isQuickReply(message) || asksCoins || simFollow ? null : fastReply(message, session.history, ctx, { agent: useAgent });
     // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
-    const simAsk = fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message);
+    const simAsk = simFollow ?? (fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message));
     // Câu hỏi chi tiêu theo mốc thời gian (hôm qua, tuần này, thứ 7 này…): đường code khi không có agent hoặc agent lỗi
     const timeAsk =
       fast || simAsk || asksCoins || isQuickReply(message) || routeKind === 'budget_change' || routeKind === 'capture' || routeKind === 'tx_edit' || routeKind === 'memory'
@@ -545,6 +548,8 @@ export async function handleChat(
     } else if (isHarmfulAsk(message) || asksOtherUserData(message)) {
       const harmful = isHarmfulAsk(message);
       out = { reply: harmful ? harmfulReply(message) : OTHER_USER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: harmful ? 'harmful' : 'other_user', usedLlm: false } };
+    } else if (isCapabilitiesAsk(message)) {
+      out = { reply: CAPABILITIES_REPLY, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'capabilities', usedLlm: false } };
     } else if (asksTransferToPerson(message)) {
       out = { reply: TRANSFER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'transfer_howto', usedLlm: false } };
     } else if (percentClarify && !percentClarify.hypothetical) {

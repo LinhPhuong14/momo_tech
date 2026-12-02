@@ -194,7 +194,7 @@ describe('mô phỏng: giải thích chi tiết (Linh 02/12)', () => {
     expect(r.text).toContain('Ăn uống sẽ vượt 600.000đ.');
     expect(r.text).toContain('Giải trí tiêu 300.000đ trong 500.000đ');
     // Cách bù cùng cơ sở với "vượt 700.000đ" (QC vòng 7, G3)
-    expect(r.text).toContain('Để cả tháng không vượt, bạn cần bớt 700.000đ: bớt 200.000đ ở Giải trí, còn 500.000đ nữa bớt ở Ăn uống.');
+    expect(r.text).toContain('Để cả tháng không vượt, bạn cần chi ít hơn 700.000đ, tức 59.000đ mỗi ngày trong 12 ngày tới, chủ yếu ở Ăn uống.');
   });
 });
 

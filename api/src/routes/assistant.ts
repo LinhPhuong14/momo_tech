@@ -274,7 +274,7 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
       categories: z.array(z.object({ label: z.string().trim().min(1).max(40), limit: z.number().int().min(0).nullable(), projected: z.number().int().min(0), spent: z.number().int().min(0).optional() })).max(30),
     });
     const Cats = z.array(z.object({ label: z.string().trim().min(1).max(40), key: z.string().max(40).optional(), limit: z.number().int().min(0).nullable(), projected: z.number().int().min(0), priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() })).max(30);
-    const b = z.object({ base: Outcome, scenario: Outcome, changes: z.array(z.string().max(80)).max(12), detail: Detail.optional(), categories: Cats.optional(), question: z.string().trim().max(300).optional() }).parse(req.body);
+    const b = z.object({ base: Outcome, scenario: Outcome, changes: z.array(z.string().max(80)).max(12), detail: Detail.optional(), categories: Cats.optional(), question: z.string().trim().max(300).optional(), days_left: z.number().int().min(0).max(62).optional() }).parse(req.body);
     const body: ScenarioExplainResponse = await explainScenario(d.llm, b);
     res.json(body);
   });

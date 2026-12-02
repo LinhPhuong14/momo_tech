@@ -66,7 +66,7 @@ describe('G1: câu đầu trả lời thẳng câu hỏi', () => {
     );
   });
   it('tại sao → mục kéo vượt, nhịp mỗi ngày so với phần còn lại mỗi ngày', () => {
-    expect(firstSentence(answerSimQuestion(req('tại sao'))!)).toBe('Vì Ăn uống: 13 ngày tới theo nhịp hiện tại bạn chi khoảng 76.000đ mỗi ngày, trong khi Ăn uống chỉ còn 18.000đ mỗi ngày.');
+    expect(firstSentence(answerSimQuestion(req('tại sao'))!)).toBe('Vì Ăn uống: 13 ngày tới theo nhịp hiện tại bạn chi 76.000đ mỗi ngày, trong khi Ăn uống chỉ còn 18.000đ mỗi ngày.');
   });
   it('bớt bao nhiêu thì đủ → một con số bằng đúng phần vượt cả tháng (G3), chia theo ngày', () => {
     const a = answerSimQuestion(req('vậy bớt bao nhiêu thì đủ'))!;
@@ -198,13 +198,12 @@ describe('G3, G4: lời nhận xét kịch bản', () => {
     { label: 'Giải trí', key: 'entertainment', limit: 600_000, projected: 342_000 },
     { label: 'Khác', key: 'other', limit: 300_000, projected: 120_000 },
   ];
-  it('G3: số bớt ở mục còn dư + phần còn lại đúng bằng phần vượt cả tháng', async () => {
+  it('G3, G11: một con số bằng đúng phần vượt cả tháng, theo ngày; không bảo bớt ở mục chỉ còn ngân sách chưa dùng', async () => {
     const { explainDraft } = await import('../src/llm/scenario');
     const o = { projected: 5_788_000, endBalance: -688_000, overProb: 0.9 };
-    const d = explainDraft({ base: o, scenario: o, changes: [], categories: cats });
-    expect(d).toContain('Để cả tháng không vượt, bạn cần bớt 688.000đ: bớt 258.000đ ở Giải trí và 180.000đ ở Khác, còn 250.000đ nữa bớt ở Ăn uống.');
-    expect(258_000 + 180_000 + 250_000).toBe(688_000);
-    expect(d).not.toContain('thiếu');
+    const d = explainDraft({ base: o, scenario: o, changes: [], categories: cats, days_left: 13 });
+    expect(d).toContain('Để cả tháng không vượt, bạn cần chi ít hơn 688.000đ, tức 53.000đ mỗi ngày trong 13 ngày tới, chủ yếu ở Ăn uống.');
+    expect(d).not.toMatch(/ở Giải trí|ở Khác|thiếu|khoảng/);
   });
   it('G4: chỉ tăng ngân sách thì không nói "giữ lại được", không nói "khoản vừa thêm"', async () => {
     const { explainDraft } = await import('../src/llm/scenario');
@@ -217,6 +216,6 @@ describe('G3, G4: lời nhận xét kịch bản', () => {
     const { explainDraft } = await import('../src/llm/scenario');
     const o = { projected: 7_788_000, endBalance: -2_688_000, overProb: 1 };
     const d = explainDraft({ base: o, scenario: o, changes: ['Mua sắm 2.000.000đ ngày 09/12'], categories: cats });
-    expect(d).toMatch(/còn [\d.]+đ nữa bớt ở chính khoản vừa thêm\./);
+    expect(d).toContain('Để cả tháng không vượt, bạn cần chi ít hơn 2.688.000đ, hoặc bớt chính khoản vừa thêm.');
   });
 });

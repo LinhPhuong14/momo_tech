@@ -5,14 +5,15 @@ import { parseMoney } from '../lib/money';
 import { percentIn } from '../lib/percent';
 import { normalizeVN } from '../lib/text';
 import { addDays, cycleOf, todayVN } from '../lib/time';
-import { itemShareFrom, parseScenarioRules, sanitizeScenario, scenarioClarify, type ScenarioContext } from '../services/scenarioParse';
+import { dailyCapIn, itemShareFrom, parseScenarioRules, sanitizeScenario, scenarioClarify, type ScenarioContext } from '../services/scenarioParse';
 import { buildSimModel, HISTORY_DAYS } from '../services/spendSim';
+import { answerSimQuestion, simQuestionKind } from '../llm/scenarioAnswer';
 
 /**
  * Câu "nếu chi thêm X thì sao" và "dự báo cuối tháng" (QC 30/11: CHAT-whatif, CHAT-forecast): trả lời bằng chính bộ
  * mô phỏng của màn Mô phỏng (`simSummary`), không trả số dư tĩnh. Số liệu do code tính, chạy cả khi không có LLM.
  */
-export type SimAsk = 'whatif' | 'forecast' | 'scenario';
+export type SimAsk = 'whatif' | 'forecast' | 'scenario' | 'daily';
 
 /** Đổi nhịp chi theo phần trăm, kèm giọng giả định hoặc hỏi cuối tháng ("nếu bớt ăn uống 36,5% thì sao"). */
 const PCT_CHANGE = /\b(giam|bot|cat|tang|them|it hon|nhieu hon|han che)\b/;
@@ -20,14 +21,39 @@ const PCT_LEAD = /\b(neu|gia su|gia nhu|lo nhu|trong truong hop)\b|\bthi (sao|th
 
 export function detectSimAsk(message: string): SimAsk | null {
   const n = normalizeVN(message);
+  // "Nếu mỗi ngày tiêu 100k thì cuối tháng còn bao nhiêu": mức chi mỗi ngày, không phải chi thêm 100k (QC vòng 7, C09)
+  if (dailyCapIn(message) !== null && (SIM_FORECAST.test(n) || /\b(neu|gia su)\b|\bthi (sao|con bao nhieu)\b/.test(n))) return 'daily';
   // Trước "dự báo": câu "nếu giảm ăn uống 36,5% thì cuối tháng còn bao nhiêu" trước đây ra dự báo như không đổi gì.
   // Ngân sách/hạn mức theo phần trăm là tính thử hạn mức (router budget_whatif), không phải đổi nhịp chi.
   if (percentIn(n) !== null && PCT_CHANGE.test(n) && !/\b(ngan sach|han muc)\b/.test(n) && (PCT_LEAD.test(n) || SIM_FORECAST.test(n))) return 'scenario';
   // "Nếu bỏ trà sữa thì cuối tháng còn bao nhiêu": bớt một món là tính thử theo kịch bản, không phải dự báo như cũ
   if (!/\d/.test(n) && /^(neu|gia su|gia nhu)\b/.test(n) && /\b(bo|bot|cat|cai|nghi|khong (uong|an|mua|choi) .*nua)\b/.test(n) && (SIM_FORECAST.test(n) || /\bthi sao\b/.test(n))) return 'scenario';
   if (SIM_WHATIF.test(n) && parseMoney(message) !== null) return 'whatif';
-  if (SIM_FORECAST.test(n)) return 'forecast';
+  if (SIM_FORECAST.test(n) || FORECAST_ASK.test(n)) return 'forecast';
   return null;
+}
+
+/**
+ * Câu hỏi về dự báo mà SIM_FORECAST không bắt (QC 02/12 vòng 7, C06 và câu ngày hết kỳ): "mục nào sẽ vượt",
+ * "bao giờ hết kỳ ngân sách này", "còn mấy ngày nữa hết tháng".
+ */
+const FORECAST_ASK =
+  /\b(muc nao|nhung muc nao|cai nao)\b.*\b(se vuot|vuot)\b.*\b(cuoi thang|cuoi ky|het thang)\b|\b(muc nao|nhung muc nao)\b.*\bse vuot\b|\b(bao gio|khi nao|ngay nao|hom nao)\b.*\bhet (ky|thang)\b|\bhet (ky|thang)( ngan sach)?( nay)?\b.*\b(bao gio|khi nao|ngay nao|ngay may)\b|\b(con )?(may|bao nhieu) ngay( nua)? (la )?het (ky|thang)\b/;
+
+/** Câu trả lời trước của Ví là dự báo cuối tháng (hay câu trả lời nối tiếp của nó). */
+const FORECAST_SAID = /toi het \d\d\/\d\d ban se chi|cuoi thang (ban )?(vuot|chi|con du)|theo nhip (chi )?hien tai|vua ngan sach|\(vuot [\d.]+d\)/;
+
+/**
+ * Câu hỏi nối tiếp sau một câu dự báo (QC 02/12 vòng 7, G8): "tại sao", "còn mục nào", "vậy bớt bao nhiêu thì đủ" trước đây
+ * bị hỏi lại chung chung hoặc coi là ngoài phạm vi. Câu ngắn, loại câu hỏi về dự báo, và lượt trước của Ví là dự báo.
+ */
+export function detectSimFollowup(message: string, history: { role: string; content: unknown }[]): SimAsk | null {
+  const lastVi = [...history].reverse().find((m) => m.role === 'assistant');
+  if (!lastVi || typeof lastVi.content !== 'string' || !FORECAST_SAID.test(normalizeVN(lastVi.content))) return null;
+  const n = normalizeVN(message);
+  if (n.split(' ').length > 10 || /\d/.test(n)) return null;
+  const kind = simQuestionKind(message);
+  return kind === 'why' || kind === 'which' || kind === 'cut' || kind === 'left' || kind === 'over' || kind === 'days' ? 'forecast' : null;
 }
 
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -67,8 +93,6 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
     fixedBudget > 0
       ? `${formatVND(base.flexibleBudget ?? 0)} (tổng ${formatVND(totalBudget)} trừ ${formatVND(fixedBudget)} hóa đơn cố định)`
       : formatVND(base.flexibleBudget ?? 0);
-  // Mốc dữ liệu mô phỏng dựa vào, nói rõ ngày thay cho "mấy ngày qua" (Linh 02/12: bỏ từ bất định)
-  const since = txns.filter((t) => !t.isIncome).reduce((m, t) => (t.date < m ? t.date : m), today);
   if (base.flexibleBudget === null) {
     return { reply: 'Bạn chưa đặt ngân sách tháng này nên Ví chưa dự báo được. Đặt ngân sách cho vài mục chi rồi hỏi lại nhé.', amounts: [] };
   }
@@ -82,11 +106,39 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
 
   if (ask === 'forecast') {
     const left = base.savingsAmount ?? 0;
+    const flex = base.byCategory.filter((c) => !isFixedCost(c.key));
+    const amounts = [base.projectedSpend, base.flexibleBudget, Math.abs(left), base.spentSoFar];
+    // Câu hỏi cụ thể ("có vượt không", "mục nào sẽ vượt", "tại sao", "bớt bao nhiêu thì đủ", "bao giờ hết kỳ"): câu đầu là
+    // câu trả lời, cùng cách trả lời với màn Mô phỏng (QC 02/12 vòng 7, C05, C06, G8)
+    const outcome = { projected: base.projectedSpend, endBalance: base.savingsAmount, overProb: null };
+    const answer = answerSimQuestion({
+      base: outcome,
+      scenario: outcome,
+      changes: [],
+      detail: { spent_so_far: base.spentSoFar, days_left: base.daysLeft, end: base.periodEnd, categories: flex },
+      question: message,
+    });
+    if (answer && simQuestionKind(message, flex.map((c) => c.label)) !== 'overview') return { reply: answer, amounts };
+    // "Dự báo cuối tháng": không mở đầu bằng "Chưa đủ."; câu kết là một việc cụ thể (G9)
+    const top = flex.filter((c) => c.limit !== null && c.projected > c.limit).sort((a, b) => b.projected - b.limit! - (a.projected - a.limit!))[0];
+    const next = left < 0 && top ? ` Nên bớt ở ${top.label} trước: mục này sẽ vượt ${formatVND(top.projected - top.limit!)}.` : '';
+    if (top) amounts.push(top.projected - top.limit!);
+    // Mốc "từ đầu tháng" là ngày đầu tháng ngân sách, không phải ngày của khoản cũ nhất trong lịch sử (QC: "từ 15/08" đọc như sai dữ liệu)
     return {
-      reply:
-        `${left < 0 ? 'Chưa đủ.' : 'Đủ.'} Theo các khoản bạn đã chi từ ${ddmm(since)} tới nay, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi ${formatVND(base.projectedSpend)}, ngân sách chi tiêu là ${budgetNote}, tức là ${verdict(base)}.` +
-        (left < 0 ? ' Bạn muốn thử bớt chi ở màn Mô phỏng không?' : ''),
-      amounts: [base.projectedSpend, base.flexibleBudget, Math.abs(base.savingsAmount ?? 0), base.spentSoFar],
+      reply: `Từ đầu tháng (${ddmm(base.periodStart)}) tới nay bạn đã chi ${formatVND(base.spentSoFar)}; theo nhịp chi của bạn, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi ${formatVND(base.projectedSpend)}, ngân sách chi tiêu là ${budgetNote}, tức là ${verdict(base)}.${next}`,
+      amounts,
+    };
+  }
+
+  if (ask === 'daily') {
+    const daily = dailyCapIn(message)!;
+    const rest = daily * base.daysLeft;
+    const total = base.spentSoFar + rest;
+    const left = base.flexibleBudget - total;
+    const calc = `${base.daysLeft} ngày × ${formatVND(daily)} = ${formatVND(rest)}, cộng ${formatVND(base.spentSoFar)} đã chi là ${formatVND(total)}`;
+    return {
+      reply: left >= 0 ? `Còn ${formatVND(left)}: ${calc}, trong ngân sách chi tiêu ${budgetNote}.` : `Vẫn vượt ${formatVND(-left)}: ${calc}, quá ngân sách chi tiêu ${budgetNote}.`,
+      amounts: [daily, rest, total, Math.abs(left), base.spentSoFar, base.flexibleBudget, base.daysLeft, totalBudget, fixedBudget],
     };
   }
 

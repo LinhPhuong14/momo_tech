@@ -1894,6 +1894,8 @@ export interface ScenarioExplainRequest {
    * tính compensationPlan với dòng "cách bù" trên màn Mô phỏng. key 'bills' không bị lấy để bù.
    */
   categories?: { label: string; key?: string; limit: number | null; projected: number; priority?: Priority }[];
+  /** Số ngày còn lại của tháng (khi không gửi detail): để nói phần cần chi ít hơn theo ngày. */
+  days_left?: number;
 }
 export interface ScenarioExplainResponse {
   text: string;

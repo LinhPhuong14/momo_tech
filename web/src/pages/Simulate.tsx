@@ -86,12 +86,14 @@ const UNDO_FILLER = new Set(['thoi', 'huy', 'bo', 'xoa', 'go', 'khong', 'mua', '
  */
 function undoTargets(text: string, planned: PlannedRow[]): PlannedRow[] | null {
   const n = fold(text);
-  if (!UNDO.test(n) || planned.length === 0) return null;
+  if (!UNDO.test(n)) return null;
+  // "Thôi bỏ tai nghe đi" mà chưa thêm khoản nào: nói rõ, không trả "chưa hiểu" (QC vòng 7, S25.1). "Bỏ trà sữa" (bớt món) vẫn đi tiếp.
+  if (planned.length === 0) return /^(thoi|huy|xoa|go)\b/.test(n) ? [] : null;
   if (/\b(vua (roi|them|nay)|cuoi cung|luc nay)\b/.test(n)) return [planned[planned.length - 1]!];
   const words = n.split(' ').filter((w) => w.length >= 2 && !UNDO_FILLER.has(w));
   if (words.length === 0) return null;
   const hits = planned.filter((p) => p.said && words.every((w) => fold(p.said!).split(' ').includes(w)));
-  return hits.length > 0 ? hits : null;
+  return hits.length > 0 ? hits : /^(thoi|huy|xoa|go)\b/.test(n) ? [] : null;
 }
 
 /** Mô tả ngắn các thay đổi (gửi kèm cho lời nhận xét). */
@@ -236,7 +238,7 @@ export function Simulate() {
     const id = nextId();
     const limitsChanged = Object.values(next.limitDelta).some((v) => v !== 0);
     const raised = Object.entries(next.catScale).filter(([, v]) => v > 1).map(([k]) => k);
-    push({ id: nextId(), role: 'user', text: said }, { id, role: 'vi', text: '', chips: understood, compare: { before: snapOf(res), after: snapOf(after), raised, daysLeft: model.future.length }, pending: true, applyLimits: limitsChanged });
+    push({ id: nextId(), role: 'user', text: said }, { id, role: 'vi', text: '', chips: understood, compare: { before: snapOf(res), after: snapOf(after), raised, daysLeft: model.period.daysLeft }, pending: true, applyLimits: limitsChanged });
     if (isEmpty(next)) {
       patch(id, { pending: false, text: `${lead ? `${lead} ` : ''}Đã về nhịp chi hiện tại của bạn.` });
       return;
@@ -246,7 +248,15 @@ export function Simulate() {
       return;
     }
     api
-      .simulateExplain({ base: outcome(base), scenario: outcome(after), changes: changesOf(next, label), categories: after.categories.map((c) => ({ key: c.key, label: c.label, limit: c.limit, projected: c.projected, priority: c.priority })) })
+      .simulateExplain({
+        base: outcome(base),
+        scenario: outcome(after),
+        changes: changesOf(next, label),
+        categories: after.categories.map((c) => ({ key: c.key, label: c.label, limit: c.limit, projected: c.projected, priority: c.priority })),
+        // Câu gốc ("nếu bỏ trà sữa thì cuối tháng còn bao nhiêu"): Ví trả lời đúng vế hỏi (QC vòng 7, S09, S16–S18)
+        question: said,
+        days_left: model.period.daysLeft,
+      })
       .then((r) => patch(id, { pending: false, text: r.text }))
       .catch(() => patch(id, { pending: false, text: summaryLine(snapOf(res), snapOf(after)) }));
   }
@@ -327,6 +337,11 @@ export function Simulate() {
       return;
     }
     const undo = undoTargets(q, scen.planned);
+    if (undo && undo.length === 0) {
+      setAsk('');
+      push({ id: nextId(), role: 'user', text: q }, { id: nextId(), role: 'vi', text: scen.planned.length === 0 ? 'Bạn chưa thêm khoản dự định nào nên không có gì để bỏ.' : 'Mình không thấy khoản dự định nào như vậy trong các khoản bạn đã thêm.' });
+      return;
+    }
     if (undo) {
       setAsk('');
       const gone = new Set(undo.map((p) => p.id));
@@ -839,16 +854,15 @@ function cutPlan(after: Snap, raised: string[], daysLeft: number): string | null
   const p = compensationPlan(after.cats);
   const overText = p.over.map((o) => `${o.label.toLocaleLowerCase('vi')} vượt ${formatVND(o.amount)}`).join(', ');
   const lower = (t: string) => t.toLocaleLowerCase('vi');
-  // Cả tháng vượt: cần bớt đúng phần vượt đó; mục còn dư góp trước, phần còn lại ở mục vượt nhiều nhất (QC vòng 7, G3)
+  // Cả tháng vượt: phải chi ít hơn đúng phần vượt đó; ngân sách chưa dùng của mục khác không làm giảm chi tiêu (QC vòng 7, G3, G11)
   const t = totalCutPlan(after.cats, after.savings);
   if (t) {
-    const perDay = daysLeft > 0 ? ` Tức là mỗi ngày bớt ${formatVND(Math.ceil(t.need / daysLeft / 1000) * 1000)}.` : '';
-    const parts = [...t.cuts.map((c) => `${lower(c.label)} ${formatVND(c.amount)}`), ...(t.rest > 0 ? [`${t.restAt ? lower(t.restAt) : 'các mục khác'} ${formatVND(t.rest)}`] : [])];
-    return `${overText ? `Mục ${overText}. ` : ''}Để cả tháng không vượt, bớt ${formatVND(t.need)}: ${parts.join(', ')}.${perDay}`;
+    const perDay = daysLeft > 0 ? `, tức ${formatVND(Math.ceil(t.need / daysLeft / 1000) * 1000)} mỗi ngày` : '';
+    return `${overText ? `Mục ${overText}. ` : ''}Để cả tháng không vượt, cần chi ít hơn ${formatVND(t.need)}${perDay}${t.top ? `, chủ yếu ở ${lower(t.top)}` : ''}.`;
   }
   if (p.over.length === 0 || p.cuts.length === 0 || p.shortfall > 0) return p.over.length > 0 ? `Mục ${overText}.` : null;
   const list = p.cuts.map((c) => `${lower(c.label)} ${formatVND(c.amount)}`).join(', ');
-  return `Mục ${overText}. Cả tháng vẫn trong ngân sách; để từng mục không vượt, chuyển bớt ${list}.`;
+  return `Mục ${overText}. Cả tháng vẫn trong ngân sách; để từng mục không vượt, có thể chuyển ngân sách chưa dùng: ${list}.`;
 }
 
 /** Biểu đồ nhỏ trong thẻ kết quả thu gọn: đường cộng dồn (đã chi xám, dự báo tím) và vạch ngân sách. */

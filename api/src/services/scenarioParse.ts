@@ -237,7 +237,8 @@ export function parseScenarioRules(text: string, c: ScenarioContext): SimScenari
   let lastItem: { cut: number } | null = null;
   for (const n of clauses) {
     const pct = percentIn(n);
-    const cut = /\b(giam|bot|cat|it hon|tiet kiem|han che)\b/.test(n);
+    // "chi ít đi một nửa", "tiêu ít lại" cũng là bớt (QC vòng 7, S11)
+    const cut = /\b(giam|bot|cat|it hon|it di|it lai|tiet kiem|han che)\b/.test(n);
     const raise = /\b(tang|them|nhieu hon)\b/.test(n);
     const cat = categoryIn(n, c);
 

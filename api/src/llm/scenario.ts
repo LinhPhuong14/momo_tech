@@ -69,22 +69,20 @@ const list = (xs: { label: string; amount: number }[]) =>
   xs.map((x) => `${formatVND(x.amount)} ở ${x.label}`).reduce((a, b, i, all) => (i === 0 ? b : i === all.length - 1 ? `${a} và ${b}` : `${a}, ${b}`), '');
 
 /**
- * Câu bù phần vượt: mục nào vượt bao nhiêu, bớt ở đâu bao nhiêu. Cả tháng vượt thì mọi số cùng một cơ sở với "vượt X"
- * (totalCutPlan: bớt ở mục còn dư + phần còn lại = X, QC vòng 7 G3). `added`: kịch bản có thêm khoản dự định, chỉ khi đó mới
- * nói "khoản vừa thêm" (G4).
+ * Câu bù phần vượt. Cả tháng vượt: phải chi ít hơn đúng phần vượt đó, theo ngày, chủ yếu ở mục vượt nhiều nhất (QC vòng 7
+ * G3, G11: không lấy ngân sách chưa dùng của mục khác làm số "bớt"). Cả tháng còn trong ngân sách mà vài mục vượt: gợi ý chuyển
+ * phần ngân sách chưa dùng (đó mới là chỗ dùng được phần dư). `added`: kịch bản có thêm khoản dự định (G4).
  */
-function compensationLines(plan: CompensationPlan, total: TotalCutPlan | null, added: boolean): string[] {
+function compensationLines(plan: CompensationPlan, total: TotalCutPlan | null, added: boolean, days: number | null): string[] {
   if (plan.over.length === 0 && !total) return [];
   const out = plan.over.length > 0 ? [`${plan.over.map((o) => `${o.label} sẽ vượt ${formatVND(o.amount)}`).join(', ')}.`] : [];
   if (total) {
-    const where = added ? 'ở chính khoản vừa thêm' : total.restAt ? `ở ${total.restAt}` : 'ở các mục đang chi nhiều';
-    if (total.cuts.length === 0) out.push(`Để cả tháng không vượt, bạn cần bớt ${formatVND(total.need)}, nên bớt ${where}.`);
-    else if (total.rest === 0) out.push(`Để cả tháng không vượt, bạn cần bớt ${formatVND(total.need)}: bớt ${list(total.cuts)}.`);
-    else out.push(`Để cả tháng không vượt, bạn cần bớt ${formatVND(total.need)}: bớt ${list(total.cuts)}, còn ${formatVND(total.rest)} nữa bớt ${where}.`);
+    const perDay = days && days > 0 ? `, tức ${formatVND(Math.ceil(total.need / days / 1000) * 1000)} mỗi ngày trong ${days} ngày tới` : '';
+    const where = added ? ', hoặc bớt chính khoản vừa thêm' : total.top ? `, chủ yếu ở ${total.top}` : '';
+    out.push(`Để cả tháng không vượt, bạn cần chi ít hơn ${formatVND(total.need)}${perDay}${where}.`);
     return out;
   }
-  // Cả tháng vẫn trong ngân sách, chỉ vài mục vượt: dùng phần dư của mục khác để bù
-  if (plan.cuts.length > 0 && plan.shortfall === 0) out.push(`Cả tháng vẫn trong ngân sách; để từng mục không vượt, bạn chuyển bớt ${list(plan.cuts)}.`);
+  if (plan.cuts.length > 0 && plan.shortfall === 0) out.push(`Cả tháng vẫn trong ngân sách; để từng mục không vượt, bạn có thể chuyển ngân sách chưa dùng: ${list(plan.cuts)}.`);
   return out;
 }
 
@@ -109,7 +107,7 @@ const budgetOnly = (cs: string[]) => cs.length > 0 && cs.every((c) => /^(Ngân s
  */
 export function explainDraft(r: ScenarioExplainRequest): string {
   const parts: string[] = [];
-  const what = r.changes.length ? `Nếu làm theo thay đổi bạn chọn (${r.changes.slice(0, 3).join(', ')})` : 'Nếu bạn tiêu như hiện tại';
+  const what = r.changes.length ? `Nếu làm theo thay đổi bạn chọn (${r.changes.slice(0, 6).join(', ')})` : 'Nếu bạn tiêu như hiện tại';
   parts.push(`${what}, tới cuối tháng bạn sẽ tiêu tổng cộng ${formatVND(r.scenario.projected)}.`);
   const b = r.scenario.endBalance;
   const b0 = r.base.endBalance;
@@ -126,10 +124,16 @@ export function explainDraft(r: ScenarioExplainRequest): string {
     }
   }
   const g = r.scenario.goal;
-  if (g) parts.push(g.cutPerDay > 0 ? `Muốn để dành ${formatVND(g.target)}, mỗi ngày bạn cần tiêu ít hơn ${formatVND(g.cutPerDay)}.` : `Giữ như vậy là đủ để dành ${formatVND(g.target)}.`);
+  // "tiêu ít hơn 95.000đ" dễ hiểu thành tiêu dưới 95.000đ; nói rõ là chi ít đi so với nhịp hiện tại, và nói thẳng khi khó (QC vòng 7, S13)
+  if (g)
+    parts.push(
+      g.cutPerDay > 0
+        ? `${g.reachProb < 0.2 ? 'Khó' : 'Làm được nếu cố'}: muốn để dành ${formatVND(g.target)}, mỗi ngày bạn phải chi ít đi ${formatVND(g.cutPerDay)} so với nhịp hiện tại.`
+        : `Giữ như vậy là đủ để dành ${formatVND(g.target)}.`,
+    );
   if (r.detail) parts.push(...detailLines(r.detail));
   const plan = planOf(r);
-  if (plan) parts.push(...compensationLines(plan, totalOf(r), r.changes.some(addsItem)));
+  if (plan) parts.push(...compensationLines(plan, totalOf(r), r.changes.some(addsItem), r.detail?.days_left ?? r.days_left ?? null));
   return parts.join(' ');
 }
 
@@ -145,7 +149,11 @@ function amountsOf(r: ScenarioExplainRequest): number[] {
   const plan = planOf(r);
   if (plan) xs.push(...plan.over.map((o) => o.amount), ...plan.cuts.map((c) => c.amount), plan.shortfall);
   const total = totalOf(r);
-  if (total) xs.push(total.need, total.rest, ...total.cuts.map((c) => c.amount));
+  if (total) {
+    xs.push(total.need);
+    const days = r.detail?.days_left ?? r.days_left;
+    if (days) xs.push(Math.ceil(total.need / days / 1000) * 1000, days);
+  }
   // Số tiền nằm trong mô tả thay đổi (khoản sắp chi, hạn mức, để dành).
   for (const c of r.changes) for (const m of c.matchAll(/(\d{1,3}(?:\.\d{3})+)đ/g)) xs.push(Number(m[1]!.replace(/\./g, '')));
   return xs.filter((x) => x > 0);
