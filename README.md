@@ -151,3 +151,69 @@ Bản chạy thật (dùng trong kỳ chấm):
 - Function API chạy ở `hnd1` (Tokyo), cùng vùng với Supabase (ap-northeast-1), khai báo bằng `regions` trong `api/vercel.json`. Đổi vùng database thì đổi dòng này theo: mỗi truy vấn đi khác châu lục tốn thêm khoảng 200 ms.
 - Phương án dự phòng: `render.yaml` chạy API như server thường trên Render (gói starter để không ngủ).
 - Deploy web bằng CLI: `npm i -g vercel`, `vercel login`, `vercel link` ở gốc repo (Root Directory `web`), rồi `npm run deploy:web` hoặc `npm run deploy:web:prod`.
+
+## Tài sản có sẵn, tài nguyên bên thứ ba và công cụ AI
+
+Mục này khai báo theo quy định về sở hữu trí tuệ của Cuộc thi. Mã nguồn trong repo được viết trong thời gian Cuộc thi, từ commit đầu tiên ngày 27/11/2026; những gì không liệt kê dưới đây là do đội tạo ra trong thời gian đó.
+
+### Tài sản có sẵn (không thuộc sở hữu của đội)
+
+| Tài sản | Chủ sở hữu, giấy phép | Dùng ở đâu |
+| --- | --- | --- |
+| Font Manrope | The Manrope Project Authors, SIL Open Font License 1.1 (`web/public/fonts/OFL.txt`) | Toàn bộ giao diện, tự host 3 file `.woff2` |
+| Thương hiệu MoMo: tên, màu nhấn | Công ty Cổ phần Dịch vụ Di động Trực tuyến (M_Service) | Giao diện và nội dung demo, chỉ trong khuôn khổ Cuộc thi |
+| Chuẩn mã VietQR | NAPAS | Tạo mã QR chuyển khoản khi chia tiền nhóm (thư viện `uqr` vẽ mã) |
+| Thư viện mã nguồn mở | Xem bảng dưới | Toàn bộ dự án |
+
+Linh vật Ví (`web/src/components/mascot3d/`) được dựng hoàn toàn bằng code three.js, không dùng file mô hình hay hình ảnh có sẵn. Danh mục khoảng 5.000 món (`api/src/data/catalog.json`) do script `api/scripts/gen-catalog.ts` sinh ra: tên quán, tên shop là tên mẫu, không phải quán hay thương hiệu thật. Tên nơi chi tiêu trong dữ liệu giao dịch giả lập (Grab, Shopee, Highlands Coffee...) chỉ để lịch sử chi tiêu trông giống thật.
+
+Sản phẩm không dựa trên mã nguồn, mô hình hay sản phẩm nào đội phát triển trước Cuộc thi.
+
+### Thư viện mã nguồn mở
+
+Thư viện dùng trực tiếp:
+
+| Giấy phép | Thư viện |
+| --- | --- |
+| MIT | express, cors, helmet, express-rate-limit, jsonwebtoken, pg, pino, pino-http, zod, tsx, react, react-dom, three, uqr, tailwindcss, vite, vitest, drizzle-kit, supertest, tsup |
+| Apache-2.0 | openai, @anthropic-ai/sdk, drizzle-orm, typescript |
+| BSD-3-Clause | bcryptjs |
+
+Thư viện phụ thuộc gián tiếp chủ yếu dùng MIT, ISC, Apache-2.0 và BSD. Ngoài ra có `lightningcss` (MPL-2.0, chỉ dùng lúc build, không sửa mã) và `caniuse-lite` (CC-BY-4.0, dữ liệu trình duyệt lúc build). Dự án không dùng thư viện GPL, AGPL hay LGPL.
+
+### Dịch vụ và dữ liệu của bên thứ ba
+
+| Dịch vụ | Dùng để | Ghi chú |
+| --- | --- | --- |
+| OpenAI API (gpt-4o-mini, gpt-4o, text-to-speech) | Trợ lý Ví: hiểu câu, diễn đạt câu trả lời, đọc ảnh hóa đơn, giọng đọc | Chỉ gửi nội dung câu hỏi và số liệu đã tính, không gửi tên, email hay tên nơi chi tiêu. Có chế độ `mock` chạy không cần mạng |
+| Google Cloud Text-to-Speech | Giọng đọc (tùy chọn, mặc định tắt) | |
+| Web Speech API của trình duyệt | Nhận giọng nói | Chạy trên trình duyệt người dùng |
+| Vercel, Supabase Postgres, Render | Chạy web, API, cơ sở dữ liệu | Gói dịch vụ của đội, theo điều khoản của từng nhà cung cấp |
+| Tỷ giá Vietcombank, currency-api (qua jsDelivr) | Câu hỏi tỷ giá trong chat | Chỉ để tham khảo trong demo, có bộ nhớ đệm 3 giờ |
+| VnExpress, CafeF | Nguồn tin khi trợ lý tra cứu tin tài chính | Trợ lý ghi rõ nguồn và đường dẫn |
+
+Ngân hàng liên kết, số dư và giao dịch ngân hàng trong app là giả lập, chưa kết nối ngân hàng thật. Mọi khoản chuyển khoản trong màn Chia tiền nhóm và Quỹ chung đều là mô phỏng, không có tiền thật.
+
+### Dữ liệu cá nhân và dữ liệu doanh nghiệp
+
+| Dữ liệu | Nguồn | Phạm vi sử dụng | Căn cứ |
+| --- | --- | --- | --- |
+| Tài khoản demo (Minh Anh, Quang Huy) và toàn bộ giao dịch, ngân sách, chia tiền của chúng | Do code sinh ra (`api/src/data/seed.ts`), nhân vật hư cấu | Demo và kiểm thử | Dữ liệu giả lập, không phải người thật |
+| Tài khoản người dùng tự tạo: tên, email, mật khẩu, khoản chi, ngân sách, người chia tiền cùng | Người dùng tự nhập | Chỉ để chạy tính năng cho chính người đó; mật khẩu lưu dạng băm bcrypt; người dùng xoá được tài khoản (`DELETE /api/me`) | Người dùng tự cung cấp khi đăng ký và sử dụng |
+| Nội dung câu chat, câu nói và ảnh hóa đơn người dùng gửi | Người dùng tự gửi | Gửi tới OpenAI để hiểu câu và đọc ảnh; app không gửi kèm tên, email hay tên nơi chi tiêu của tài khoản, và lược email, dãy số dài trước khi gửi câu mô phỏng | Người dùng chủ động gửi; theo điều khoản API của OpenAI |
+| Danh mục khoảng 5.000 món, gợi ý món ăn, voucher thanh toán MoMo | Do đội tự soạn hoặc sinh bằng script | Minh hoạ trong demo, ghi "Ví dụ minh hoạ" trên giao diện | Dữ liệu mẫu: tên quán, shop là tên giả, voucher không phải chương trình khuyến mãi thật |
+| Tên thương hiệu trong lịch sử giao dịch giả lập (Grab, Shopee, Highlands Coffee...) | Tên thương mại công khai | Chỉ làm nhãn nơi chi tiêu trong dữ liệu demo | Không dùng logo, không gắn với dữ liệu thật của các doanh nghiệp này |
+| Tỷ giá, tin tài chính | Vietcombank, currency-api, VnExpress, CafeF | Trả lời câu hỏi tỷ giá, tin tức trong chat, có ghi nguồn | Dữ liệu công khai |
+| Ngân hàng liên kết, số dư, giao dịch ngân hàng | Giả lập trong code | Demo luồng phân loại và đối chiếu | Không kết nối ngân hàng thật, không có dữ liệu ngân hàng thật |
+
+Sản phẩm không dùng dataset bên ngoài nào để huấn luyện mô hình.
+
+### Công cụ AI đã dùng
+
+| Công cụ | Dùng để |
+| --- | --- |
+| Claude Code (Anthropic) | Hỗ trợ viết code, viết test, rà lỗi và soạn tài liệu kỹ thuật. Mọi thay đổi do thành viên đội đọc và duyệt trước khi đưa vào repo |
+| OpenAI gpt-4o-mini, gpt-4o | Một phần của sản phẩm: mô hình chạy trợ lý Ví (xem bảng trên) |
+| Qwen3-4B-Instruct (chạy nội bộ bằng vLLM) | Đánh giá độ chính xác nhận diện ý định chat trong quá trình phát triển, không dùng ở bản chạy thật |
+
+Ý tưởng sản phẩm, kịch bản người dùng, thiết kế trải nghiệm, quy tắc tính toán tài chính và các quyết định sản phẩm do đội thực hiện. Số liệu tài chính trong app luôn do code tính; mô hình ngôn ngữ chỉ diễn đạt lại và bị chặn nếu đưa ra con số không có trong dữ liệu.
