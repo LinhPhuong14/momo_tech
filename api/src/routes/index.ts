@@ -641,8 +641,13 @@ export function buildRouter(d: Deps): Router {
       .parse(req.body ?? {});
     const plan = buildWeekPlan({ streak: await streakInput(userId), planned: planned ?? [] });
     const left = plan.today_left ?? 0;
-    const rec = left > 0 ? recommend({ intentType: 'food', budget: left, minBudget: 15_000 }) : { cards: [], message: 'Hôm nay đã dùng hết mức, để dành cho ngày mai nhé.' };
-    const body: WeekPlanResponse = { ...plan, shopping: { budget: left, cards: rec.cards.slice(0, 4), message: rec.message } };
+    // Một món là một bữa: lấy mức một bữa (cùng meal_cap của /suggestions và chat), không quá phần còn lại hôm nay.
+    // Trước đây lấy cả phần còn lại của ngày làm giá trần cho một món (Linh 02/12).
+    const ctx = left > 0 ? await buildFinanceContext(d.repo, userId) : null;
+    const meal = ctx ? mealBudget(ctx, ctx.categories.find((c) => c.key === 'food')) : null;
+    const cap = meal !== null ? Math.min(meal, left) : left;
+    const rec = cap > 0 ? recommend({ intentType: 'food', budget: cap, minBudget: 15_000 }) : { cards: [], message: 'Hôm nay đã dùng hết mức, để dành cho ngày mai nhé.' };
+    const body: WeekPlanResponse = { ...plan, shopping: { budget: cap, cards: rec.cards.slice(0, 4), message: rec.message } };
     res.json(body);
   });
 

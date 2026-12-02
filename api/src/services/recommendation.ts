@@ -110,6 +110,24 @@ export function recommend(q: RecQuery): RecResult {
   return { cards: withVouchers(cards, q.intentType === 'product' ? 'shopping' : 'food'), message: null };
 }
 
+/**
+ * Món rẻ nhất mà có quán bán trong mức: dùng khi không món nào có giá tối đa dưới mức (mức một bữa rất thấp). Xếp theo
+ * giá thấp nhất, mỗi món gốc một biến thể, chỉ phần một người. Trả cả khoảng giá để câu trả lời nói thật "từ X, có quán tới Y".
+ */
+export function cheapestFood(perMeal: number, text = ''): { cards: RecommendationCard[]; min: number; max: number } | null {
+  const res = searchCatalog({ q: text, types: ['food'], inStockOnly: true, sort: 'price_asc', diverse: true, singlePortion: true, pageSize: 50 });
+  const hits = res.hits
+    .filter((h) => h.item.price.min <= perMeal)
+    .sort((a, b) => a.item.price.min - b.item.price.min || a.item.price.max - b.item.price.max || a.item.id.localeCompare(b.item.id))
+    .slice(0, 3);
+  if (hits.length === 0) return null;
+  return {
+    cards: withVouchers(hits.map((h) => catalogCard(h.item)), 'food'),
+    min: Math.min(...hits.map((h) => h.item.price.min)),
+    max: Math.max(...hits.map((h) => h.item.price.max)),
+  };
+}
+
 /** Gắn ưu đãi MoMo tốt nhất (theo nền tảng và giá tối đa của món) vào từng thẻ; không có thì bỏ trống. */
 export function withVouchers(cards: RecommendationCard[], category: 'food' | 'shopping'): RecommendationCard[] {
   const today = todayVN();

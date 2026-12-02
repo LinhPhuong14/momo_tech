@@ -37,6 +37,9 @@ function daysUntil(today: string, target: number): number {
 
 export function budgetSpan(text: string, today: string, daysLeftInPeriod: number): BudgetSpan | null {
   const t = normalizeVN(text);
+  // "1tr cho 15 ngày, mỗi ngày 3 bữa": số ngày nói rõ sau "cho/trong" thắng chữ "mỗi ngày" phía sau (Linh 02/12)
+  const forDays = t.match(/\b(cho|trong|dung|xai|tieu|an)\s+(\d{1,2}) ngay\b/);
+  if (forDays && Number(forDays[2]) >= 2) return { days: Math.min(Number(forDays[2]), 62), label: `${Number(forDays[2])} ngày` };
   // Một lần chi: không chia
   if (/\b(moi ngay|1 ngay thoi|mot bua|1 bua|bua (sang|trua|toi|xe)|toi nay|trua nay|sang nay|hom nay thoi)\b/.test(t)) return null;
 

@@ -280,7 +280,22 @@ export function searchCatalog(p: SearchParams): SearchResult {
   };
   hits.sort(cmp[sort]);
 
-  if (p.diverse) {
+  if (p.diverse && sort === 'budget_fit') {
+    // Mỗi món gốc lấy biến thể giá ở giữa trong các quán khớp, giữ thứ tự món theo độ tận dụng ngân sách. Trước đây lấy
+    // biến thể đắt nhất dưới mức nên giá tối đa luôn sát đúng mức người dùng nêu, trông như giá co giãn theo ngân sách
+    // (Linh 02/12: cùng "Bánh mì thịt nướng" ra 35k–70k khi nêu 1tr, 33k–66k khi nêu 66k).
+    const byBase = new Map<string, SearchHit[]>();
+    for (const h of hits) byBase.set(h.item.base, [...(byBase.get(h.item.base) ?? []), h]);
+    const seen = new Set<string>();
+    hits = hits.flatMap((h) => {
+      if (seen.has(h.item.base)) return [];
+      seen.add(h.item.base);
+      const same = byBase.get(h.item.base)!;
+      // cùng bậc liên quan với biến thể đứng đầu, rồi lấy giá ở giữa
+      const peers = same.filter((x) => tier(x) === tier(h)).sort((a, b) => a.item.price.max - b.item.price.max || a.item.id.localeCompare(b.item.id));
+      return [peers[Math.floor((peers.length - 1) / 2)]!];
+    });
+  } else if (p.diverse) {
     const seen = new Set<string>();
     hits = hits.filter((h) => (seen.has(h.item.base) ? false : (seen.add(h.item.base), true)));
   }

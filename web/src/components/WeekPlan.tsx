@@ -139,8 +139,9 @@ export function TodayShopping({ plan }: { plan: WeekPlanResponse }) {
   const s = plan.shopping;
   return (
     <div id="shop-h" className="scroll-mt-4">
-      <p className="text-[14px] font-bold text-heading">Gợi ý vừa phần còn lại</p>
-      <p className="mt-0.5 text-[13px] text-body">Các món dưới đây vừa phần còn lại, chọn để không làm đứt chuỗi.</p>
+      <p className="text-[14px] font-bold text-heading">Gợi ý cho bữa tiếp theo</p>
+      {/* Giá trần là mức một bữa (meal_cap), không phải cả phần còn lại của ngày (Linh 02/12) */}
+      <p className="num mt-0.5 text-[13px] text-body">Món dưới {formatVND(s.budget)} cho một bữa, để cả ngày vẫn trong mức.</p>
       {s.cards.length > 0 ? (
         <div className="scroll-fade-x no-scrollbar -mx-5 mt-3 flex snap-x gap-2.5 overflow-x-auto px-5 pb-1">
           {s.cards.map((c) => (
