@@ -63,8 +63,13 @@ export function Streak() {
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-10 pt-4">
           <Hero streak={streak} mood={mood?.mood ?? 'calm'} />
           {week.plan && <WeekStrip plan={week.plan} />}
-          <StreakTipCard />
-          <Today streak={streak} plan={week.plan} />
+          {/* Khối "Mức chi hôm nay" cũ trùng số với thẻ này (Linh 02/12): phần riêng của nó (sửa mức, thanh tiến độ, ghi chú tự tính) gắn vào thẻ */}
+          <StreakTipCard extra={<TodayGoal streak={streak} />} />
+          {week.plan && streak.daily_goal !== null && (
+            <section className="rounded-panel bg-white p-5 shadow-panel">
+              <TodayShopping plan={week.plan} />
+            </section>
+          )}
           <Link href="/reports" className="press flex min-h-[56px] items-center gap-3 rounded-panel bg-white px-5 py-3 shadow-panel">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blush text-primary">
               <Icon name="calendar" size={20} />
@@ -126,7 +131,8 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
   );
 }
 
-function Today({ streak, plan }: { streak: StreakResponse; plan: WeekPlanResponse | null }) {
+/** Phần riêng gắn dưới thẻ hôm nay: thanh tiến độ, ghi chú cách tính và nút sửa mức (hoặc nút đặt ngân sách khi chưa có mức). */
+function TodayGoal({ streak }: { streak: StreakResponse }) {
   const { updateStreak, toast, openBudget } = useApp();
   const [editing, setEditing] = useState(false);
   const [raw, setRaw] = useState('');
@@ -135,16 +141,15 @@ function Today({ streak, plan }: { streak: StreakResponse; plan: WeekPlanRespons
 
   if (goal === null) {
     return (
-      <section className="rounded-panel bg-white p-5 shadow-panel">
-        <p className="text-[16px] font-bold">Chưa có mức chi mỗi ngày</p>
-        <p className="mt-1 text-[14px] text-body">Đặt ngân sách tháng này, Ví sẽ tự chia ra mức chi cho từng ngày.</p>
+      <>
+        <p className="mt-3 text-[14px] text-body">Đặt ngân sách tháng này, Ví sẽ tự chia ra mức chi cho từng ngày.</p>
         <button
           onClick={openBudget}
           className="press mt-3 min-h-[48px] w-full rounded-well bg-primary text-[16px] font-bold text-white shadow-cta hover:bg-accent"
         >
           Thiết lập ngân sách
         </button>
-      </section>
+      </>
     );
   }
 
@@ -165,20 +170,10 @@ function Today({ streak, plan }: { streak: StreakResponse; plan: WeekPlanRespons
   }
 
   const spent = streak.today_spent;
-  const left = goal - spent;
   const pct = Math.min(1, spent / goal);
   const bar = spent > goal ? 'bg-danger' : pct >= 0.9 ? 'bg-caution' : 'bg-success';
-  const line =
-    streak.today_status === 'over'
-      ? 'Hôm nay bạn chi quá mức rồi. Chuỗi ngày sẽ đếm lại từ ngày mai. Mai mình thử lại nhé!'
-      : streak.today_status === 'no_data'
-        ? `Chưa chi khoản nào hôm nay. Giữ dưới ${formatVND(goal)} để lên ${streak.streak_count + 1} ngày.`
-        : pct >= 0.9
-          ? `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)}, còn ${formatVND(left)}. Cẩn thận nhé!`
-          : `Hôm nay đã chi ${formatVND(spent)} / ${formatVND(goal)}. Chuỗi ngày vẫn đang giữ!`;
-
   return (
-    <section className="rounded-panel bg-white p-5 shadow-panel" aria-labelledby="today-h">
+    <div className="mt-3">
       {editing ? (
         <form
           onSubmit={(e) => {
@@ -186,7 +181,7 @@ function Today({ streak, plan }: { streak: StreakResponse; plan: WeekPlanRespons
             if (valid) void save(parsed as number);
           }}
         >
-          <label htmlFor="goal" id="today-h" className="text-[13px] font-semibold text-body">
+          <label htmlFor="goal" className="text-[13px] font-semibold text-body">
             Mức chi hôm nay
           </label>
           <div className={`mt-1 flex items-baseline gap-1 rounded-well border bg-canvas px-3 ${raw && !valid ? 'border-danger' : 'border-line focus-within:border-primary'}`}>
@@ -224,30 +219,10 @@ function Today({ streak, plan }: { streak: StreakResponse; plan: WeekPlanRespons
         </form>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <p id="today-h" className="num text-[15px] font-bold">
-              Mức chi hôm nay: {formatVND(goal)}
-            </p>
-            <button
-              onClick={() => {
-                setRaw('');
-                setEditing(true);
-              }}
-              aria-label="Sửa mức chi hôm nay"
-              className="grid h-10 w-10 place-items-center rounded-full text-heading hover:bg-well"
-            >
-              <Icon name="edit" size={18} />
-            </button>
-          </div>
-          <p className="num mt-1 text-[14px] text-body">
-            Đã chi: <span className="font-bold text-heading">{formatVND(spent)}</span>
-            {left >= 0 ? ` · Còn ${formatVND(left)}` : ` · Vượt ${formatVND(-left)}`}
-          </p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-line/70" aria-hidden>
             <div className={`bar-in h-full rounded-full transition-[width] duration-700 ease-out ${bar}`} style={{ width: `${pct * 100}%` }} />
           </div>
-          <p className={`mt-2 text-[14px] font-semibold leading-snug ${streak.today_status === 'over' ? 'text-danger' : 'text-heading'}`}>{line}</p>
-          <p className="mt-2 text-[12.5px] text-body">
+          <p className="mt-2 text-[12.5px] leading-snug text-body">
             {streak.goal_overridden
               ? 'Mục tiêu bạn tự đặt.'
               : streak.auto_goal !== null && goal > streak.auto_goal
@@ -255,10 +230,19 @@ function Today({ streak, plan }: { streak: StreakResponse; plan: WeekPlanRespons
                 : 'Tự tính: số tiền chi tự do trong tháng chia đều cho mỗi ngày.'}{' '}
             Không tính mục Hóa đơn &amp; Tiện ích (điện, nước...).
           </p>
-          {plan && <TodayShopping plan={plan} />}
+          <button
+            type="button"
+            onClick={() => {
+              setRaw('');
+              setEditing(true);
+            }}
+            className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-1 text-[13.5px] font-semibold text-primary hover:underline"
+          >
+            <Icon name="edit" size={16} /> Sửa mức chi hôm nay
+          </button>
         </>
       )}
-    </section>
+    </div>
   );
 }
 

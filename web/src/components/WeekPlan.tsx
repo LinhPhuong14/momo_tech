@@ -138,7 +138,7 @@ export function WeekStrip({ plan }: { plan: WeekPlanResponse }) {
 export function TodayShopping({ plan }: { plan: WeekPlanResponse }) {
   const s = plan.shopping;
   return (
-    <div id="shop-h" className="mt-4 scroll-mt-4 border-t border-line pt-4">
+    <div id="shop-h" className="scroll-mt-4">
       <p className="text-[14px] font-bold text-heading">Gợi ý vừa phần còn lại</p>
       <p className="mt-0.5 text-[13px] text-body">Các món dưới đây vừa phần còn lại, chọn để không làm đứt chuỗi.</p>
       {s.cards.length > 0 ? (

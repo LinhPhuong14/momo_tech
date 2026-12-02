@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { formatVND, type StreakTodayTip } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
@@ -22,7 +22,7 @@ const TONE: Record<StreakTodayTip['status'], { box: string; ink: string; icon: s
  * ngay, và nút "Hỏi thêm trợ lý" mở trợ lý trong bảng trượt với câu hỏi gửi sẵn. Số liệu lấy từ GET /streak/today-tip,
  * cùng nguồn với câu trả lời trong chat nên hai nơi không lệch nhau.
  */
-export function StreakTipCard() {
+export function StreakTipCard({ extra }: { extra?: ReactNode }) {
   const { dash, streak } = useApp();
   const [tip, setTip] = useState<StreakTodayTip | null>(null);
   const [failed, setFailed] = useState(false);
@@ -74,6 +74,7 @@ export function StreakTipCard() {
             <Stat k={tip.left !== null && tip.left < 0 ? 'Quá mức' : 'Còn lại'} v={formatVND(Math.abs(tip.left ?? 0))} tone={tip.left !== null && tip.left < 0 ? 'text-dangerink' : 'text-heading'} />
           </dl>
         )}
+        {extra}
         {tip.tips.length > 0 && (
           <ul className="mt-3 space-y-1.5">
             {tip.tips.map((x) => (
