@@ -200,34 +200,97 @@ textarea {
 /* ───── Vibe pastel (tham chiếu 30/11): nền loang màu, header sáng, chip viên thuốc chuyển sắc, dock nổi ───── */
 /* Nền app sạch: một dải chuyển màu duy nhất từ hồng sữa rất nhạt xuống trắng ngà, không mảng loang.
    Hai quầng màu lớn, rất mờ, đứng yên phía sau chỉ để thẻ kính có thứ để làm mờ. */
+/* Nền app (finetune 02/12): nền ngà ngả hồng, phía sau là ba quầng màu lớn, mềm, đứng yên theo khung (không cuộn theo
+   nội dung) để thẻ kính ở bất kỳ vị trí nào cũng có màu phía sau mà làm mờ. Chỉ họ magenta và vàng khoá Ví. */
 .device-screen {
-  background:
-    radial-gradient(120% 60% at 100% 0%, rgba(236, 72, 160, 0.10) 0%, rgba(236, 72, 160, 0) 60%),
-    radial-gradient(120% 60% at 0% 100%, rgba(236, 72, 160, 0.06) 0%, rgba(236, 72, 160, 0) 60%),
-    linear-gradient(180deg, #fbf5f8 0%, #f8f5f7 55%, #f6f4f6 100%);
+  isolation: isolate;
+  background: linear-gradient(180deg, #fbf3f7 0%, #f9f3f6 50%, #f8f2f5 100%);
 }
-/* Header Tổng quan: một khối hồng pastel bo đáy, một quầng magenta mềm ở góc phải trên, chân tan vào nền */
+.device-screen::before {
+  content: '';
+  position: absolute;
+  inset: -10%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 26% at 88% 6%, rgba(236, 72, 160, 0.34) 0%, rgba(236, 72, 160, 0) 100%),
+    radial-gradient(30% 18% at 4% 46%, rgba(255, 196, 140, 0.18) 0%, rgba(255, 196, 140, 0) 100%),
+    radial-gradient(42% 26% at 96% 62%, rgba(212, 0, 122, 0.2) 0%, rgba(212, 0, 122, 0) 100%),
+    radial-gradient(40% 24% at 14% 92%, rgba(244, 150, 200, 0.34) 0%, rgba(244, 150, 200, 0) 100%);
+  filter: blur(8px);
+  animation: ambient-drift 28s ease-in-out infinite alternate;
+}
+@keyframes ambient-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-2%, 1.5%, 0) scale(1.04); }
+}
+/* Header Tổng quan: khối hồng pastel bo đáy, trong suốt dần ở chân để tan vào quầng màu phía sau */
 .wash-head {
   background:
-    radial-gradient(70% 90% at 100% 0%, rgba(226, 46, 146, 0.26) 0%, rgba(226, 46, 146, 0) 70%),
-    linear-gradient(180deg, #fbe4f0 0%, #fbedf4 70%, #f9f1f5 100%);
+    radial-gradient(70% 90% at 100% 0%, rgba(226, 46, 146, 0.24) 0%, rgba(226, 46, 146, 0) 70%),
+    linear-gradient(180deg, rgba(251, 222, 238, 0.95) 0%, rgba(251, 233, 243, 0.7) 70%, rgba(249, 241, 245, 0) 100%);
 }
-/* Thẻ kính mờ (glassmorphism): trắng trong 64%, làm mờ và tăng bão hoà phía sau, viền sáng mảnh 1px,
-   vệt sáng mép trên và bóng magenta rất mềm. Chỉ áp trong khung app, không đụng landing. */
+/* Thẻ kính mờ (glassmorphism): trắng trong 52% trên quầng màu, làm mờ 26px và tăng bão hoà để màu phía sau loang
+   thành sắc hồng ấm, viền sáng 1px, vệt sáng mép trên, ánh hồng rất nhẹ mép dưới và bóng magenta mềm có độ lệch. */
 .device-screen .rounded-panel.bg-white {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.6) 100%);
-  -webkit-backdrop-filter: blur(22px) saturate(1.6);
-  backdrop-filter: blur(22px) saturate(1.6);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.44) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(1.9);
+  backdrop-filter: blur(26px) saturate(1.9);
+  border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(236, 72, 160, 0.06),
     0 1px 2px rgba(36, 9, 26, 0.03),
-    0 20px 44px -28px rgba(165, 0, 100, 0.3);
+    0 22px 44px -26px rgba(165, 0, 100, 0.32);
+}
+/* Ô lồng trong thẻ kính: trong một nửa để giữ nhịp kính, không đục như giấy */
+.device-screen .rounded-panel.bg-white .bg-well {
+  background-color: rgba(246, 236, 242, 0.62);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .device-screen .rounded-panel.bg-white {
     background: #fff;
   }
+}
+/* Góc mịn: trình duyệt hỗ trợ corner-shape thì bo kiểu squircle (đường cong liền như icon iOS) thay cho cung tròn;
+   bán kính tăng một chút để độ bo nhìn bằng cũ. Viên thuốc (rounded-full) giữ nguyên. */
+@supports (corner-shape: squircle) {
+  .device-screen :is(.rounded-panel, .rounded-well, .rounded-\[10px\], .rounded-\[14px\], .dock) {
+    corner-shape: superellipse(1.4);
+  }
+  .device-screen .rounded-panel { border-radius: 32px; }
+  .device-screen .rounded-well { border-radius: 19px; }
+}
+/* Thanh tiến độ: phần đã dùng chuyển sắc nhẹ từ tông sáng sang tông chính của trạng thái, thay cho mảng màu phẳng */
+.device-screen :is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-3) > .rounded-full.bg-danger {
+  background-image: linear-gradient(90deg, #f6847a 0%, #e5484d 100%);
+}
+.device-screen :is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-3) > .rounded-full:is(.bg-caution, .bg-warning) {
+  background-image: linear-gradient(90deg, #ffc46b 0%, #f7922e 100%);
+}
+.device-screen :is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-3) > .rounded-full.bg-success {
+  background-image: linear-gradient(90deg, #5fd69a 0%, #12b36a 100%);
+}
+.device-screen :is(.h-1, .h-1\.5, .h-2, .h-2\.5, .h-3) > .rounded-full.bg-primary {
+  background-image: linear-gradient(90deg, #ec5aae 0%, #c4006f 100%);
+}
+/* Cột biểu đồ tuần: cùng dải chuyển sắc theo chiều đứng, đỉnh sáng hơn chân */
+.device-screen .cell-in.bg-danger {
+  background-image: linear-gradient(180deg, #f6847a 0%, #e5484d 100%);
+}
+.device-screen .cell-in.bg-success {
+  background-image: linear-gradient(180deg, #5fd69a 0%, #12b36a 100%);
+}
+.device-screen .cell-in.bg-primary {
+  background-image: linear-gradient(180deg, #ec5aae 0%, #c4006f 100%);
+}
+/* Đồ hoạ SVG (biểu đồ, Ví, icon) vẽ theo hình học chính xác, chữ khử răng cưa mịn */
+.device-screen svg {
+  shape-rendering: geometricPrecision;
+}
+.device-screen {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 /* Chip thao tác: chuyển sắc ngang từ đậm sang nhạt như chip "Services" của tham chiếu */
 .chip-primary {
@@ -253,13 +316,14 @@ textarea {
 
 /* Dock điều hướng nổi */
 .dock {
-  background: rgba(255, 255, 255, 0.92);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0.66) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.9) inset,
     0 2px 6px rgba(107, 0, 64, 0.06),
     0 18px 36px -18px rgba(165, 0, 100, 0.38);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
 }
 .dock-on {
   background: linear-gradient(100deg, #fbd3e8 0%, #fde9f3 100%);
@@ -816,5 +880,11 @@ input[type='checkbox'][role='switch']:checked::before {
 @media (prefers-reduced-motion: reduce) {
   .sim-morph {
     transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device-screen::before {
+    animation: none;
   }
 }
