@@ -1,8 +1,10 @@
 import { formatVND, type RecommendationCard } from '@app/shared';
 import { parseMoney } from '../lib/money';
-import { MEAL_COOK, MEAL_NOT_PLAN, MEAL_PAST, mealPlanShape, mealText } from '../lib/mealAsk';
+import { MEAL_COOK, MEAL_NOT_PLAN, MEAL_PAST, mealPlanShape, mealText, singleMealAsk } from '../lib/mealAsk';
 import { normalizeVN } from '../lib/text';
+import { COMBO_SUFFIX } from '../services/catalogSearch';
 import { comboFamily, MEAL_LABELS, planHomeMeals, planMeals, type HomeMealPlan, type MealPlan, type MealPlanResult, type MealSlot } from '../services/mealPlan';
+import { searchCombos } from '../services/catalogSearch';
 import { catalogCard, comboCard, withVouchers } from '../services/recommendation';
 import { isSpendStatement } from '../services/txChange';
 import { budgetSpan, type BudgetSpan } from './budgetSpan';
@@ -31,7 +33,7 @@ export function isMealPlanAsk(message: string): boolean {
  */
 export function mentionsMealPlan(message: string): boolean {
   const n = mealText(normalizeVN(message));
-  return !MEAL_NOT_PLAN.test(n) && !MEAL_PAST.test(n) && /\b(ke hoach|thuc don|lich an|(3|ba) bua|cac bua|ca ngay|sang trua)\b/.test(n);
+  return !MEAL_NOT_PLAN.test(n) && !MEAL_PAST.test(n) && !singleMealAsk(n) && /\b(ke hoach|thuc don|lich an|(3|ba) bua|cac bua|ca ngay|sang trua)\b/.test(n);
 }
 
 const NUM_WORDS: Record<string, number> = { hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7 };
@@ -66,6 +68,8 @@ export interface MealPlanReply {
   cards: RecommendationCard[];
   /** Mọi số tiền xuất hiện trong câu trả lời (cho number guard). */
   amounts: number[];
+  /** Câu hỏi tiếp theo gợi ý (nút bấm). */
+  suggestions?: string[];
 }
 
 /** Thực đơn nhiều ngày tối đa một tuần; dài hơn thì nhắn lại tuần sau để có thực đơn mới. */
@@ -76,12 +80,12 @@ const SLOT_WORD: Record<MealSlot, string> = { breakfast: 'sáng', lunch: 'trưa'
 const SLOT_SHORT: Record<MealSlot, string> = { breakfast: 'Sáng', lunch: 'Trưa', dinner: 'Tối' };
 const names = (p: MealPlan) => p.meals.map((m) => `${SLOT_WORD[m.slot]} ${m.item.name}`).join(', ');
 /**
- * Tên món của combo khi kể theo bữa: "Combo trứng cà chua (2 món)" → "trứng cà chua". Bỏ chữ chỉ bữa trong tên mẫu để
+ * Tên món của combo khi kể theo bữa: "Combo trứng cà chua (2 người)" → "trứng cà chua". Bỏ chữ chỉ bữa trong tên mẫu để
  * không thành "trưa bữa tối tiết kiệm"; còn mỗi tính từ thì gọi là "món …" ("món tiết kiệm", "món nhanh").
  */
 export function dishOf(comboName: string): string {
   const t = comboName
-    .replace(/\s*\(\d+ món\)\s*$/u, '')
+    .replace(COMBO_SUFFIX, '')
     .replace(/^combo\s+/iu, '')
     .replace(/(?<![\p{L}])(bữa sáng|bữa trưa|bữa tối|ăn sáng)(?![\p{L}])/giu, ' ')
     .replace(/\s+/g, ' ')
@@ -195,10 +199,26 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
   if (first.fit === 'none' || !first.plan) {
     const low = first.cheapest?.totalMin ?? 0;
     if (low) amounts.push(low);
+    // Không đủ: đưa phương án sát nhất TRONG số tiền người dùng có (QC 02/12 vòng 5, Q22), không mặc định bảo đổi ngân sách.
+    // Sáng tự làm ở nhà, trưa và tối gọi hai món rẻ nhất của kế hoạch rẻ nhất, nếu hai món đó vừa.
+    const two = first.cheapest?.meals.filter((m) => m.slot !== 'breakfast') ?? [];
+    const twoMin = two.reduce((t, m) => t + m.min, 0);
+    if (two.length === 2 && twoMin <= per) {
+      amounts.push(twoMin, ...two.map((m) => m.min), low - per);
+      const cards2 = withVouchers(two.map((m) => ({ ...catalogCard(m.item), meal: MEAL_LABELS[m.slot] })), 'food');
+      return {
+        reply: tidy(
+          `${shortLead('3 bữa gọi món')}: 3 bữa rẻ nhất cần ${formatVND(low)}${each}, thiếu ${formatVND(low - per)}. Sát nhất trong ${formatVND(per)}: sáng tự làm ở nhà (bánh mì, trứng, mì gói), trưa ${two[0]!.item.name} và tối ${two[1]!.item.name}, chọn quán rẻ nhất thì hết ${formatVND(twoMin)}${each}.${overNote}`,
+        ),
+        cards: cards2,
+        amounts,
+      };
+    }
     return {
-      reply: tidy(`${shortLead('3 bữa gọi món')}: 3 bữa rẻ nhất cũng cần ${formatVND(low)}${each}. Bạn thử tự nấu một hai bữa, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.${overNote}`),
+      reply: tidy(`${shortLead('3 bữa gọi món')}: 3 bữa rẻ nhất cũng cần ${formatVND(low)}${each}. Trong mức này, tự nấu một nồi ăn hai bữa là cách sát nhất.${overNote}`),
       cards: [],
       amounts,
+      suggestions: [`Thực đơn tự nấu ${Math.floor(per / 1000)}k`],
     };
   }
   const plans = days.map((r) => r.plan!);
@@ -263,8 +283,20 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
     const forWho = people > 1 ? ` cho cả nhà ${people} người` : '';
     if (plans.length === 0) {
       if (cheapest) amounts.push(cheapest);
+      // Phương án sát nhất trong số tiền có: một gói đi chợ nấu một lần, chia hai bữa (QC 02/12 vòng 5)
+      const [one] = searchCombos(day, text);
+      if (one) {
+        amounts.push(one.total);
+        return {
+          reply: tidy(
+            `${shortLead('3 bữa tự nấu riêng')}: 3 gói đi chợ rẻ nhất cần ${formatVND(cheapest ?? 0)}. Sát nhất trong ${formatVND(day)}: mua ${one.combo.name} (${formatVND(one.total)}), nấu một lần chia hai bữa trưa và tối; sáng ăn đơn giản ở nhà. Giá đồ đi chợ là giá mẫu tham khảo.${overNote}`,
+          ),
+          cards: withVouchers([{ ...comboCard(one.combo, one.parts) }], 'food'),
+          amounts,
+        };
+      }
       return {
-        reply: tidy(`${shortLead('3 bữa tự nấu')}: 3 combo đi chợ rẻ nhất cũng cần ${formatVND(cheapest ?? 0)}. Bạn thử nấu một nồi dùng cho hai bữa, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.${overNote}`),
+        reply: tidy(`${shortLead('3 bữa tự nấu')}: 3 gói đi chợ rẻ nhất cũng cần ${formatVND(cheapest ?? 0)}, và chưa gói nào dưới ${formatVND(day)}. Mức này chỉ đủ đồ ăn nhanh ở nhà như mì gói, trứng.${overNote}`),
         cards: [],
         amounts,
       };

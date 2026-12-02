@@ -18,6 +18,8 @@ export interface InstallmentAsk {
   category: CategoryKey;
   /** Đã mua rồi ("vừa mua … trả góp"), không phải đang cân nhắc. */
   bought: boolean;
+  /** Số kỳ người dùng nêu không dùng được ("0 tháng", "30 tháng"): hỏi lại. */
+  badMonths?: boolean;
 }
 
 const INSTALLMENT_WORD = /\b(tra gop|mua gop|tra sau|vi tra sau|bnpl|chia (?:ra |lam )?\d{1,2} ky)\b/;
@@ -27,15 +29,18 @@ const MIN_TOTAL = 100_000;
 export function detectInstallmentAsk(message: string): InstallmentAsk | null {
   const n = normalizeVN(message);
   if (!INSTALLMENT_WORD.test(n)) return null;
+  // Ghi một kỳ đang trả ("đang trả góp điện thoại 1tr5 mỗi tháng, ghi giúp kỳ này"): là ghi chi, không phải hỏi trả góp
+  if (/\b(ghi|luu|nhap)\b/.test(n) || /\b(moi thang|hang thang|thang nay|ky nay|dang tra)\b/.test(n)) return null;
   const m = /\b(\d{1,2}|hai muoi bon|muoi hai|muoi tam|hai|ba|bon|nam|sau|chin)\s*(?:thang|ky)\b/.exec(n);
   const months = m ? (NUM_WORD[m[1]!] ?? Number(m[1])) : null;
-  if (months !== null && (months < MIN_MONTHS || months > MAX_MONTHS)) return null;
+  const badMonths = months !== null && (months < MIN_MONTHS || months > MAX_MONTHS);
   // Bỏ "6 tháng", "3 kỳ" trước khi đọc số tiền để số kỳ không bị hiểu là tiền
   const amounts = extractMoneyAmounts(n.replace(/\b(\d{1,2}|[a-z ]+?)\s*(?:thang|ky)\b/g, ' ')).filter((a) => a >= MIN_TOTAL);
   if (amounts.length !== 1) return null;
   return {
     total: amounts[0]!,
-    months,
+    months: badMonths ? null : months,
+    ...(badMonths ? { badMonths: true } : {}),
     category: categoryFromText(n.replace(INSTALLMENT_WORD, ' ')) ?? 'shopping',
     bought: /\b(vua|da|moi)\s+(mua|chot|dat)\b|\b(mua|chot) (?:roi|xong)\b/.test(n),
   };
@@ -63,13 +68,30 @@ export function installmentReply(ctx: FinanceContext, ask: InstallmentAsk): { re
         : `Trả một lần thì ${label} tháng này vượt ${formatVND(ask.total - left)} (hiện còn ${formatVND(Math.max(0, left))}).`;
   if (left !== null) amounts.push(Math.abs(left - ask.total), Math.max(0, left));
 
+  if (ask.badMonths) {
+    return {
+      reply: `Trả góp ${formatVND(ask.total)} trong bao nhiêu tháng? Thường là ${INSTALLMENT_OPTIONS.join(', ')} tháng; bạn chọn một mức để mình tính kỳ trả và ảnh hưởng tới ngân sách.`,
+      amounts,
+      suggestions: INSTALLMENT_OPTIONS.map(ask_),
+    };
+  }
   if (ask.months === null) {
     const opts = INSTALLMENT_OPTIONS.map((k) => ({ k, p: per(ask.total, k) }));
     amounts.push(...opts.map((o) => o.p));
     const list = opts.map((o) => `${o.k} tháng ${formatVND(o.p)}`).join(', ');
-    const reply =
-      `Trả góp ${formatVND(ask.total)} thì mỗi kỳ khoảng: ${list} (chưa tính phí; phí thật tuỳ nơi cho trả góp). ${once} ` +
-      `Kỳ trả được tính như hóa đơn cố định từ kỳ ngân sách sau, nên càng ít kỳ thì mỗi tháng càng chật. Bạn muốn xem kỹ phương án nào?`;
+    // Khuyến nghị có lý do (QC vòng 5): trả thẳng vừa thì trả thẳng; không thì số kỳ ít nhất mà kỳ trả không quá 30% phần chi linh hoạt
+    const fit = flex > 0 ? opts.find((o) => o.p / flex <= 0.3) : undefined;
+    const advice =
+      left !== null && left - ask.total >= 0
+        ? `Mình nghiêng về trả thẳng: ${label} vẫn đủ, lại không bị giữ tiền các tháng sau và không mất phí trả góp.`
+        : fit
+          ? `Nếu trả góp, ${fit.k} tháng là vừa: mỗi kỳ ${formatVND(fit.p)}, chiếm ${Math.round((fit.p / flex) * 100)}% phần chi linh hoạt mỗi tháng (${formatVND(flex)}).`
+          : flex > 0
+            ? `Cả 12 tháng thì mỗi kỳ vẫn chiếm ${Math.round((opts.at(-1)!.p / flex) * 100)}% phần chi linh hoạt mỗi tháng (${formatVND(flex)}), khá nặng; nên cân nhắc lùi lại hoặc chọn món rẻ hơn.`
+            : '';
+    if (fit && !(left !== null && left - ask.total >= 0)) amounts.push(flex);
+    if (!fit && flex > 0) amounts.push(flex);
+    const reply = `Trả góp ${formatVND(ask.total)} thì mỗi kỳ khoảng: ${list} (chưa tính phí). ${once} ${advice}`;
     return { reply: reply.replace(/\s+/g, ' ').trim(), amounts, suggestions: INSTALLMENT_OPTIONS.map(ask_) };
   }
 
@@ -107,3 +129,21 @@ export function installmentReply(ctx: FinanceContext, ask: InstallmentAsk): { re
   return { reply, amounts, suggestions: others };
 }
 
+
+/**
+ * Câu nối sau câu hỏi trả góp ("thế 12 tháng thì sao", "còn 3 kỳ?"): lấy giá từ câu hỏi trả góp gần nhất của người dùng.
+ * Không có agent thì trước đây bị từ chối ngoài phạm vi (QC 02/12).
+ */
+export function installmentFollowUp(message: string, history: { role: string; content: unknown }[]): InstallmentAsk | null {
+  const n = normalizeVN(message).replace(/[!?.,…]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const m = /^(?:(?:the|con|vay|neu|the con|vay con|con neu)\s+)?(?:tra gop\s+)?(\d{1,2}|muoi hai|hai|ba|bon|nam|sau|chin)\s*(?:thang|ky)(?:\s+(?:thi sao|thi|sao|nhi|duoc khong|the nao|thi the nao))*$/.exec(n);
+  if (!m) return null;
+  const months = NUM_WORD[m[1]!] ?? Number(m[1]);
+  for (let i = history.length - 1; i >= 0 && i >= history.length - 6; i--) {
+    const h = history[i]!;
+    if (h.role !== 'user' || typeof h.content !== 'string') continue;
+    const prev = detectInstallmentAsk(h.content);
+    if (prev) return months < MIN_MONTHS || months > MAX_MONTHS ? { ...prev, months: null, badMonths: true } : { ...prev, months, badMonths: undefined };
+  }
+  return null;
+}

@@ -397,3 +397,115 @@ describe('BNPL: hỏi trả góp trong chat', () => {
     expect(again.reply).toMatch(/chia 6 tháng: mỗi kỳ 2\.500\.000đ/);
   });
 });
+
+describe('kiểm lại a58afc0', () => {
+  it('giữ nguyên nhiều mục: "đừng đụng vào ăn uống với di chuyển"', async () => {
+    const { chat } = await session();
+    const r = await chat('muốn để dành 400k nhưng đừng đụng vào ăn uống với di chuyển');
+    expect(r.reply).toMatch(/Giữ nguyên Ăn uống và Di chuyển/);
+    expect((r.budget_change?.items ?? []).map((i: { key: string }) => i.key)).not.toContain('transport');
+  });
+  it.each([
+    ['bạn trả mình 100k rồi mình đi ăn phở 45k', 45_000, 'Đi ăn phở'],
+    ['ghi trà sữa 35k xong nói mình nghe hôm nay tiêu bao nhiêu rồi', 35_000, 'Trà sữa'],
+  ])('%s', async (m, amount, description) => {
+    const { chat } = await session();
+    expect((await chat(m)).tx_change.items[0]).toMatchObject({ amount, description });
+  });
+  it('ghi một kỳ trả góp đang trả là ghi chi, không phải bảng chia kỳ', async () => {
+    const { chat } = await session();
+    const r = await chat('mình đang trả góp điện thoại 1 triệu 5 mỗi tháng, ghi giúp kỳ này');
+    expect(r.reply).not.toMatch(/mỗi kỳ khoảng/);
+  });
+  it('"0 tháng" thì hỏi lại số tháng, không ghi chi', async () => {
+    const { chat } = await session();
+    const r = await chat('trả góp 18 triệu 0 tháng');
+    expect(r.tx_change ?? null).toBeNull();
+    expect(r.reply).toMatch(/bao nhiêu tháng/);
+  });
+  it('câu nối "thế 12 tháng thì sao" dùng giá của câu trước', async () => {
+    const { chat } = await session();
+    await chat('mua iPhone 18 triệu trả góp 6 tháng');
+    expect((await chat('thế 12 tháng thì sao')).reply).toMatch(/18\.000\.000đ chia 12 tháng: mỗi kỳ 1\.500\.000đ/);
+  });
+  it('"nên trả góp hay trả thẳng" có khuyến nghị kèm lý do', async () => {
+    const { chat } = await session();
+    expect((await chat('nên trả góp hay trả thẳng cái máy giặt 6 triệu')).reply).toMatch(/Nếu trả góp, \d+ tháng là vừa/);
+    expect((await chat('mua tai nghe 200k trả góp được không')).reply).toMatch(/nghiêng về trả thẳng/);
+  });
+});
+
+describe('vòng 5: meal_plan một bữa và phương án trong ràng buộc', () => {
+  it.each(['thực đơn bữa tối 50k tự nấu cho 1 người', 'kế hoạch đi chợ 50k cho bữa tối', 'thực đơn tối nay 60k'])('hỏi một bữa không ra ba bữa: %s', async (m) => {
+    const { chat } = await session();
+    const r = await chat(m);
+    expect(r.reply).not.toMatch(/3 bữa/);
+    expect(r.reply).not.toMatch(/chuyển bớt tiền/);
+    expect(r.recommendation_cards?.length ?? 0).toBeGreaterThan(0);
+  });
+  it('không đổi ngân sách, 50k cho 3 bữa: đưa phương án sát nhất trong 50k, không bảo chuyển tiền', async () => {
+    const { chat } = await session();
+    const r = await chat('mình không đổi ngân sách đâu, cứ gợi ý trong 50k cho 3 bữa hôm nay');
+    expect(r.reply).toMatch(/Sát nhất trong 50\.000đ/);
+    expect(r.reply).not.toMatch(/chuyển bớt tiền|đổi ngân sách/);
+  });
+  it('tự nấu 3 bữa 50k: một gói nấu chia hai bữa', async () => {
+    const { chat } = await session();
+    const r = await chat('thực đơn 3 bữa tự nấu 50k');
+    expect(r.reply).toMatch(/nấu một lần chia hai bữa/);
+    expect(r.reply).not.toMatch(/chuyển bớt tiền/);
+  });
+  it('gọi món 40k cho 3 bữa: nút gợi ý tự nấu thay vì câu "bạn nhắn …"', async () => {
+    const { chat } = await session();
+    const r = await chat('thực đơn 3 bữa 40k');
+    expect(r.reply).not.toMatch(/bạn nhắn/);
+    expect(r.suggestions).toEqual(['Thực đơn tự nấu 40k']);
+  });
+});
+
+describe('persona trong prompt (v21)', async () => {
+  const { agentSystem, answerSystem } = await import('../src/llm/prompts');
+  it.each([
+    ['agent', agentSystem('Ví', '2026-12-02', 13, ['Ăn uống'])],
+    ['pipeline', answerSystem('Ví', 'dữ liệu')],
+  ])('%s có thứ tự 5 bước và lệnh cấm', (_n, p) => {
+    expect(p).toMatch(/kết luận ngay câu đầu/);
+    expect(p).toMatch(/TRONG ràng buộc/);
+    expect(p).toMatch(/đề nghị điều người dùng vừa từ chối/);
+    expect(p).not.toMatch(/ví dụ chuyển bớt tiền từ mục còn dư khi một mục bị vượt/);
+  });
+});
+
+describe('vòng 5: giải thích bằng phép tính, hỏi "có ổn không"', () => {
+  it('vì sao sắp vượt: nêu mục chi linh hoạt kéo vượt, không đổ cho hóa đơn cố định', async () => {
+    const { chat } = await session();
+    const r = await chat('giải thích vì sao tháng này mình sắp vượt');
+    expect(r.reply).toMatch(/^(Mục kéo tháng này vượt là (?!Hóa đơn)|Theo nhịp chi)/);
+  });
+  it('tại sao 103k mỗi ngày: phần còn lại chia số ngày', async () => {
+    const { chat } = await session();
+    expect((await chat('tại sao khuyên 103k mỗi ngày')).reply).toMatch(/chia đều cho \d+ ngày/);
+  });
+  it('sao lại gợi ý mấy món này: nói cách chọn, đúng mức câu trước', async () => {
+    const { chat } = await session();
+    await chat('ăn tối 50k');
+    const r = await chat('sao lại gợi ý mấy món này');
+    expect(r.reply).toMatch(/không quá 50\.000đ/);
+  });
+  it('lẩu 250k với bạn: không chia theo ngày, có phương án chia đôi', async () => {
+    const { chat } = await session();
+    const r = await chat('cuối tuần đi ăn lẩu 250k với bạn có ổn không');
+    expect(r.reply).not.toMatch(/mỗi bữa/);
+    expect(r.reply).toMatch(/250\.000đ/);
+    expect(r.reply).toMatch(/chia đôi/);
+  });
+  it('cà phê 45k mỗi ngày: nhân số ngày còn lại', async () => {
+    const { chat } = await session();
+    const r = await chat('mình uống cà phê 45k mỗi ngày thì sao');
+    expect(r.reply).toMatch(/45\.000đ mỗi ngày trong \d+ ngày còn lại là [\d.]+đ/);
+  });
+  it('"nếu mua … thì sao" vẫn là mô phỏng cuối tháng', async () => {
+    const { chat } = await session();
+    expect((await chat('nếu mua giày 500k thì sao')).reply).toMatch(/^Nếu chi thêm 500\.000đ/);
+  });
+});

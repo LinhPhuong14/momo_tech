@@ -38,7 +38,10 @@ describe('detectInstallmentAsk', () => {
   ])('%s', (m, total, months) => {
     expect(detectInstallmentAsk(m)).toMatchObject({ total, months });
   });
-  it.each(['cà phê 35k', 'trả góp thì sao', 'trả góp 18 triệu 30 tháng', 'tháng này còn bao nhiêu'])('không phải: %s', (m) => {
+  it('số tháng ngoài 2..24: hỏi lại', () => {
+    expect(detectInstallmentAsk('trả góp 18 triệu 30 tháng')).toMatchObject({ total: 18_000_000, months: null, badMonths: true });
+  });
+  it.each(['cà phê 35k', 'trả góp thì sao', 'tháng này còn bao nhiêu', 'đang trả góp điện thoại 1tr5 mỗi tháng, ghi giúp kỳ này'])('không phải: %s', (m) => {
     expect(detectInstallmentAsk(m)).toBeNull();
   });
 });

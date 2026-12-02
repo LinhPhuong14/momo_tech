@@ -116,6 +116,22 @@ const FOOD_VARIANTS = [
   { s: 'kèm nước', m: 1.25, k: ['kem nuoc', 'do uong'] },
   { s: 'giao nhanh', m: 1.05, k: ['nhanh', 'giao nhanh'] },
 ];
+/**
+ * Đồ uống và tráng miệng không có vị cay hay món thêm trứng: cùng vị trí, cùng hệ số giá với FOOD_VARIANTS (giá, người
+ * bán, đánh giá của từng mục giữ nguyên), chỉ đổi hậu tố và từ khoá.
+ */
+const SWEET_BASES = new Set(['tra_sua', 'ca_phe_sua', 'sinh_to', 'che']);
+const SWEET_VARIANTS = FOOD_VARIANTS.map((v) =>
+  v.s === 'thêm trứng'
+    ? { s: 'thêm topping', m: v.m, k: ['topping'] }
+    : v.s === 'ít cay'
+      ? { s: 'ít đường', m: v.m, k: ['it duong'] }
+      : v.s === 'cay vừa'
+        ? { s: 'ít đá', m: v.m, k: ['it da'] }
+        : v.s === 'kèm nước'
+          ? { s: 'kèm bánh ngọt', m: v.m, k: ['kem banh', 'an vat'] }
+          : v,
+);
 const GROCERY_VARIANTS = [
   { s: '', m: 1, k: [] as string[] },
   { s: 'hữu cơ', m: 1.6, k: ['huu co', 'sach'] },
@@ -244,7 +260,7 @@ for (const it of (seed as { items: SeedItem[] }).items) {
 // 2) Sinh thêm theo từng gốc × biến thể × người bán
 let n = 0;
 for (const base of BASES) {
-  const variants = base.kind === 'food' ? FOOD_VARIANTS : base.kind === 'grocery' ? GROCERY_VARIANTS : PRODUCT_VARIANTS;
+  const variants = base.kind === 'food' ? (SWEET_BASES.has(base.key) ? SWEET_VARIANTS : FOOD_VARIANTS) : base.kind === 'grocery' ? GROCERY_VARIANTS : PRODUCT_VARIANTS;
   const target = PER_BASE[base.kind];
   for (let i = 0; i < target; i++) {
     n++;
@@ -288,32 +304,48 @@ for (const base of BASES) {
   }
 }
 
-// 3) Combo đi chợ: 2–4 món tạp hoá rẻ của cùng một sàn
-const groceries = items.filter((i) => i.type === 'grocery' && i.price.max <= 90000);
-const COMBO_NAMES = [
-  ['Combo canh rau đậu hũ', ['rau', 'dau hu', 'canh', 'bua toi', 'nau an']],
-  ['Combo trứng cà chua', ['trung', 'ca chua', 'bua sang', 'nau an']],
-  ['Combo thịt kho trứng', ['thit', 'trung', 'kho', 'bua toi', 'nau an']],
-  ['Combo rau củ xào', ['rau cu', 'xao', 'healthy', 'nau an']],
-  ['Combo bữa tối tiết kiệm', ['bua toi', 'tiet kiem', 'nau an']],
-  ['Combo ăn sáng nhanh', ['bua sang', 'nhanh', 'nau an']],
-] as const;
+// 3) Combo đi chợ theo công thức: mỗi combo là nguyên liệu của một món nấu được, mỗi nguyên liệu gốc đúng một mục
+//    (không bao giờ hai mục cùng gốc). Tên ghi số người ăn "(N người)", không phải số nguyên liệu; mô tả ghi khẩu phần
+//    và phần mua dư (trứng cả vỉ, hành tỏi 300g) để dùng bữa sau. Gạo (5kg) và cá hồi (đắt) không vào combo.
+interface Recipe {
+  name: string;
+  bases: string[];
+  serves: number;
+  note: string;
+  keywords: string[];
+}
+const RECIPES: Recipe[] = [
+  { name: 'Combo canh rau đậu hũ', bases: ['rau_cai', 'dau_hu', 'hanh_toi'], serves: 2, note: 'Nấu 1 bữa canh cho 2 người; hành tỏi 300g còn dư dùng bữa sau.', keywords: ['rau', 'dau hu', 'canh', 'bua toi', 'nau an'] },
+  { name: 'Combo trứng cà chua', bases: ['trung', 'ca_chua', 'hanh_toi'], serves: 2, note: 'Nấu 1 bữa cho 2 người; trứng mua cả vỉ 10 quả, dư dùng bữa sau.', keywords: ['trung', 'ca chua', 'bua sang', 'nau an'] },
+  { name: 'Combo thịt kho trứng', bases: ['ba_chi', 'trung', 'hanh_toi'], serves: 3, note: 'Kho 1 nồi đủ 1 bữa cho 3 người; trứng mua cả vỉ 10 quả, dư dùng bữa sau.', keywords: ['thit', 'trung', 'kho', 'bua toi', 'nau an'] },
+  { name: 'Combo rau củ xào', bases: ['rau_cai', 'khoai_tay', 'ca_chua'], serves: 3, note: 'Xào 1 bữa cho 3 người; khoai tây 1kg còn dư dùng bữa sau.', keywords: ['rau cu', 'xao', 'healthy', 'nau an'] },
+  { name: 'Combo đậu sốt cà chua', bases: ['dau_hu', 'ca_chua', 'rau_cai'], serves: 2, note: 'Bữa tối tiết kiệm cho 2 người: đậu sốt cà chua và rau cải luộc.', keywords: ['dau hu', 'ca chua', 'bua toi', 'tiet kiem', 'nau an'] },
+  { name: 'Combo ăn sáng nhanh', bases: ['trung', 'sua_tuoi'], serves: 2, note: 'Bữa sáng cho 2 người: trứng ốp và sữa tươi; trứng cả vỉ và sữa 1 lít dùng được vài bữa.', keywords: ['bua sang', 'nhanh', 'nau an'] },
+  { name: 'Combo mì trứng rau cải', bases: ['mi_goi', 'trung', 'rau_cai'], serves: 2, note: 'Bữa sáng nhanh cho 2 người; mì gói cả thùng nhỏ và trứng cả vỉ, dư dùng nhiều bữa.', keywords: ['mi goi', 'trung', 'bua sang', 'nhanh', 'nau an'] },
+  { name: 'Combo khoai tây xào thịt', bases: ['ba_chi', 'khoai_tay', 'hanh_toi'], serves: 3, note: 'Xào 1 bữa cho 3 người; khoai tây 1kg và hành tỏi còn dư dùng bữa sau.', keywords: ['thit', 'khoai tay', 'xao', 'bua toi', 'nau an'] },
+];
+// Món tạp hoá rẻ, còn hàng; mì gói bán theo thùng nên khoảng giá trên cao hơn (combo lấy giá thấp của từng mục)
+const groceries = items.filter((i) => i.type === 'grocery' && i.price.max <= (i.base === 'mi_goi' ? 130000 : 90000) && i.availability.in_stock);
 for (let i = 0; i < 64; i++) {
-  const [cname, kw] = COMBO_NAMES[i % COMBO_NAMES.length]!;
+  const r = RECIPES[i % RECIPES.length]!;
+  // Mỗi combo chọn sàn và người bán/biến thể riêng nên cùng một món có nhiều mức giá
   const pk: PlatformKey = rnd() < 0.5 ? 'shopee' : 'lazada';
-  const pool = groceries.filter((g) => g.platform.key === pk);
-  const parts = Array.from({ length: 2 + Math.floor(rnd() * 3) }, () => pick(pool));
-  const uniq = [...new Map(parts.map((p) => [p.id, p])).values()];
+  const parts = r.bases.map((b) => {
+    const pool = groceries.filter((g) => g.base === b && g.platform.key === pk);
+    if (pool.length === 0) throw new Error(`combo: không có ${b} trên ${pk}`);
+    return pick(pool);
+  });
+  const name = `${r.name} (${r.serves} người)`;
   combos.push({
     id: `cat_combo_${String(i + 1).padStart(4, '0')}`,
     object: 'catalog_combo',
     type: 'combo',
-    name: `${cname} (${uniq.length} món)`,
-    description: uniq.map((p) => p.name).join(', '),
-    media: { thumbnail_url: '/assets/rec/combo.webp', alt: cname },
+    name,
+    description: `${r.note} Gồm: ${parts.map((p) => (p.name.includes(p.unit) ? p.name : `${p.name} (${p.unit})`)).join(', ')}.`,
+    media: { thumbnail_url: '/assets/rec/combo.webp', alt: name },
     platform: { key: pk, name: PLATFORMS[pk].name },
-    items: uniq.map((p) => ({ product_id: p.id, price: p.price.min })),
-    keywords: [...kw],
+    items: parts.map((p) => ({ product_id: p.id, price: p.price.min })),
+    keywords: [...r.keywords],
     tags: [],
     sample: true,
     verified: false,

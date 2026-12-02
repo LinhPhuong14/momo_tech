@@ -64,9 +64,9 @@ function myShare(m: string): string {
 
 const GIVER = String.raw`(?:mẹ|má|bố|ba|ba mẹ|bố mẹ|ông|bà|cô|chú|dì|cậu|anh|chị|bạn|sếp|công ty|người yêu|vợ|chồng)`;
 /** "mẹ cho mình 200k" ở đầu câu, còn sau đó là khoản tự chi: bỏ vế tiền nhận để chỉ ghi phần chi. */
-const INCOME_HEAD = new RegExp(String.raw`^${GIVER}(?:\s+\S+)?\s+(?:vừa\s+|mới\s+|đã\s+)?(?:cho|tặng|gửi|chuyển|lì xì|biếu)\s+(?:mình|tôi|em|tớ)\s+${MONEY}\s*[,;.]?\s*(?:(?:và|rồi|xong|thì|nên|sau đó)\s+)?`, 'iu');
+const INCOME_HEAD = new RegExp(String.raw`^${GIVER}(?:\s+\S+)?\s+(?:vừa\s+|mới\s+|đã\s+)?(?:cho|tặng|gửi|chuyển|lì xì|biếu|trả lại|trả|hoàn lại|hoàn)\s+(?:lại\s+)?(?:cho\s+)?(?:mình|tôi|em|tớ)\s+${MONEY}\s*[,;.]?\s*(?:(?:và|rồi|xong|thì|nên|sau đó)\s+)?`, 'iu');
 /** Lệnh ghi kèm câu hỏi ở đuôi ("ghi cơm trưa 40k rồi cho mình xem còn bao nhiêu"): bỏ đuôi hỏi, thẻ ghi đã nói phần còn lại. */
-const ASK_TAIL = /\s*[,;]?\s*(?:rồi|xong|xong rồi|sau đó|với lại|và)\s+(?:cho\s+(?:mình|tôi|em)\s+)?(?:xem|biết|coi|hỏi|kiểm tra|tính|báo)\b.*$/iu;
+const ASK_TAIL = /\s*[,;]?\s*(?:rồi|xong|xong rồi|sau đó|với lại|và)\s+(?:(?:nói|kể|cho)\s+(?:cho\s+)?(?:mình|tôi|em)\s+(?:nghe|biết|xem|coi|hay)\b|(?:cho\s+(?:mình|tôi|em)\s+)?(?:xem|biết|coi|hỏi|kiểm tra|tính|báo)\b).*$/iu;
 const RECORD_HEAD = /^(?:(?:hãy|bạn|ví|giúp mình|cho mình)\s+)*(?:ghi|lưu|nhập)\b/iu;
 
 /**

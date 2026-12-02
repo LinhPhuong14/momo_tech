@@ -75,6 +75,8 @@ export interface FastReply {
   budgetChange?: BudgetChangeProposal | null;
   /** split: bản nháp chia tiền để mở màn Chia tiền nhóm điền sẵn. */
   splitDraft?: SplitDraft | null;
+  /** Câu hỏi tiếp theo gợi ý (nút bấm dưới câu trả lời). */
+  suggestions?: string[];
 }
 
 export interface FastReplyOptions {
@@ -352,7 +354,7 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
     }
     case 'meal_plan': {
       const r = mealPlanReply(ctx, message);
-      return { kind, reply: r.reply, intent: 'recommendation_query', cards: r.cards.length > 0 ? r.cards : null };
+      return { kind, reply: r.reply, intent: 'recommendation_query', cards: r.cards.length > 0 ? r.cards : null, ...(r.suggestions ? { suggestions: r.suggestions } : {}) };
     }
     case 'recommendation': {
       const h = classifyHeuristic(message);
@@ -427,7 +429,7 @@ export function savingsFast(ctx: FinanceContext, message: string): FastReply {
   // vẫn cắt Giải trí). Người dùng chọn, Ví tôn trọng và tìm cách khác.
   const n = normalizeVN(message);
   const keep = new Set<string>();
-  for (const m of n.matchAll(/\b(?:khong muon|khong the|khong|dung|chua muon|khong duoc)\s+(?:cat|bot|giam|dung|dong|dung vao|dong vao|cham)\s+(?:vao\s+|toi\s+|den\s+)?(?:muc\s+)?([a-z ]{2,30}?)(?=[,.;!?]|\s+(?:nua|dau|nhe|con|thi|ma|va|duoc|di)\b|$)|\b(?:tru|ngoai|giu nguyen|giu)\s+(?:muc\s+)?([a-z ]{2,30}?)(?=[,.;!?]|\s+(?:ra|nhe|con|thi|ma|va)\b|$)/g)) {
+  for (const m of n.matchAll(/\b(?:khong muon|khong the|khong|dung|chua muon|khong duoc)\s+(?:cat|bot|giam|dung|dong|dung vao|dong vao|cham)\s+(?:vao\s+|toi\s+|den\s+)?(?:muc\s+)?([a-z ]{2,30}?)(?=[,.;!?]|\s+(?:nua|dau|nhe|con|thi|ma|duoc|nhung|de)\b|$)|\b(?:tru|ngoai|giu nguyen|giu)\s+(?:muc\s+)?([a-z ]{2,30}?)(?=[,.;!?]|\s+(?:ra|nhe|con|thi|ma|nhung|de)\b|$)/g)) {
     for (const k of categoriesIn(ctx, (m[1] ?? m[2] ?? '').trim())) keep.add(k);
   }
   const cats = ctx.categories

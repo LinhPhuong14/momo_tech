@@ -36,8 +36,8 @@ export function isQuickReply(text: string): boolean {
 const has = (s: string, words: string[]) => words.some((w) => new RegExp(`(^|[^a-z])${w}([^a-z]|$)`).test(s));
 
 const W = {
-  grocery: ['rau', 'rau cu', 'cu qua', 'thit', 'ca tuoi', 'ca hoi', 'trung', 'dau hu', 'dau phu', 'di cho', 'nau an', 'nau com', 'nau lau', 'thuc pham', 'sieu thi', 'nguyen lieu'],
-  food: ['an gi', 'an o dau', 'an dau', 'uong gi', 'quan nao', 'quan an', 'mon gi', 'an trua', 'an toi', 'an sang', 'bua trua', 'bua toi', 'bua sang', 'dat do an', 'goi do an', 'pho', 'bun', 'com tam', 'lau', 'tra sua', 'an vat', 'nhau'],
+  grocery: ['tu nau', 'rau', 'rau cu', 'cu qua', 'thit', 'ca tuoi', 'ca hoi', 'trung', 'dau hu', 'dau phu', 'di cho', 'nau an', 'nau com', 'nau lau', 'thuc pham', 'sieu thi', 'nguyen lieu'],
+  food: ['thuc don', 'an gi', 'an o dau', 'an dau', 'uong gi', 'quan nao', 'quan an', 'mon gi', 'an trua', 'an toi', 'an sang', 'bua trua', 'bua toi', 'bua sang', 'dat do an', 'goi do an', 'pho', 'bun', 'com tam', 'lau', 'tra sua', 'an vat', 'nhau'],
   product: ['mua', 'mua gi', 'mua sam', 'qua', 'kem chong nang', 'son', 'shopee', 'tiktok', 'lazada', 'qua tang', 'ao', 'giay', 'my pham', 'san pham', 'do dung', 'tai nghe'],
   finance: ['ngan sach', 'con bao nhieu', 'con lai', 'da chi', 'chi tieu', 'chi nhieu', 'tieu', 'tiet kiem', 'vuot', 'thang nay', 'so du', 'streak', 'muc tieu', 'bao nhieu tien', 'tong', 'chi bao nhieu', 'het tien', 'du bao nhieu', 'tai phan bo', 'giao dich', 'khoan chi', 'du bao', 'de danh', 'danh dum', 'gui tiet kiem'],
   /** Yêu cầu thao tác ghi ("thêm giúp khoản 45k ăn sáng"): là câu về ngân sách, không phải xin gợi ý dù có món ăn + số tiền. */

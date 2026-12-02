@@ -46,10 +46,18 @@ export interface MealPlanShape {
  * Câu (đã qua normalizeVN) có dạng xin kế hoạch ăn uống. Không loại câu kể chi ("ăn uống cả ngày hết 200k"):
  * router làm bước đó bằng isSpendStatement.
  */
+/** Nêu đúng một bữa ("bữa tối", "tối nay", "ăn trưa"): hỏi một bữa, không phải kế hoạch ba bữa (QC 02/12 vòng 5, Q01/Q02). */
+const ONE_MEAL = /\b(bua (?:sang|trua|toi|chieu|xe)|an (?:sang|trua|toi)|sang nay|trua nay|toi nay|chieu nay|1 bua|mot bua)\b/;
+const MANY_MEALS = new RegExp(String.raw`\b${MULTI_MEAL}\b|\b(\d|hai|ba|bon|nam|sau|bay) (bua|ngay)\b|\b(ca tuan|tuan|cac ngay)\b`);
+export function singleMealAsk(normalized: string): boolean {
+  const n = mealText(normalized);
+  return ONE_MEAL.test(n) && !MANY_MEALS.test(n);
+}
+
 export function mealPlanShape(normalized: string): MealPlanShape {
   const n = mealText(normalized);
   const cook = MEAL_COOK.test(n);
-  if (!n || MEAL_NOT_PLAN.test(n)) return { plan: false, strong: false, cook };
+  if (!n || MEAL_NOT_PLAN.test(n) || singleMealAsk(n)) return { plan: false, strong: false, cook };
   if (PLAN_WORDS.some((re) => re.test(n))) return { plan: true, strong: true, cook };
   return { plan: MULTI_MEAL_ASK.some((re) => re.test(n)) && !MEAL_PAST.test(n), strong: false, cook };
 }

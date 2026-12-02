@@ -64,6 +64,16 @@ export function comboCard(combo: CatalogCombo, parts: CatalogItem[]): Recommenda
  * US-04 rule 2–8 trên catalog ~5.000 mục: lọc price_max ≤ budget và còn hàng, xếp theo độ khớp từ khoá (BM25) →
  * tận dụng ngân sách → rating, mỗi món gốc chỉ lấy một biến thể, tối đa 5. Tất định và nhanh (chỉ mục dựng sẵn).
  */
+/**
+ * Bỏ chữ của câu hỏi không phải tên món ("thực đơn", "kế hoạch", "tối nay", "cho 1 người", "tự nấu") trước khi tìm: chữ
+ * có dấu của chúng vẫn vào chỉ mục và kéo kết quả về vài món đắt có chữ trùng (QC 02/12 vòng 5: "thực đơn tối nay 60k"
+ * ra "chưa có món nào dưới 60.000đ" trong khi "ăn tối 60k" có 5 món).
+ */
+const NOT_DISH = /(?<![\p{L}])(thực đơn|kế hoạch|lên plan|lập plan|plan|lên|lập|danh sách|gợi ý|tối nay|trưa nay|sáng nay|chiều nay|hôm nay|ngày mai|bữa (?:sáng|trưa|tối|chiều|xế)|tự nấu|nấu ở nhà|cho \d+ người|một người|1 người|sao lại|mấy món này|món này|giúp mình|cho mình)(?![\p{L}])/giu;
+export function dishQuery(text: string): string {
+  return text.replace(NOT_DISH, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function recommend(q: RecQuery): RecResult {
   if (q.budget < (q.minBudget ?? MIN_BUDGET)) {
     return {
@@ -78,7 +88,7 @@ export function recommend(q: RecQuery): RecResult {
   }
 
   const res = searchCatalog({
-    q: q.text ?? '',
+    q: dishQuery(q.text ?? ''),
     types: [q.intentType],
     maxPrice: q.budget,
     inStockOnly: true,
@@ -93,7 +103,7 @@ export function recommend(q: RecQuery): RecResult {
     // Không có món nào trong mức: đưa vài món gần nhất phía trên, nói rõ là vượt mức (QC 01/12, AG-028), thay vì trả cụt
     const up = Math.ceil((q.budget + Math.max(10_000, q.budget * 0.5)) / 1000) * 1000;
     const opts = { types: [q.intentType], maxPrice: up, inStockOnly: true, sort: 'budget_fit' as const, diverse: true, pageSize: 3 };
-    let near = searchCatalog({ ...opts, q: q.text ?? '' });
+    let near = searchCatalog({ ...opts, q: dishQuery(q.text ?? '') });
     if (near.hits.length === 0 && q.text) near = searchCatalog({ ...opts, q: '' });
     // Chia theo ngày (minBudget) là mức trần cho từng ngày: không đưa món vượt mức
     if (near.hits.length > 0 && q.minBudget === undefined) {

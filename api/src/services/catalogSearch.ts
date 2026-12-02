@@ -56,6 +56,22 @@ const BY_ID = new Map(ITEMS.map((i) => [i.id, i]));
 export const itemById = (id: string): CatalogItem | undefined => BY_ID.get(id);
 export const CATALOG_VERSION = DATA.api_version;
 
+/** "(2 người)" ở cuối tên combo (bản cũ ghi "(3 món)" là số nguyên liệu): bỏ đi khi lấy tên món hay nhóm combo. */
+export const COMBO_SUFFIX = /\s*\(\d+ (món|người)\)\s*$/u;
+
+/** Người dùng nói không ăn cay (câu đã bỏ dấu): "không ăn cay", "ko cay", "ít cay", "sợ cay". */
+export const NOT_SPICY = /\b(khong (an )?cay|ko (an )?cay|k (an )?cay|it cay|so cay)\b/;
+/** Chữ "cay" đứng riêng (không tính "trái cây"). */
+const SPICY_WORD = /(?<!trai )\bcay\b/;
+/**
+ * Món có vị cay: thuộc tính spicy, hoặc tên / từ khoá có chữ "cay" (kể cả "ít cay", "cay vừa", bún bò Huế). Người
+ * không ăn cay thì bỏ hết các món này, "ít cay" vẫn là cay (QC 02/12).
+ */
+const SPICY_IDS = new Set(
+  ITEMS.filter((i) => i.attributes.spicy === true || SPICY_WORD.test(normalizeVN(i.name)) || i.keywords.some((k) => SPICY_WORD.test(k))).map((i) => i.id),
+);
+export const isSpicy = (i: CatalogItem): boolean => SPICY_IDS.has(i.id);
+
 export type SortKey = 'relevance' | 'price_asc' | 'price_desc' | 'rating' | 'popular' | 'budget_fit';
 
 export interface SearchParams {
@@ -75,6 +91,8 @@ export interface SearchParams {
   diverse?: boolean;
   /** Bỏ phần ăn nhóm (combo 2 người…) khi người dùng không nhắc tới nhóm. */
   singlePortion?: boolean;
+  /** Bỏ món cay (isSpicy). Bỏ trống thì tự đọc từ q ("không ăn cay"). */
+  notSpicy?: boolean;
 }
 
 export interface SearchHit {
@@ -109,7 +127,7 @@ export interface SearchResult {
 
 /** Từ đệm trong câu hỏi thường gặp, không mang nghĩa tìm kiếm. */
 const STOP = new Set(
-  'an gi uong mua nen hom nay toi minh ban voi duoi tren khoang tam muon can tim cho co khong nao the la va hay di nhe a oi thi de ngan sach tien k nghin ngan dong tr trieu vnd goi y re ngon mot cai cac nhung'.split(' '),
+  'an gi uong mua nen hom nay toi minh ban voi duoi tren khoang tam muon can tim cho co khong nao the la va hay di nhe a oi thi de ngan sach tien k nghin ngan dong tr trieu vnd goi y re ngon mot cai cac nhung thuc don ke hoach plan len lap bua sang trua chieu xe sao lai may nay mon nguoi giup danh sach'.split(' '),
 );
 
 function tokens(text: string): string[] {
@@ -206,7 +224,9 @@ function facetList(counts: Map<string, number>, label: (k: string) => string): F
 export function searchCatalog(p: SearchParams): SearchResult {
   const t0 = performance.now();
   const q = (p.q ?? '').slice(0, 200);
-  const qTerms = [...new Set(terms(q, true))];
+  const notSpicy = p.notSpicy ?? NOT_SPICY.test(normalizeVN(q));
+  // "không ăn cay": chữ "cay" là điều kiện loại, không phải từ cần tìm (trước đây làm món cay xếp lên đầu)
+  const qTerms = [...new Set(terms(q, true))].filter((t) => !notSpicy || !SPICY_WORD.test(t));
   const expanded: Record<string, string[]> = {};
   const weighted: { term: string; w: number; shown: string }[] = [];
   // Gõ có dấu: từ đúng dấu nặng gấp ba bản bỏ dấu, nên "phở" không bị "phô mai" chen lên
@@ -245,7 +265,8 @@ export function searchCatalog(p: SearchParams): SearchResult {
     (!p.categories?.length || p.categories.includes(i.category.key)) &&
     (p.minRating === undefined || (i.rating.average ?? 0) >= p.minRating) &&
     (!p.inStockOnly || i.availability.in_stock) &&
-    (!p.singlePortion || i.attributes.portion === undefined || i.attributes.portion === 1);
+    (!p.singlePortion || i.attributes.portion === undefined || i.attributes.portion === 1) &&
+    (!notSpicy || !isSpicy(i));
 
   let hits: SearchHit[] = [];
   if (textual) {
@@ -345,13 +366,26 @@ export function searchCombos(budget: number, text = ''): { combo: CatalogCombo; 
   const t = normalizeVN(text);
   // "bữa cơm 3 món": ưu tiên combo đủ số món người dùng nói (trước đây chọn combo đắt nhất vừa ngân sách, chỉ 2 món)
   const want = /\b(\d|hai|ba|bon|nam)\s+mon\b/.exec(t);
-  const minItems = want ? ({ hai: 2, ba: 3, bon: 4, nam: 5 } as Record<string, number>)[want[1]!] ?? Number(want[1]) : 0;
+  const num = (w: string) => ({ hai: 2, ba: 3, bon: 4, nam: 5 } as Record<string, number>)[w] ?? Number(w);
+  const minItems = want ? num(want[1]!) : 0;
+  // "đi chợ cho 3 người": ưu tiên combo đủ khẩu phần (tên combo ghi "(N người)")
+  const who = /\b(\d|hai|ba|bon|nam)\s+nguoi\b/.exec(t);
+  const people = who ? num(who[1]!) : 0;
+  const serves = (c: CatalogCombo) => Number(/\((\d+) người\)\s*$/u.exec(c.name)?.[1] ?? 0);
   return COMBOS.map((combo) => {
     const parts = combo.items.map((x) => BY_ID.get(x.product_id)).filter((x): x is CatalogItem => !!x);
     const total = combo.items.reduce((s, x) => s + x.price, 0);
-    return { combo, total, parts, ok: parts.length === combo.items.length, kw: combo.keywords.some((k) => t.includes(k)) ? 1 : 0, enough: combo.items.length >= minItems ? 1 : 0 };
+    return {
+      combo,
+      total,
+      parts,
+      ok: parts.length === combo.items.length,
+      kw: combo.keywords.some((k) => t.includes(k)) ? 1 : 0,
+      enough: combo.items.length >= minItems ? 1 : 0,
+      fits: serves(combo) >= people ? 1 : 0,
+    };
   })
     .filter((c) => c.ok && c.total <= budget)
-    .sort((a, b) => b.enough - a.enough || b.kw - a.kw || b.total - a.total || a.combo.id.localeCompare(b.combo.id))
+    .sort((a, b) => b.enough - a.enough || b.fits - a.fits || b.kw - a.kw || b.total - a.total || a.combo.id.localeCompare(b.combo.id))
     .map(({ combo, total, parts }) => ({ combo, total, parts }));
 }

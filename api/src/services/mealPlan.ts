@@ -1,5 +1,5 @@
 import { normalizeVN } from '../lib/text';
-import { COMBOS, ITEMS, itemById, type CatalogCombo, type CatalogItem } from './catalogSearch';
+import { COMBO_SUFFIX, COMBOS, ITEMS, NOT_SPICY, isSpicy, itemById, type CatalogCombo, type CatalogItem } from './catalogSearch';
 
 /**
  * Kế hoạch ăn uống một ngày: ba bữa sáng, trưa, tối lấy từ catalog mẫu. Hàm thuần, tất định, mọi số do code tính
@@ -86,12 +86,10 @@ interface Candidate {
   cost: number;
 }
 
-const NOT_SPICY = /\b(khong (an )?cay|ko cay|k cay|it cay|so cay)\b/;
-
 function eligible(i: CatalogItem, notSpicy: boolean): boolean {
   if (i.type !== 'food' || !i.availability.in_stock) return false;
   if (i.attributes.portion !== undefined && i.attributes.portion !== 1) return false;
-  if (notSpicy && i.attributes.spicy === true) return false;
+  if (notSpicy && isSpicy(i)) return false;
   return true;
 }
 
@@ -323,7 +321,7 @@ export interface HomeMealQuery {
   text?: string;
   /** Tên combo vừa gợi ý mà người dùng muốn đổi. */
   avoid?: string[];
-  /** Nhóm combo (tên không kèm "(N món)") đã có ở những ngày trước: bị trừ điểm để mỗi ngày một khác; ngày ngay trước trừ nặng hơn. */
+  /** Nhóm combo (tên không kèm "(N người)") đã có ở những ngày trước: bị trừ điểm để mỗi ngày một khác; ngày ngay trước trừ nặng hơn. */
   avoidFamilies?: string[];
   recentFamilies?: string[];
 }
@@ -336,8 +334,8 @@ interface ComboCandidate {
   cost: number;
 }
 
-/** "Combo trứng cà chua (3 món)" → "combo trung ca chua": cùng nhóm thì không nấu hai bữa trong một ngày. */
-export const comboFamily = (name: string) => normalizeVN(name.replace(/\s*\(\d+ món\)\s*$/u, ''));
+/** "Combo trứng cà chua (2 người)" → "combo trung ca chua": cùng nhóm thì không nấu hai bữa trong một ngày. */
+export const comboFamily = (name: string) => normalizeVN(name.replace(COMBO_SUFFIX, ''));
 
 /** Combo hợp bữa nào: có "bữa sáng" thì chỉ sáng; còn lại (bữa tối, xào, canh…) cho trưa và tối. */
 function comboSlots(c: CatalogCombo): MealSlot[] {
