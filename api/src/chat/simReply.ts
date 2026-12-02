@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS, formatVND, simSummary, type CategoryKey, type SimSummary } from '@app/shared';
+import { CATEGORY_LABELS, formatVND, isFixedCost, simSummary, type CategoryKey, type SimSummary } from '@app/shared';
 import type { Repo } from '../data/types';
 import { categoryFromText, SIM_FORECAST, SIM_WHATIF } from '../llm/intent';
 import { parseMoney } from '../lib/money';
@@ -27,6 +27,13 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
   const [budgets, txns] = await Promise.all([repo.listBudgets(userId, cycle.of(today)), repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)]);
   const model = buildSimModel({ userId, today, cycle, budgets, txns, target: 'current' });
   const base = simSummary(model);
+  // Mô phỏng so với ngân sách đã trừ hóa đơn cố định: nói rõ phép trừ để không lệch với số ngân sách ở Tổng quan (Linh 02/12)
+  const totalBudget = budgets.reduce((t, b) => t + (b.limit ?? 0), 0);
+  const fixedBudget = budgets.filter((b) => isFixedCost(b.key)).reduce((t, b) => t + (b.limit ?? 0), 0);
+  const budgetNote =
+    fixedBudget > 0
+      ? `${formatVND(base.flexibleBudget ?? 0)} (tổng ${formatVND(totalBudget)} trừ ${formatVND(fixedBudget)} hóa đơn cố định)`
+      : formatVND(base.flexibleBudget ?? 0);
   // Mốc dữ liệu mô phỏng dựa vào, nói rõ ngày thay cho "mấy ngày qua" (Linh 02/12: bỏ từ bất định)
   const since = txns.filter((t) => !t.isIncome).reduce((m, t) => (t.date < m ? t.date : m), today);
   if (base.flexibleBudget === null) {
@@ -50,7 +57,7 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
     const left = base.savingsAmount ?? 0;
     return {
       reply:
-        `${left < 0 ? 'Chưa đủ.' : 'Đủ.'} Theo các khoản bạn đã chi từ ${ddmm(since)} tới nay, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi ${formatVND(base.projectedSpend)}, ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(base)}.` +
+        `${left < 0 ? 'Chưa đủ.' : 'Đủ.'} Theo các khoản bạn đã chi từ ${ddmm(since)} tới nay, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi ${formatVND(base.projectedSpend)}, ngân sách chi tiêu là ${budgetNote}, tức là ${verdict(base)}.` +
         chance(base.keepWithinProb) +
         (left < 0 ? ' Bạn muốn thử bớt chi ở màn Mô phỏng không?' : ''),
       amounts: [base.projectedSpend, base.flexibleBudget, Math.abs(base.savingsAmount ?? 0), base.spentSoFar],
@@ -68,7 +75,7 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
   const label = CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS] ?? 'Mua sắm';
   return {
     reply:
-      `Nếu chi thêm ${formatVND(amount)} cho ${label}, cuối tháng bạn sẽ chi ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách là ${formatVND(base.flexibleBudget)} (không tính hoá đơn cố định), tức là ${verdict(withIt)}.` +
+      `Nếu chi thêm ${formatVND(amount)} cho ${label}, cuối tháng bạn sẽ chi ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách chi tiêu là ${budgetNote}, tức là ${verdict(withIt)}.` +
       chance(withIt.keepWithinProb),
     amounts: [amount, withIt.projectedSpend, base.projectedSpend, Math.abs(withIt.savingsAmount ?? 0), base.flexibleBudget],
   };
