@@ -275,6 +275,9 @@ function Summary({ view, isPast, onBack }: { view: DashboardResponse; isPast: bo
       </div>
       <p className="num mt-1.5 text-[12px] text-body">
         Đã chi {formatVND(view.totalSpent)} / {formatVND(view.totalLimit)}
+        {/* Ghi ngày thứ mấy của tháng ngân sách để số đã chi được đọc đúng nhịp (Linh 02/12: ngày lương 15 mà hôm nay 02/12
+            thì "đã chi 78%" dễ bị hiểu là 2 ngày đầu tháng) */}
+        {!isPast && view.period && view.period.dayIndex > 0 && ` · ngày ${view.period.dayIndex}/${view.period.days} của tháng ngân sách`}
       </p>
       {isPast ? (
         <BackToNow onClick={onBack} />

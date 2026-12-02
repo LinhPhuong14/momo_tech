@@ -84,6 +84,31 @@ function spread(
   return out;
 }
 
+/**
+ * Hoá đơn cố định rơi vào ngày cố định trong kỳ (điện, nước, mạng, điện thoại), không chia đều như chi tiêu hằng ngày
+ * (Linh 02/12: kịch bản demo phải giống người thật). Ngày nào chưa tới (sau lastDay) thì dồn về lastDay để tổng vẫn đúng.
+ */
+function fixedBills(total: number, firstDay: string, lastDay: string): Omit<TransactionRow, 'id' | 'userId'>[] {
+  const parts: [string, number, number][] = [
+    ['EVN điện', 0.6, 4],
+    ['Nước', 0.06, 6],
+    ['Internet FPT', 0.21, 9],
+    ['Điện thoại', 0, 12],
+  ];
+  let left = total;
+  return parts.map(([merchant, share, offset], i) => {
+    const amount = i === parts.length - 1 ? left : Math.round((total * share) / 1000) * 1000;
+    left -= amount;
+    const d = addDays(firstDay, offset);
+    return { amount, category: 'bills' as const, merchant, date: d <= lastDay ? d : lastDay, description: null, isIncome: false };
+  });
+}
+
+/** Lương về đúng ngày đầu kỳ (ngày lương), là khoản thu nên không tính vào chi tiêu. */
+function salary(date: string): Omit<TransactionRow, 'id' | 'userId'> {
+  return { amount: 15_000_000, category: 'income_salary' as CategoryKey, merchant: 'CONG TY TNHH SAO VIET · ACB •••• 2468', date, description: `Luong thang ${Number(date.slice(5, 7))}`, isIncome: true };
+}
+
 /** Phần ngân sách đã chi trong dữ liệu mẫu, khi tháng đã trôi hết (onboarding 3B). Dưới 70% nên mọi thanh còn xanh. */
 const SAMPLE_SHARE: Partial<Record<DefaultCategoryKey, number>> = { food: 0.55, transport: 0.5, shopping: 0.4, entertainment: 0.3, bills: 0.6, other: 0.25 };
 const SAMPLE_COUNT: Partial<Record<DefaultCategoryKey, number>> = { food: 8, transport: 5, shopping: 3, entertainment: 2, bills: 3, other: 1 };
@@ -156,11 +181,12 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
 
   // Tháng trước: chi gần đủ ngân sách, để month selector "←" có dữ liệu.
   const prevTx = [
+    // Hoá đơn theo ngày cố định (điện, nước, mạng, điện thoại) thay cho 4 khoản chia đều
     ...spread('food', 1_850_000, 8, prevFirst, prevLast),
     ...spread('transport', 640_000, 5, prevFirst, prevLast),
     ...spread('shopping', 1_320_000, 4, prevFirst, prevLast),
     ...spread('entertainment', 380_000, 3, prevFirst, prevLast),
-    ...spread('bills', 1_150_000, 4, prevFirst, prevLast),
+    ...fixedBills(1_150_000, prevFirst, prevLast),
     ...spread('other', 200_000, 2, prevFirst, prevLast),
   ];
 
@@ -179,7 +205,7 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
       ...spread('transport', 520_000, 5, first, today),
       ...spread('shopping', 1_250_000, 4, first, today),
       ...spread('entertainment', 100_000, 1, first, today),
-      ...spread('bills', 1_150_000, 4, first, today),
+      ...fixedBills(1_150_000, first, today),
       ...spread('other', 120_000, 2, first, today),
     ];
   } else {
@@ -202,13 +228,15 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
 
   // demo1: thêm 2 tháng cũ hơn có nhịp chi rõ (cuối tuần, sau lương, hoá đơn đúng ngày) cho mô phỏng cuối kỳ học.
   const older = template === 'demo1' ? [addMonths(prev, -2), addMonths(prev, -1)] : [];
-  const olderTx = older.length > 0 ? [...patternedHistory(cycle.start(older[0]!), addDays(prevFirst, -1)), ...transferHistory(cycle.start(older[0]!), addDays(prevFirst, -1))] : [];
+  const olderTx = older.length > 0 ? [...patternedHistory(cycle.start(older[0]!), addDays(prevFirst, -1)), ...transferHistory(cycle.start(older[0]!), addDays(prevFirst, -1), payday)] : [];
+  // demo1: lương kỳ trước và kỳ này về đúng ngày đầu kỳ, khớp ngày lương (trước đây chỉ 2 tháng cũ có lương, lại về ngày 1)
+  const salaries = template === 'demo1' ? [salary(prevFirst), salary(first)] : [];
 
   return {
     user,
     payday,
     budgets: { ...Object.fromEntries(older.map((m) => [m, defaultBudgets()])), [prev]: defaultBudgets(), [month]: defaultBudgets() },
-    transactions: [...olderTx, ...prevKept, ...curTx],
+    transactions: [...olderTx, ...prevKept, ...salaries, ...curTx],
   };
 }
 
@@ -277,9 +305,9 @@ function demo2History(prevFirst: string, today: string, storyStart: string): Omi
 /**
  * Chuyển khoản mẫu cho luồng chuyển tiền (demo1, 2 tháng cũ): người nhận lưu dạng "TÊN · Ngân hàng •••• 4 số cuối" và đã có
  * nhãn, để gợi ý nhãn có lịch sử mà học: góp cơm trưa với đồng nghiệp (Ăn uống), tiền phòng đầu tháng (Hóa đơn), đá bóng
- * cuối tuần (Giải trí), mua đồ của người quen (Mua sắm), lương về ngày 1 (khoản thu).
+ * cuối tuần (Giải trí), mua đồ của người quen (Mua sắm), lương về đúng ngày lương của tài khoản (khoản thu).
  */
-export function transferHistory(from: string, to: string): Omit<TransactionRow, 'id' | 'userId'>[] {
+export function transferHistory(from: string, to: string, payday = 1): Omit<TransactionRow, 'id' | 'userId'>[] {
   const out: Omit<TransactionRow, 'id' | 'userId'>[] = [];
   const tx = (amount: number, category: string, merchant: string, date: string, description: string, isIncome = false) =>
     out.push({ amount, category: category as CategoryKey, merchant, date, description, isIncome });
@@ -292,7 +320,7 @@ export function transferHistory(from: string, to: string): Omit<TransactionRow, 
     if (wd === 6 && sat++ % 2 === 0) tx(120_000, 'entertainment', 'NGUYEN VAN NAM · Techcombank •••• 8899', d, 'Da bong');
     if (dom === 3) tx(2_500_000, 'bills', 'LE VAN HUNG · BIDV •••• 4567', d, `Tien phong thang ${mm}`);
     if (dom === 18) tx(350_000, 'shopping', 'HOANG MY · ACB •••• 3344', d, 'Mua ao');
-    if (dom === 1) tx(15_000_000, 'income_salary', 'CONG TY TNHH SAO VIET · ACB •••• 2468', d, `Luong thang ${mm}`, true);
+    if (dom === payday) tx(15_000_000, 'income_salary', 'CONG TY TNHH SAO VIET · ACB •••• 2468', d, `Luong thang ${mm}`, true);
   }
   return out;
 }
