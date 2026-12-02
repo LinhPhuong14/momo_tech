@@ -14,6 +14,7 @@ import {
   type SplitDraft,
   type TxChangeProposal,
   type WeeklyChallenge,
+  voiceCommand,
 } from '@app/shared';
 import { api, ApiRequestError } from '../api';
 import { BudgetChangeCard, type ProposalState } from '../components/BudgetChangeCard';
@@ -130,18 +131,59 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
   const [avatar, setAvatar] = useState(() => !send && localStorage.getItem(MODE_KEY) === 'avatar');
   const [readAloud, setReadAloud] = useState(() => localStorage.getItem(VOICE_KEY) === 'on');
   const [heard, setHeard] = useState('');
+  const [micHelp, setMicHelp] = useState(false);
   const { speak, stream: speakStream, cancel, speaking, speakingId, supported: canSpeakVi, notice: voiceNotice, clearNotice } = useSpeak();
   const avatarRef = useRef(avatar);
   avatarRef.current = avatar;
+  // Câu vừa nghe ở chế độ chat: hiện trong ô nhập và đếm ngược trước khi gửi, để kịp sửa chữ nghe sai (QC trợ lý 02/12)
+  const [voiceDraft, setVoiceDraft] = useState<{ text: string; left: number } | null>(null);
   const listen = useListen({
-    onInterim: (t) => (avatarRef.current ? setHeard(t) : setInput(t)),
+    onInterim: (t) => {
+      setVoiceDraft(null);
+      if (avatarRef.current) setHeard(t);
+      else setInput(t);
+    },
     onFinal: (t) => {
       setHeard(t);
-      void submit(t, false, true); // câu từ micro: máy chủ phân loại ý định và nhận sản phẩm từ bản ghi giọng nói
+      const cmd = voiceCommand(t);
+      if (cmd === 'stop') {
+        // "dừng": bỏ câu vừa nói, không gửi, không đọc tiếp
+        cancel();
+        setInput('');
+        setHeard('');
+        setVoiceDraft(null);
+        return;
+      }
+      if (cmd === 'repeat') {
+        setInput('');
+        setVoiceDraft(null);
+        const last = [...msgsRef.current].reverse().find((m) => m.role === 'bot' && m.text);
+        if (last) speak(last.text, afterSpeak);
+        return;
+      }
+      if (avatarRef.current) {
+        void submit(t, false, true); // câu từ micro: máy chủ phân loại ý định và nhận sản phẩm từ bản ghi giọng nói
+        return;
+      }
+      setInput(t);
+      setVoiceDraft({ text: t, left: VOICE_SEND_DELAY });
     },
   });
   const fullRef = useRef(full);
   fullRef.current = full;
+  const msgsRef = useRef(msgs);
+  msgsRef.current = msgs;
+  useEffect(() => {
+    if (!voiceDraft) return;
+    if (voiceDraft.left <= 0) {
+      setVoiceDraft(null);
+      void submit(voiceDraft.text, false, true);
+      return;
+    }
+    const id = setTimeout(() => setVoiceDraft((d) => (d ? { ...d, left: d.left - 1 } : d)), 1000);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceDraft]);
   // Nói chen: Ví đang đọc mà người dùng cất tiếng thì dừng đọc và nghe ngay, như hai người nói chuyện.
   useBargeIn(speaking && (avatar || readAloud) && listen.supported && !full, () => {
     cancel();
@@ -625,13 +667,48 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           </button>
         ))}
       </div>
+      {voiceDraft && (
+        <div role="status" className="mx-3 mb-2 flex items-center gap-2 rounded-well bg-blush/60 px-3 py-2 text-[13px] text-heading">
+          <span className="min-w-0 flex-1">
+            Gửi sau <span className="num font-bold">{voiceDraft.left}</span> giây. Nghe sai thì chạm vào ô để sửa.
+          </span>
+          <button type="button" onClick={() => setVoiceDraft(null)} className="min-h-[36px] rounded-full px-3 font-semibold text-body hover:bg-white">
+            Sửa
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const t = voiceDraft.text;
+              setVoiceDraft(null);
+              void submit(t, false, true);
+            }}
+            className="min-h-[36px] rounded-full bg-primary px-3 font-bold text-white hover:bg-accent"
+          >
+            Gửi ngay
+          </button>
+        </div>
+      )}
+      {micHelp && !listen.supported && <MicHelp onClose={() => setMicHelp(false)} />}
       <form
         className="mx-3 mb-2 flex items-center gap-1.5 rounded-full bg-white p-1.5 shadow-panel"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit(input);
+          const d = voiceDraft;
+          setVoiceDraft(null);
+          void submit(input, false, d !== null && d.text === input);
         }}
       >
+        {!listen.supported && (
+          <button
+            type="button"
+            onClick={() => setMicHelp((v) => !v)}
+            aria-label="Vì sao chưa nói được"
+            aria-expanded={micHelp}
+            className="press grid h-11 w-11 shrink-0 place-items-center rounded-full bg-well text-body hover:bg-blush hover:text-primary"
+          >
+            <Icon name="mic-off" size={20} duo={false} />
+          </button>
+        )}
         {listen.supported && (
           <span className="relative grid shrink-0 place-items-center">
           {(listen.listening || speaking) && <VoiceOrb state={listen.listening ? 'listening' : 'speaking'} size={76} />}
@@ -651,7 +728,11 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         )}
         <input
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onFocus={() => setVoiceDraft(null)} // chạm vào ô để sửa chữ nghe sai: dừng đếm, người dùng tự bấm Gửi
+          onChange={(e) => {
+            setVoiceDraft(null);
+            setInput(e.target.value);
+          }}
           disabled={full}
           aria-label="Câu hỏi cho trợ lý"
           // Bàn phím điện thoại hiện phím "Gửi", không gợi ý mật khẩu/địa chỉ (QC bắt bẻ 01/12, NT-021)
@@ -786,5 +867,45 @@ function Typed({ text, live }: { text: string; live: boolean }) {
       <span aria-hidden={typing || undefined}>{text.slice(0, n)}</span>
       {typing && text && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-primary/60" aria-hidden />}
     </>
+  );
+}
+
+/** Giây chờ trước khi gửi câu vừa nói ở chế độ chat. */
+const VOICE_SEND_DELAY = 3;
+
+/** Trình duyệt trong ứng dụng (Zalo, Messenger, Facebook, Instagram, TikTok, Line) thường chặn micro. */
+const inAppBrowser = () => /zalo|fban|fbav|messenger|instagram|line\/|tiktok|musical_ly/i.test(navigator.userAgent);
+const isFirefox = () => /firefox|fxios/i.test(navigator.userAgent);
+
+/** Giải thích khi trình duyệt không nhận giọng nói, kèm cách mở bằng trình duyệt khác (QC trợ lý 02/12: micro bị ẩn). */
+function MicHelp({ onClose }: { onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const why = inAppBrowser()
+    ? 'Trình duyệt trong Zalo, Messenger hay Facebook chưa cho dùng micro. Bấm nút ⋯ ở góc màn hình rồi chọn "Mở bằng trình duyệt" (Chrome hoặc Safari).'
+    : isFirefox()
+      ? 'Firefox chưa nhận giọng nói tiếng Việt. Mở trang này bằng Chrome, Edge hoặc Safari để nói với Ví.'
+      : 'Trình duyệt này chưa nhận giọng nói. Mở trang này bằng Chrome, Edge hoặc Safari để nói với Ví.';
+  return (
+    <div role="status" className="mx-3 mb-2 rounded-well bg-well px-3 py-2.5 text-[13px] leading-snug text-heading">
+      <p>{why}</p>
+      <p className="mt-1 text-body">Bạn vẫn gõ được như khi nói, ví dụ "cà phê 45k".</p>
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard?.writeText(location.href).then(
+              () => setCopied(true),
+              () => setCopied(false),
+            );
+          }}
+          className="min-h-[36px] rounded-full bg-white px-3 font-semibold text-primary hover:bg-blush"
+        >
+          {copied ? 'Đã chép đường dẫn' : 'Chép đường dẫn'}
+        </button>
+        <button type="button" onClick={onClose} className="min-h-[36px] rounded-full px-3 font-semibold text-body hover:bg-white">
+          Đóng
+        </button>
+      </div>
+    </div>
   );
 }

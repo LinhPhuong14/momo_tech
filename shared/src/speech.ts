@@ -63,3 +63,19 @@ export function takeSentences(buf: string, final: boolean): { out: string[]; res
   }
   return { out, rest };
 }
+
+/** Lệnh nói ngắn: "dừng" bỏ câu vừa nói, "nhắc lại" đọc lại câu trả lời gần nhất. Không dùng "thôi"/"huỷ" vì hai từ đó huỷ thẻ đang chờ. */
+export function voiceCommand(text: string): 'stop' | 'repeat' | null {
+  const t = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^vi /, '');
+  if (/^(dung|dung lai|ngung|ngung lai|khong gui|dung nghe)( di| nhe)?$/.test(t)) return 'stop';
+  if (/^(nhac lai|noi lai|doc lai|lap lai)( di| nhe| giup minh| lan nua| cau vua roi)?$/.test(t)) return 'repeat';
+  return null;
+}
