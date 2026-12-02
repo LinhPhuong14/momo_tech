@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { TransferLabelKey } from '@app/shared';
 import { buildSeed } from '../src/data/seed';
 import { addDays } from '../src/lib/time';
 
@@ -9,7 +10,8 @@ describe('seed demo1: kịch bản giống người thật', () => {
   it('lương về đúng ngày lương của bản sao, kể cả 2 tháng cũ', () => {
     for (const today of days) {
       const seed = buildSeed('demo1', 'u_demo1_x', today, { midCycle: true });
-      const pay = seed.transactions.filter((t) => t.isIncome && t.category === 'income_salary');
+      // Khoản thu mang nhãn thu (income_salary…) trong cột danh mục: so theo TransferLabelKey (chi hoặc thu)
+      const pay = seed.transactions.filter((t) => t.isIncome && (t.category as TransferLabelKey) === 'income_salary');
       expect(pay.length, today).toBeGreaterThanOrEqual(3);
       for (const t of pay) expect(Number(t.date.slice(8, 10)), `${today} ${t.date}`).toBe(seed.payday);
     }
