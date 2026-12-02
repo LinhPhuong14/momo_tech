@@ -781,6 +781,82 @@ export interface InstallmentDraft {
   first_due: string;
 }
 
+// ───────── Quỹ chung nhóm (#14) ─────────
+/**
+ * Nhóm góp trước vào một quỹ do bạn giữ (chuyến đi, tiền nhà), mỗi khoản chi trừ vào quỹ. Chỉ phần bạn tự góp tính vào
+ * ngân sách cá nhân (ghi thành một khoản chi "Góp quỹ …"); khoản chi từ quỹ thì không.
+ */
+export interface FundMemberView {
+  id: string;
+  name: string;
+  is_me: boolean;
+  /** Mức cam kết góp; 0 = không đặt. */
+  pledge: number;
+  contributed: number;
+  /** Còn thiếu so với mức cam kết. */
+  owed: number;
+  /** Nội dung chuyển khoản để Ví tự nhận ra lần góp ("QABCD NAM"); null với chính bạn. */
+  memo: string | null;
+  /** VietQR góp phần còn thiếu vào tài khoản quỹ; null khi không đặt tài khoản hoặc đã đủ. */
+  qr: string | null;
+}
+export interface FundEntryView {
+  id: string;
+  kind: 'contribution' | 'expense';
+  member_id: string | null;
+  member_name: string | null;
+  amount: number;
+  description: string;
+  date: string;
+  /** bank = tự khớp từ tiền về ngân hàng liên kết. */
+  source: 'manual' | 'bank';
+}
+export interface FundView {
+  id: string;
+  code: string;
+  title: string;
+  category: CategoryKey;
+  created_at: string;
+  closed: boolean;
+  payee: { bankCode: string; bankShort: string; accountMask: string; name: string } | null;
+  members: FundMemberView[];
+  /** Mới nhất trước. */
+  entries: FundEntryView[];
+  pledged: number;
+  contributed: number;
+  spent: number;
+  /** contributed − spent. */
+  balance: number;
+  /** Phần bạn đã góp (đã tính vào ngân sách cá nhân). */
+  my_contribution: number;
+  /** spent chia đều cho số thành viên: mỗi người đã "tiêu" bao nhiêu từ quỹ. */
+  spent_per_member: number;
+}
+export interface FundsResponse {
+  funds: FundView[];
+}
+/** POST /api/funds (idempotent). members không gồm bạn; my_pledge là phần bạn cam kết góp. 400 invalid_input | unknown_bank. */
+export interface CreateFundRequest {
+  title: string;
+  category?: CategoryKey;
+  my_pledge?: number;
+  members: { name: string; pledge?: number }[];
+  /** Tài khoản nhận tiền góp (để có VietQR và tự khớp tiền về); bỏ trống thì chỉ đánh dấu tay. */
+  payee?: { bankCode: string; account: string; name: string };
+}
+/** POST /api/funds/:id/contributions (idempotent). Góp của chính bạn thì ghi thêm một khoản chi cá nhân. Trả FundView. */
+export interface FundContributionRequest {
+  member_id: string;
+  amount: number;
+  date?: string;
+}
+/** POST /api/funds/:id/expenses (idempotent). 400 over_balance khi quỹ không đủ. Trả FundView. */
+export interface FundExpenseRequest {
+  amount: number;
+  description: string;
+  date?: string;
+}
+
 /** GET /api/splits/people: những người bạn hay chia tiền cùng (#14). */
 export interface SplitPerson {
   name: string;
@@ -1294,6 +1370,8 @@ export interface BankSyncResponse {
   /** Tiền về đã tự khớp với phần nợ trong chia tiền. */
   matched: SplitMatchResult[];
   pending_count: number;
+  /** Tiền về khớp một lần góp quỹ chung (nội dung có mã quỹ). */
+  fund_matched?: { fund_id: string; fund_title: string; member_name: string; amount: number }[];
 }
 /** GET /api/bank/events?status=pending */
 export interface BankEventsResponse {

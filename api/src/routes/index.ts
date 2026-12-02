@@ -47,6 +47,7 @@ import { wrappedRouter } from './wrapped';
 import { groupRouter } from './group';
 import { bankFeedRouter } from './bankFeed';
 import { installmentsRouter, withInstallmentsDue } from './installments';
+import { fundsRouter } from './funds';
 import { installmentDueIn, installmentNote, prefillWithInstallments } from '../services/installment';
 import { banksRouter } from './banks';
 import { timelineRouter } from './timeline';
@@ -1100,6 +1101,7 @@ export function buildRouter(d: Deps): Router {
   r.use(banksRouter(d.repo, auth, d.cfg.JWT_SECRET));
   r.use(bankFeedRouter(d.repo, auth));
   r.use(installmentsRouter(d.repo, auth));
+  r.use(fundsRouter(d.repo, auth));
   r.use(transfersRouter(d.repo, auth, d.llm));
   r.use(timelineRouter(d.repo, auth));
   r.use(splitsRouter({ repo: d.repo, llm: d.llm, cfg: d.cfg }, auth));

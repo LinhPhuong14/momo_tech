@@ -8,6 +8,7 @@ import { CHAT_SESSION_TTL_MS, EmailTakenError, type ChatSessionRow, type MemoryN
 import { todayVN } from '../lib/time';
 import { PgBankFeedRepo } from './pgBankFeedRepo';
 import { PgInstallmentRepo } from './pgInstallmentRepo';
+import { PgFundRepo } from './pgFundRepo';
 import { PgGroupRepo } from './pgGroupRepo';
 import * as s from './schema';
 
@@ -19,6 +20,7 @@ export class PgRepo implements Repo {
   readonly groups: PgGroupRepo;
   readonly bankFeed: PgBankFeedRepo;
   readonly installments: PgInstallmentRepo;
+  readonly funds: PgFundRepo;
 
   constructor(url: string) {
     this.pool = new pg.Pool({ connectionString: url, max: 5, ssl: /sslmode=require|neon\.tech/.test(url) ? { rejectUnauthorized: false } : undefined });
@@ -26,6 +28,7 @@ export class PgRepo implements Repo {
     this.groups = new PgGroupRepo(this.db);
     this.bankFeed = new PgBankFeedRepo(this.db);
     this.installments = new PgInstallmentRepo(this.db);
+    this.funds = new PgFundRepo(this.db);
   }
 
   async close() {

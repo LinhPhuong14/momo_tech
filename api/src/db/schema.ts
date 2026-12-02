@@ -240,3 +240,24 @@ export const installments = pgTable(
   },
   (t) => [index('installment_user').on(t.userId, t.createdAt)],
 );
+
+/** Quỹ chung nhóm (#14): thành viên và các lần góp/chi lưu jsonb trong một dòng, đổi có điều kiện theo version. */
+export const funds = pgTable(
+  'funds',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    code: varchar('code', { length: 8 }).notNull(),
+    title: varchar('title', { length: 80 }).notNull(),
+    category: varchar('category', { length: 64 }).notNull(),
+    payeeBank: varchar('payee_bank', { length: 16 }),
+    payeeAccount: varchar('payee_account', { length: 24 }),
+    payeeName: varchar('payee_name', { length: 60 }),
+    members: jsonb('members').notNull().default(sql`'[]'::jsonb`),
+    entries: jsonb('entries').notNull().default(sql`'[]'::jsonb`),
+    version: integer('version').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    closedAt: timestamp('closed_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [index('fund_user').on(t.userId, t.createdAt)],
+);

@@ -7,6 +7,7 @@ import { HttpError, userIdOf } from '../middleware/auth';
 import { idempotent } from '../middleware/idempotency';
 import { bankEventView, FIRST_WINDOW_MS, simulateBankWindow, SYNC_MIN_MS } from '../services/bankFeed';
 import { bankOf } from '../services/bankLink';
+import { fundDebts, matchFundIncoming, newEntry, updateFundWithRetry } from '../services/funds';
 import { isTimelineUser } from '../services/timeline';
 import { applyIncoming, openDebts } from './splits';
 
@@ -42,7 +43,8 @@ export function bankFeedRouter(repo: Repo, auth: RequestHandler): Router {
     if (!u || !isTimelineUser(u)) return res.json(await empty(false));
     if (links.length === 0) return res.json(await empty(true));
     const { history, budgets } = await context(userId);
-    const debts = (await openDebts(repo, userId)).map((d) => ({ name: d.name, owed: d.owed, code: d.splitCode }));
+    const funds = await repo.funds.listFunds(userId);
+    const debts = [...(await openDebts(repo, userId)).map((d) => ({ name: d.name, owed: d.owed, code: d.splitCode })), ...fundDebts(funds)];
     const now = Date.now();
     const toAdd: Parameters<typeof repo.bankFeed.addBankEvents>[0] = [];
     for (const link of links) {
@@ -54,7 +56,21 @@ export function bankFeedRouter(repo: Repo, auth: RequestHandler): Router {
     const added = await repo.bankFeed.addBankEvents(toAdd);
     // Tiền về: đối chiếu chia tiền; khớp chắc chắn thì ghi khoản thu và đánh dấu đã trả
     const matched: SplitMatchResult[] = [];
+    const fundMatched: NonNullable<BankSyncResponse['fund_matched']> = [];
     for (const e of added.filter((x) => x.direction === 'in' && x.senderName)) {
+      // Tiền góp quỹ chung (nội dung có mã quỹ Q…): ghi lần góp, không phải khoản thu của bạn
+      const fm = matchFundIncoming(funds, { senderName: e.senderName!, amount: e.amount, memo: e.memo ?? '' });
+      if (fm) {
+        const ok = await updateFundWithRetry(repo, userId, fm.fund.id, (f) => ({
+          entries: [...f.entries, newEntry({ kind: 'contribution', memberId: fm.memberId, amount: e.amount, description: `${e.senderName} chuyển khoản`, date: e.date, txId: null, source: 'bank' })],
+        })).catch(() => null);
+        if (ok) {
+          const done = await repo.bankFeed.resolveBankEvent(userId, e.id, 'matched', []);
+          if (done) Object.assign(e, done);
+          fundMatched.push({ fund_id: fm.fund.id, fund_title: fm.fund.title, member_name: fm.fund.members.find((x) => x.id === fm.memberId)?.name ?? '', amount: e.amount });
+          continue;
+        }
+      }
       const m = await applyIncoming(repo, userId, { senderName: e.senderName!, amount: e.amount, memo: e.memo ?? '' });
       if (m.decision !== 'auto') continue;
       const tx = await repo.addTransaction({
@@ -75,6 +91,7 @@ export function bankFeedRouter(repo: Repo, auth: RequestHandler): Router {
       banks: links.length,
       added: added.map((e) => bankEventView(e, history, budgets)),
       matched,
+      ...(fundMatched.length ? { fund_matched: fundMatched } : {}),
       pending_count: await pendingCount(userId),
     };
     res.json(body);

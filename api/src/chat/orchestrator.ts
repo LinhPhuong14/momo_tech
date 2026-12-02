@@ -9,6 +9,7 @@ import { detectTimeAsk, timeReply } from './timeReply';
 import { isTodayStreakAsk, todayStreakReply } from './streakReply';
 import { classifyVoice, pickTranscript } from '../services/voiceIntent';
 import { isSplitStatusAsk, splitStatusReply, suggestedPeople } from '../services/splitPeople';
+import { fundStatusReply, isFundAsk } from '../services/funds';
 import { splitView } from '../routes/splits';
 import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
@@ -407,6 +408,7 @@ export async function handleChat(
     // "Làm sao để đạt streak hôm nay": số của chính hôm nay và một việc làm ngay (nút hỏi nhanh ở Thử thách tuần)
     const asksStreakToday = !isQuickReply(message) && routeKind !== 'care' && isTodayStreakAsk(message);
     const asksSplitStatus = !isQuickReply(message) && routeKind !== 'care' && isSplitStatusAsk(message);
+    const asksFund = !isQuickReply(message) && routeKind !== 'care' && isFundAsk(message);
     const fast = isQuickReply(message) || asksCoins ? null : fastReply(message, session.history, ctx, { agent: useAgent });
     // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
     const simAsk = fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message);
@@ -513,6 +515,11 @@ export async function handleChat(
       const q = voice!.product?.match?.name ?? voice!.product?.text ?? message;
       const r = recommendationReply(ctx, { ...h, intent: 'recommendation_query', maxBudget: h.maxBudget ?? voice!.amount, source: 'heuristic' }, q);
       out = { reply: r.reply, intent: 'recommendation_query', recommendation_cards: r.cards.length > 0 ? r.cards : null, debug: { mode: 'fast', route: 'voice_search', usedLlm: voice!.source === 'llm' } };
+    } else if (asksFund) {
+      // "Quỹ Đà Lạt còn bao nhiêu", "ai chưa góp quỹ": trả lời từ quỹ chung đã lưu (#14)
+      status('Đang xem quỹ chung…');
+      const r = fundStatusReply(await deps.repo.funds.listFunds(userId), message);
+      out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'fund_status', usedLlm: false } };
     } else if (asksSplitStatus) {
       // "Ai chưa trả tiền lẩu?", "nhắc mọi người trả": trả lời từ các khoản chia đã lưu, kèm lời nhắc soạn sẵn (#14)
       status('Đang xem các khoản chia tiền…');

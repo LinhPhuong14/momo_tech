@@ -45,7 +45,7 @@ export function simulateBankWindow(
   }
   // Tiền về: người đang nợ trong chia tiền chuyển trả (khớp tự động), thỉnh thoảng
   const debtor = incoming.length > 0 && rnd() < 0.5 ? incoming[Math.floor(rnd() * incoming.length)]! : null;
-  if (debtor) out.push({ ...base, amount: debtor.owed, direction: 'in', senderName: debtor.name.toUpperCase(), memo: `${debtor.code} tra tien` });
+  if (debtor) out.push({ ...base, amount: debtor.owed, direction: 'in', senderName: debtor.name.toUpperCase(), memo: `${debtor.code} ${debtor.code.startsWith('Q') ? 'gop quy' : 'tra tien'}` });
   return out;
 }
 
