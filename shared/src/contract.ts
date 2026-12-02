@@ -1840,7 +1840,10 @@ export interface ScenarioParseResponse {
    * 'question': câu hỏi giải thích ("giải thích chi tiết", "sao lại vượt"), không phải kịch bản: scenario rỗng, web giải thích
    * kết quả đang xem thay vì tạo kịch bản mới (Linh 02/12). Thiếu = 'scenario' (bản cũ).
    */
-  intent?: 'scenario' | 'question';
+  intent?: 'scenario' | 'question' | 'clarify';
+  /** intent 'clarify': câu hỏi lại ("chi ít hơn 20% hay hạ hạn mức 20%?") và các lựa chọn; bấm lựa chọn thì gửi lại `text`. */
+  question?: string;
+  options?: { label: string; text: string }[];
 }
 export interface ScenarioOutcome {
   projected: number;

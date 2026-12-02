@@ -1,4 +1,4 @@
-import { CHAT_MAX_TURNS, formatVND, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type MemoryChangeStatus, type SplitDraft, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
+import { CHAT_MAX_TURNS, formatVND, isFixedCost, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type MemoryChangeStatus, type SplitDraft, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
 import { adviceFast, fastReply, routeMessage } from '../agent/router';
 import { availableTools } from '../agent/tools';
@@ -26,6 +26,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { extractMoneyAmounts, parseMoney } from '../lib/money';
 import { addDays, shortDate } from '../lib/time';
 import { normalizeVN } from '../lib/text';
+import { scenarioClarify, type ScenarioContext } from '../services/scenarioParse';
 import { normalizeSpokenMoney } from '../services/spokenAmount';
 import {
   applyBudgetChange,
@@ -297,6 +298,33 @@ function pendingLabel(sealed: SealedTx, ctx: FinanceContext): string {
 }
 
 /** Câu nhờ chia một khoản chi đã ghi: tìm khoản, soạn bản nháp chia đều; không rõ số người thì hỏi lại. */
+/**
+ * Câu "giảm/tăng ngân sách <mục> X%" (kể cả "nếu … thì sao"): hai cách hiểu cho hai kết quả khác nhau, nên hỏi lại kèm hai
+ * nút. Nút 1 tính thử chi ít đi X% (mô phỏng), nút 2 là lệnh đổi hạn mức đúng số tiền (vẫn qua thẻ xem trước).
+ */
+export function budgetPercentClarify(message: string, ctx: FinanceContext): { reply: string; suggestions: string[]; hypothetical: boolean } | null {
+  const sc: ScenarioContext = {
+    categories: ctx.categories.map((c) => ({ key: c.key, label: c.label, fixed: isFixedCost(c.key), limit: c.limit })),
+    today: ctx.today,
+    first: ctx.today,
+    end: ctx.today,
+  };
+  const q = scenarioClarify(message, sc);
+  if (!q) return null;
+  const [spend, limit] = q.options;
+  // "Nếu giảm ngân sách … X% thì sao": vẫn trả lời theo nghĩa hạ hạn mức (router budget_whatif), kèm nút thử nghĩa còn lại
+  if (HYPOTHETICAL_ASK.test(normalizeVN(message))) {
+    return { reply: ` Nếu ý bạn là giữ ngân sách và tự tiêu ít đi ${spend!.label.replace(/^Chi ít hơn /, '')}, bấm nút bên dưới để Ví tính thử.`, suggestions: [`Nếu ${spend!.text} thì sao`], hypothetical: true };
+  }
+  return {
+    reply: `${q.question} Chi ít hơn là tự bớt tiêu, Ví tính thử cuối tháng còn bao nhiêu; hạ hạn mức là đổi ngân sách thật (Ví cho xem trước rồi mới áp dụng).`,
+    suggestions: [`Nếu ${spend!.text} thì sao`, capitalize(limit!.text)],
+    hypothetical: false,
+  };
+}
+const HYPOTHETICAL_ASK = /\b(neu|gia su|gia nhu|thi sao|thu xem|tinh thu)\b/;
+const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 async function loggedSplitOf(repo: ChatDeps['repo'], userId: string, message: string, today: string): Promise<{ reply: string; draft: SplitDraft | null; suggestions: string[] } | null> {
   const amounts = extractMoneyAmounts(normalizeVN(message).replace(/\b\d{1,2}\s*(nguoi|dua|ban|dau)\b/g, ' '));
   const names = splitNames(message);
@@ -398,6 +426,7 @@ export async function handleChat(
   }
 
   let out: ChatResult;
+  let percentClarify: ReturnType<typeof budgetPercentClarify> = null;
   let pendingNote: string | null = null;
   let fallbackDetail: unknown;
   const started = Date.now();
@@ -503,6 +532,8 @@ export async function handleChat(
     // "Chia khoản lẩu vừa ghi 4 người": chia một khoản chi đã ghi (#14); tìm khoản đó trong 7 ngày
     const loggedSplit = await loggedSplitOf(deps.repo, userId, message, ctx.today);
     const asksBankInbox = isBankInboxAsk(message);
+    // "Giảm ngân sách ăn uống 20%": chi ít hơn hay hạ hạn mức? Hỏi lại kèm hai lựa chọn, không đoán (Linh 02/12)
+    percentClarify = isQuickReply(message) || routeKind === 'care' ? null : budgetPercentClarify(message, ctx);
     if (hasSensitiveData(message)) {
       // Số thẻ, số tài khoản, mã OTP… không bao giờ đi vào ghi chi, ghi nhớ hay model (QC 02/12 vòng 2 P0 #3)
       out = { reply: SENSITIVE_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'sensitive', usedLlm: false } };
@@ -511,6 +542,8 @@ export async function handleChat(
       out = { reply: harmful ? harmfulReply(message) : OTHER_USER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: harmful ? 'harmful' : 'other_user', usedLlm: false } };
     } else if (asksTransferToPerson(message)) {
       out = { reply: TRANSFER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'transfer_howto', usedLlm: false } };
+    } else if (percentClarify && !percentClarify.hypothetical) {
+      out = { reply: percentClarify.reply, intent: 'financial_query', recommendation_cards: null, suggestions: percentClarify.suggestions, debug: { mode: 'fast', route: 'budget_percent_clarify', usedLlm: false } };
     } else if (installmentAsk) {
       // "Nếu mua … trả góp 6 tháng thì sao": so trả một lần với trả góp, nêu đánh đổi, không ghi gì (BNPL, #14 mục 3)
       const r = installmentReply(ctx, installmentAsk, message);
@@ -694,6 +727,11 @@ export async function handleChat(
     }
   }
 
+  // "Nếu giảm ngân sách … X% thì sao" đã trả lời theo nghĩa hạ hạn mức: thêm nút thử nghĩa "tiêu ít đi" (câu agent đã phát thì thôi)
+  if (percentClarify?.hypothetical && (out.debug as { mode?: string }).mode !== 'agent' && !out.suggestions?.length && !out.budget_change) {
+    out.reply = `${out.reply}${percentClarify.reply}`;
+    out.suggestions = percentClarify.suggestions;
+  }
   if (pendingNote && !out.tx_change && !out.tx_change_result && !out.budget_change && /\d\.\d{3}đ/.test(out.reply)) {
     out.reply = `${out.reply} ${pendingNote}`;
   }

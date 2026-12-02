@@ -63,6 +63,11 @@ export interface SimScenario {
   planned?: SimPlanned[];
   /** Muốn để dành lại cuối kỳ (VND) trong ngân sách linh hoạt. */
   savingsGoal?: number;
+  /**
+   * Bớt một món trong mục chi ("bỏ trà sữa"): chỉ để diễn giải; phần bớt đã nằm trong catScale của mục đó.
+   * share = tỉ lệ món đó trong mục theo lịch sử, cut = phần bớt (1 = bỏ hẳn).
+   */
+  itemCuts?: { label: string; key: string; share: number; cut: number }[];
 }
 
 export interface SimScenarioExtra {

@@ -18,7 +18,13 @@ import { parseMoney } from './splitParse';
  */
 
 export interface ScenarioContext {
-  categories: { key: string; label: string; fixed: boolean }[];
+  /** limit: hạn mức kỳ đang xem (để kẹp "giảm hạn mức" không quá hạn mức, và tính phần trăm ra tiền). */
+  categories: { key: string; label: string; fixed: boolean; limit?: number | null }[];
+  /**
+   * Tỉ lệ một món ("trà sữa") trong mục chi của nó, từ lịch sử chi của người dùng: "bỏ trà sữa" chỉ bớt phần đó, không
+   * cắt cả Ăn uống. null = không thấy món đó trong lịch sử.
+   */
+  itemShare?: (words: string) => { key: string; share: number; label: string } | null;
   today: string;
   /** Ngày đầu tiên được mô phỏng (mai hoặc đầu kỳ tới) và ngày cuối kỳ. */
   first: string;
@@ -119,13 +125,74 @@ export function mentionsChange(text: string): boolean {
   return CHANGE_VERB.test(n) || /\d/.test(n) || /\b(cuoi tuan|moi tuan|nhin chi)\b/.test(n);
 }
 
+/** "một nửa" = 50%, "một phần ba" ≈ 33,3%, "gấp đôi" = +100%: đổi thành phần trăm trước khi đọc. */
+function wordPercents(n: string): string {
+  return n
+    .replace(/\bmot nua\b/g, '50%')
+    .replace(/\bmot phan ba\b/g, '33,3%')
+    .replace(/\bmot phan tu\b|\bmot phan bon\b/g, '25%')
+    .replace(/\bgap doi\b/g, 'tang 100%');
+}
+
+/** Tên mục chi (không phải tên món): "ăn uống", "mua sắm"… hoặc tên mục tự tạo. */
+const CATEGORY_WORD = /\b(an uong|mua sam|giai tri|di chuyen|hoa don|khac|chi tieu)\b/;
+const FULL_CUT = /\b(bo|cat han|bo han|cai|nghi|thoi|dung)\b|\bkhong (uong|an|mua|di|choi|goi|dat)\b.*\bnua\b/;
+const ITEM_FILLER = new Set(['bo', 'cat', 'han', 'cai', 'nghi', 'thoi', 'dung', 'khong', 'uong', 'an', 'mua', 'di', 'choi', 'goi', 'dat', 'nua', 'bot', 'giam', 'it', 'hon', 'moi', 'ngay', 'tuan', 'thang', 'luon', 'di', 'het', 'cho', 'minh', 'toi', 'em', 'neu', 'thi', 'sao', 'the', 'nao', 'xem', 'thu', 'tinh']);
+
+/** "Bỏ trà sữa", "bớt trà sữa 50%", "không uống trà sữa nữa": bớt đúng phần của món đó trong mục chi (theo lịch sử). */
+function itemCut(n: string, c: ScenarioContext, pct: number | null): { key: string; scale: number; label: string; share: number; cut: number } | null {
+  if (!c.itemShare || CATEGORY_WORD.test(n) || c.categories.some((x) => n.includes(normalizeVN(x.label)))) return null;
+  const full = FULL_CUT.test(n);
+  if (!full && pct === null) return null;
+  // "nếu bỏ trà sữa thì cuối tháng còn bao nhiêu": món nằm giữa "nếu" và "thì"
+  const words = stripPercents(n).replace(/\bthi\b.*$/, ' ').replace(/^(neu|gia su|gia nhu)\b/, ' ').replace(/\d+/g, ' ').split(/\s+/).filter((w) => w.length >= 2 && !ITEM_FILLER.has(w)).join(' ');
+  if (!words) return null;
+  const hit = c.itemShare(words);
+  if (!hit || hit.share <= 0) return null;
+  const cut = full && pct === null ? 1 : Math.min(1, (pct ?? 100) / 100);
+  return { key: hit.key, scale: clampScale(1 - hit.share * cut), label: hit.label, share: hit.share, cut };
+}
+
+/**
+ * "Giảm ngân sách ăn uống 20%" có hai nghĩa: chi ít hơn 20% (Mô phỏng thường hiểu vậy) hay hạ hạn mức 20%. Câu nêu ngân
+ * sách/hạn mức kèm phần trăm (không kèm số tiền) thì hỏi lại kèm hai lựa chọn, không đoán (Linh 02/12).
+ */
+export interface ScenarioClarify {
+  question: string;
+  options: { label: string; text: string }[];
+}
+export function scenarioClarify(text: string, c: ScenarioContext): ScenarioClarify | null {
+  const n = wordPercents(normalizeVN(text));
+  // Chỉ chiều giảm: "tăng ngân sách ăn uống 10%" là lệnh đổi hạn mức (budgetChange.percentCommand, QC 02/12 vòng 2)
+  if (!/\b(giam|bot|cat|ha)\b/.test(n) || /\b(tang|nang|them)\b/.test(n)) return null;
+  // Chỉ hỏi khi nói "ngân sách" của một mục kèm phần trăm, không kèm số tiền; "hạn mức" là rõ (đổi hạn mức)
+  if (!/\bngan sach\b/.test(n) || /\bhan muc\b/.test(n)) return null;
+  const pct = percentIn(n);
+  if (pct === null || pct <= 0 || pct > 100 || moneyIn(n) !== null) return null;
+  const cat = categoryIn(n, c);
+  const target = cat ? c.categories.find((x) => x.key === cat) : undefined;
+  if (!target || !target.limit || target.limit <= 0) return null;
+  const name = target.label;
+  const p = formatPercent(pct / 100);
+  const delta = Math.round((target.limit * pct) / 100 / 1000) * 1000;
+  return {
+    question: `Bạn muốn thử chi ít hơn ${p} ở ${name}, hay hạ hạn mức ${name} ${p}?`,
+    options: [
+      { label: `Chi ít hơn ${p} ở ${name}`, text: `bớt ${name.toLowerCase()} ${p}` },
+      { label: `Hạ hạn mức ${name} ${p} (−${formatVND(delta)})`, text: `giảm hạn mức ${name.toLowerCase()} ${formatVND(delta)}` },
+    ],
+  };
+}
+
 export function parseScenarioRules(text: string, c: ScenarioContext): SimScenario {
   const s: SimScenario = {};
   // Dấu phẩy, dấu chấm nằm giữa hai chữ số là phần thập phân ("36,5%", "1,2 triệu", "1.200.000"), không phải chỗ ngắt ý
-  const clauses = normalizeVN(text)
+  const clauses = wordPercents(normalizeVN(text))
     .split(/[;\n]|(?<!\d)[,.]|[,.](?!\d)|\bva\b|\bnhung\b|\bthem nua\b|\broi\b/)
     .map((x) => x.trim())
     .filter(Boolean);
+  // Vế sau không có động từ ("bỏ trà sữa và cà phê") dùng lại cách bớt món của vế trước
+  let lastItem: { cut: number } | null = null;
   for (const n of clauses) {
     const pct = percentIn(n);
     const cut = /\b(giam|bot|cat|it hon|tiet kiem|han che)\b/.test(n);
@@ -147,20 +214,31 @@ export function parseScenarioRules(text: string, c: ScenarioContext): SimScenari
       s.savingsGoal = goal;
       continue;
     }
+    const bare: boolean = lastItem !== null && !cut && !raise && pct === null && !moneyIn(n) && !FULL_CUT.test(n);
+    const item: ReturnType<typeof itemCut> = cut || FULL_CUT.test(n) ? itemCut(n, c, pct) : bare ? itemCut(`bo ${n}`, c, lastItem!.cut < 1 ? lastItem!.cut * 100 : null) : null;
+    lastItem = item ? { cut: item.cut } : null;
+    if (item) {
+      // Nhiều món cùng mục ("bỏ trà sữa và cà phê"): cộng phần bớt của từng món
+      s.catScale = { ...s.catScale, [item.key]: clampScale((s.catScale?.[item.key] ?? 1) - item.share * item.cut) };
+      s.itemCuts = [...(s.itemCuts ?? []), { label: item.label, key: item.key, share: item.share, cut: item.cut }];
+      continue;
+    }
     if (/\b(han muc|ngan sach)\b/.test(n) && cat && (cut || raise)) {
-      const v = moneyIn(n);
+      // "Giảm hạn mức ăn uống 20%": phần trăm của hạn mức đang có
+      const lim = c.categories.find((x) => x.key === cat)?.limit ?? 0;
+      const v = moneyIn(n) ?? (pct !== null && lim > 0 && /\bhan muc\b/.test(n) ? Math.round((lim * pct) / 100 / 1000) * 1000 : null);
       if (v) {
         s.limitDelta = { ...s.limitDelta, [cat]: (raise && !cut ? 1 : -1) * v };
         continue;
       }
     }
-    if (cat && (cut || raise) && (pct !== null || /\b(cat han|bo han|khong .* nua)\b/.test(n))) {
+    if (cat && (cut || raise) && (pct !== null || (/\b(cat han|bo han|khong .* nua)\b/.test(n) && (CATEGORY_WORD.test(n) || !c.itemShare)))) {
       const scale = /\b(cat han|bo han)\b/.test(n) ? 0 : 1 + ((raise && !cut ? 1 : -1) * (pct ?? 100)) / 100;
       s.catScale = { ...s.catScale, [cat]: clampScale(scale) };
       continue;
     }
     // "Giảm chi tiêu 20%" không nêu mục: áp cho mọi mục chi trừ hóa đơn cố định
-    if (!cat && (cut || raise) && pct !== null && /\b(chi tieu|chi|tieu|moi thu|tat ca|toan bo|moi muc)\b/.test(n)) {
+    if (!cat && (cut || raise) && pct !== null && /\b(chi tieu|chi|tieu|moi thu|tat ca|toan bo|moi muc|ngan sach)\b/.test(n)) {
       const scale = clampScale(1 + ((raise && !cut ? 1 : -1) * pct) / 100);
       const flex = c.categories.filter((x) => !x.fixed);
       if (flex.length > 0) {
@@ -184,8 +262,13 @@ const clampScale = (v: number) => Math.max(0, Math.min(2, Math.round(v * 1000) /
 export function describeScenario(s: SimScenario, c: ScenarioContext): string[] {
   const label = (k: string) => c.categories.find((x) => x.key === k)?.label ?? k;
   const out: string[] = [];
+  const itemKeys = new Set((s.itemCuts ?? []).map((x) => x.key));
+  for (const it of s.itemCuts ?? []) {
+    const total = s.catScale?.[it.key];
+    out.push(`${it.cut >= 1 ? 'Bỏ' : `Bớt ${formatPercent(it.cut)}`} ${it.label} (khoảng ${formatPercent(it.share)} ${label(it.key)})${total !== undefined && total !== 1 ? `: ${label(it.key)} −${formatPercent(1 - total)}` : ''}`);
+  }
   for (const [k, v] of Object.entries(s.catScale ?? {})) {
-    if (v === 1) continue;
+    if (v === 1 || itemKeys.has(k)) continue;
     out.push(v === 0 ? `Không chi ${label(k)}` : `${label(k)} ${v < 1 ? '−' : '+'}${formatPercent(Math.abs(1 - v))}`);
   }
   if (s.weekendScale !== undefined && s.weekendScale !== 1) out.push(`Cuối tuần ${s.weekendScale < 1 ? '−' : '+'}${formatPercent(Math.abs(1 - s.weekendScale))}`);
@@ -205,7 +288,12 @@ export function sanitizeScenario(raw: SimScenario, c: ScenarioContext): SimScena
   if (raw.weekendScale !== undefined && Number.isFinite(raw.weekendScale)) s.weekendScale = clampScale(raw.weekendScale);
   if (raw.noSpendDays) s.noSpendDays = Math.max(0, Math.min(3, Math.round(raw.noSpendDays)));
   const ld = Object.entries(raw.limitDelta ?? {}).filter(([k, v]) => keys.has(k) && Number.isFinite(v) && Math.abs(v) <= 100_000_000);
-  if (ld.length) s.limitDelta = Object.fromEntries(ld.map(([k, v]) => [k, Math.round(v / 1000) * 1000]));
+  // Hạ hạn mức không quá hạn mức đang có (QC 02/12: "giảm giải trí một nửa" thành −600.000đ khi hạn mức chỉ 500.000đ)
+  const limitOf = (k: string) => c.categories.find((x) => x.key === k)?.limit ?? null;
+  const ldc = ld.map(([k, v]) => [k, Math.round((limitOf(k) !== null && v < 0 ? Math.max(v, -limitOf(k)!) : v) / 1000) * 1000] as const).filter(([, v]) => v !== 0);
+  if (ldc.length) s.limitDelta = Object.fromEntries(ldc);
+  const ic = (raw.itemCuts ?? []).filter((x) => s.catScale?.[x.key] !== undefined && x.share > 0 && x.share <= 1 && x.cut > 0 && x.cut <= 1).slice(0, 5);
+  if (ic.length) s.itemCuts = ic.map((x) => ({ label: String(x.label).slice(0, 40), key: x.key, share: x.share, cut: x.cut }));
   const pl = (raw.planned ?? [])
     .filter((p) => keys.has(p.category) && Number.isFinite(p.amount) && p.amount > 0 && p.amount <= 1_000_000_000 && /^\d{4}-\d{2}-\d{2}$/.test(p.date))
     .map((p) => ({ amount: Math.round(p.amount / 1000) * 1000, category: p.category, date: clampDate(p.date, c) }))
@@ -216,3 +304,30 @@ export function sanitizeScenario(raw: SimScenario, c: ScenarioContext): SimScena
 }
 
 export const isEmptyScenario = (s: SimScenario) => describeScenario(s, { categories: [], today: '', first: '', end: '' }).length === 0;
+
+/**
+ * Tỉ lệ món trong mục chi từ lịch sử (60 ngày): khoản có mô tả/nơi chi chứa cụm từ, mục hay gặp nhất của các khoản đó,
+ * tỉ lệ = tổng các khoản đó / tổng mục đó cùng khoảng. Tên hiển thị lấy theo mô tả hay gặp nhất.
+ */
+export function itemShareFrom(txns: { amount: number; category: string; description: string | null; merchant: string | null; isIncome: boolean }[]): NonNullable<ScenarioContext['itemShare']> {
+  const spends = txns.filter((t) => !t.isIncome);
+  return (words: string) => {
+    const phrase = words.trim();
+    if (phrase.length < 2) return null;
+    const re = new RegExp(`(^|\\s)${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+    const hits = spends.filter((t) => re.test(normalizeVN(`${t.description ?? ''} ${t.merchant ?? ''}`)));
+    if (hits.length === 0) return null;
+    const byCat = new Map<string, number>();
+    for (const t of hits) byCat.set(t.category, (byCat.get(t.category) ?? 0) + t.amount);
+    const key = [...byCat.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+    const catTotal = spends.filter((t) => t.category === key).reduce((x, t) => x + t.amount, 0);
+    const names = new Map<string, number>();
+    for (const t of hits) {
+      // Tên hiển thị: phần (mô tả hoặc nơi chi) chứa cụm từ, giữ dấu
+      const name = [t.description, t.merchant].find((x) => x && re.test(normalizeVN(x)))?.trim();
+      if (t.category === key && name) names.set(name, (names.get(name) ?? 0) + 1);
+    }
+    const label = ([...names.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? phrase).slice(0, 30);
+    return catTotal > 0 ? { key, share: Math.round((byCat.get(key)! / catTotal) * 1000) / 1000, label } : null;
+  };
+}

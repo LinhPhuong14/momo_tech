@@ -5,7 +5,7 @@ import { parseMoney } from '../lib/money';
 import { percentIn } from '../lib/percent';
 import { normalizeVN } from '../lib/text';
 import { addDays, cycleOf, todayVN } from '../lib/time';
-import { parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
+import { itemShareFrom, parseScenarioRules, sanitizeScenario, scenarioClarify, type ScenarioContext } from '../services/scenarioParse';
 import { buildSimModel, HISTORY_DAYS } from '../services/spendSim';
 
 /**
@@ -23,6 +23,8 @@ export function detectSimAsk(message: string): SimAsk | null {
   // Trước "dự báo": câu "nếu giảm ăn uống 36,5% thì cuối tháng còn bao nhiêu" trước đây ra dự báo như không đổi gì.
   // Ngân sách/hạn mức theo phần trăm là tính thử hạn mức (router budget_whatif), không phải đổi nhịp chi.
   if (percentIn(n) !== null && PCT_CHANGE.test(n) && !/\b(ngan sach|han muc)\b/.test(n) && (PCT_LEAD.test(n) || SIM_FORECAST.test(n))) return 'scenario';
+  // "Nếu bỏ trà sữa thì cuối tháng còn bao nhiêu": bớt một món là tính thử theo kịch bản, không phải dự báo như cũ
+  if (!/\d/.test(n) && /^(neu|gia su|gia nhu)\b/.test(n) && /\b(bo|bot|cat|cai|nghi|khong (uong|an|mua|choi) .*nua)\b/.test(n) && (SIM_FORECAST.test(n) || /\bthi sao\b/.test(n))) return 'scenario';
   if (SIM_WHATIF.test(n) && parseMoney(message) !== null) return 'whatif';
   if (SIM_FORECAST.test(n)) return 'forecast';
   return null;
@@ -33,7 +35,10 @@ const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 /** Kịch bản thành cụm động từ cho câu trả lời: "bớt Ăn uống 36,5%", "bớt chi cuối tuần 30%". */
 function scenarioPhrases(s: SimScenario, label: (k: string) => string, flexKeys: string[]): string[] {
   const out: string[] = [];
-  const scales = Object.entries(s.catScale ?? {}).filter(([, v]) => v !== 1);
+  // Bớt một món ("bỏ trà sữa"): nói món và phần của nó trong mục, không nói "không chi Ăn uống"
+  const itemKeys = new Set((s.itemCuts ?? []).map((x) => x.key));
+  for (const it of s.itemCuts ?? []) out.push(`${it.cut >= 1 ? 'bỏ' : `bớt ${formatPercent(it.cut)}`} ${it.label.toLowerCase()} (khoảng ${formatPercent(it.share)} tiền ${label(it.key)} của bạn)`);
+  const scales = Object.entries(s.catScale ?? {}).filter(([k, v]) => v !== 1 && !itemKeys.has(k));
   const one = scales[0]?.[1];
   // Cùng một mức cho mọi mục chi ("giảm chi tiêu 20%"): một cụm thay vì kể từng mục
   if (one !== undefined && flexKeys.length > 1 && scales.length === flexKeys.length && scales.every(([, v]) => v === one)) {
@@ -91,7 +96,16 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
     if (!first) {
       return { reply: `Hôm nay là ngày cuối tháng ngân sách (hết ${ddmm(base.periodEnd)}) nên không còn ngày nào để tính thử. Từ mai là tháng mới, bạn hỏi lại để Ví tính cho tháng mới nhé.`, amounts: [] };
     }
-    const sc: ScenarioContext = { categories: budgets.map((b) => ({ key: b.key, label: b.label, fixed: isFixedCost(b.key) })), today, first, end: base.periodEnd };
+    const sc: ScenarioContext = {
+      categories: budgets.map((b) => ({ key: b.key, label: b.label, fixed: isFixedCost(b.key), limit: b.limit })),
+      today,
+      first,
+      end: base.periodEnd,
+      itemShare: itemShareFrom(txns),
+    };
+    // "Nếu giảm ngân sách ăn uống 20%": hỏi lại chi ít hơn hay hạ hạn mức (Linh 02/12)
+    const clarify = scenarioClarify(message, sc);
+    if (clarify) return { reply: `${clarify.question} Nhắn ${clarify.options.map((o) => `"${o.text}"`).join(' hoặc ')} để Ví tính.`, amounts: [] };
     const scen = sanitizeScenario(parseScenarioRules(message, sc), sc);
     const what = scenarioPhrases(scen, label, sc.categories.filter((c) => !c.fixed).map((c) => c.key));
     if (what.length === 0 || scen.savingsGoal || scen.limitDelta) {

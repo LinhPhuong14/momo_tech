@@ -30,7 +30,7 @@ import { forecastCategories, paceAlert, periodState, pickInsight } from '../serv
 import { buildBudgetProposal } from '../services/budgetProposal';
 import { simulateSpend } from '../services/simulate';
 import { buildSimModel, projectBudgets, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
-import { describeScenario, isEmptyScenario, isSimQuestion, mentionsChange, parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
+import { describeScenario, isEmptyScenario, isSimQuestion, itemShareFrom, mentionsChange, parseScenarioRules, sanitizeScenario, scenarioClarify, type ScenarioContext } from '../services/scenarioParse';
 import { explainScenario, parseScenarioLlm } from '../llm/scenario';
 import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
@@ -210,17 +210,24 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
     const own = await d.repo.listBudgets(userId, key);
     const budgets = own.length > 0 || key === cur ? own : await d.repo.listBudgets(userId, cur);
     const sc: ScenarioContext = {
-      categories: budgets.map((x) => ({ key: x.key, label: x.label, fixed: isFixedCost(x.key) })),
+      categories: budgets.map((x) => ({ key: x.key, label: x.label, fixed: isFixedCost(x.key), limit: x.limit })),
       today,
       first: b.target === 'next' ? cycle.start(key) : addDays(today, 1),
       end: cycle.end(key),
+      itemShare: itemShareFrom(await d.repo.listTransactions(userId, addDays(today, -HISTORY_DAYS), today)),
     };
     const question: ScenarioParseResponse = { scenario: {}, understood: [], source: 'rule', intent: 'question' };
     if (isSimQuestion(b.text)) return res.json(question);
-    const fromLlm = await parseScenarioLlm(d.llm, b.text, sc);
+    // "Giảm ngân sách ăn uống 20%": chi ít hơn hay hạ hạn mức? Hỏi lại kèm hai lựa chọn (Linh 02/12)
+    const clarify = scenarioClarify(b.text, sc);
+    if (clarify) return res.json({ scenario: {}, understood: [], source: 'rule', intent: 'clarify', question: clarify.question, options: clarify.options } satisfies ScenarioParseResponse);
+    // Quy tắc trước (chắc, có lịch sử món); model chỉ khi quy tắc không đọc ra gì (QC 02/12: model đọc "bỏ trà sữa" thành
+    // "Không chi Khác", tự thêm hạn mức −600.000đ)
+    const ruleScen = sanitizeScenario(parseScenarioRules(b.text, sc), sc);
+    const fromLlm = isEmptyScenario(ruleScen) ? await parseScenarioLlm(d.llm, b.text, sc) : null;
     const llmScen = fromLlm ? sanitizeScenario(fromLlm, sc) : null;
     const useLlm = llmScen !== null && !isEmptyScenario(llmScen);
-    const scenario = useLlm ? llmScen : sanitizeScenario(parseScenarioRules(b.text, sc), sc);
+    const scenario = useLlm ? llmScen : ruleScen;
     // Không đọc ra thay đổi nào và câu cũng không nhắc thay đổi ("biểu đồ này", "tháng sau thì"): trả lời như câu hỏi
     if (isEmptyScenario(scenario) && !mentionsChange(b.text)) return res.json(question);
     const body: ScenarioParseResponse = { scenario, understood: describeScenario(scenario, sc), source: useLlm ? 'llm' : 'rule', intent: 'scenario' };

@@ -134,6 +134,14 @@ function percentsOf(r: ScenarioExplainRequest): Set<number> {
 
 const cache = new Map<string, string>();
 
+/** Kịch bản vẫn vượt (cuối kỳ âm) thì câu phải nói vượt/thiếu và không khen "khả quan", "ổn"; ngược lại không nói vượt. */
+export function toneMatches(text: string, endBalance: number | null): boolean {
+  if (endBalance === null) return true;
+  const says = /vượt|thiếu|chưa đủ|không đủ|âm/i.test(text);
+  if (endBalance < 0) return says && !/khả quan|ổn rồi|rất tốt|tuyệt|an toàn|thoải mái/i.test(text);
+  return !/vượt quá ngân sách|sẽ vượt|chưa đủ|không đủ/i.test(text);
+}
+
 export async function explainScenario(llm: LlmGateway, r: ScenarioExplainRequest, timeoutMs = EXPLAIN_TIMEOUT_MS): Promise<{ text: string; source: 'llm' | 'template' }> {
   const draft = explainDraft(r);
   // Bản chi tiết là danh sách số theo từng mục: viết lại thành 2 câu sẽ làm mất số, nên trả nguyên câu soạn từ số
@@ -162,6 +170,8 @@ export async function explainScenario(llm: LlmGateway, r: ScenarioExplainRequest
     const okPct = percentsIn(text).every((v) => percentsOf(r).has(v));
     // Không nói xác suất (Linh 02/12): model lỡ viết "khả năng vượt 8%" thì dùng câu mẫu
     if (/khả năng|xác suất|rủi ro/i.test(text)) return { text: draft, source: 'template' };
+    // Câu của model phải có số và không được nói tốt khi kịch bản vẫn vượt (QC 02/12: "kết quả thật khả quan" khi vẫn vượt 250.000đ)
+    if (!/\d/.test(text) || !toneMatches(text, r.scenario.endBalance)) return { text: draft, source: 'template' };
     if (!okPct || !checkNumbers(text, amountsOf(r)).ok || outputViolation(text, []) !== null) return { text: draft, source: 'template' };
     if (cache.size > 300) cache.clear();
     cache.set(draft, text);
