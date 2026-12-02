@@ -361,7 +361,12 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: 
           cutPerDay: n > 0 ? Math.max(0, round1k((projected - (flexibleBudget - goal)) / n)) : 0,
         };
 
-  // Theo danh mục: thực tế từng ngày đã qua, rồi trung vị và khoảng 10–90% của các ngày tới.
+  // Theo danh mục: thực tế từng ngày đã qua, rồi đường dự kiến và khoảng 10–90% của các ngày tới.
+  // Đường dự kiến đi theo dáng trung bình cộng dồn của các lần chạy, co giãn để kết thúc đúng trung vị cuối kỳ (số
+  // `categories[].projected` mà Tổng quan và chat dùng). Trung vị từng ngày của mục chi thưa (mua sắm, giải trí vài lần một
+  // tháng) đi ngang nhiều ngày rồi nhảy bậc, nên biểu đồ trông như mục đó sẽ không chi gì (QC 02/12). Trung bình thì tăng
+  // đều theo xác suất có khoản chi mỗi ngày; số cuối kỳ vẫn là trung vị để một khoản mua lớn hiếm gặp trong lịch sử không
+  // kéo dự kiến lên. Khoảng 10–90% nới ra cho chứa đường dự kiến (ngày đầu, ít lần chạy đã có khoản chi).
   const catDays: SimScenarioExtra['catDays'] = {};
   for (const k of seriesKeys) {
     const rows: SimScenarioExtra['catDays'][string] = [];
@@ -370,9 +375,15 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: 
       c += d.byCat[k] ?? 0;
       rows.push({ date: d.date, actual: true, cumExpected: c, cumLow: c, cumHigh: c });
     }
+    const start = spentByCat.get(k) ?? 0;
+    const means = catCum[k]!.map((xs) => (xs.length ? xs.reduce((t, v) => t + v, 0) / xs.length : start));
+    const endMedian = quantile(sortNum(catCum[k]![n - 1] ?? []), 0.5);
+    const meanEnd = means[n - 1] ?? start;
+    const stretch = meanEnd > start ? (endMedian - start) / (meanEnd - start) : 0;
     m.future.forEach((f, idx) => {
       const xs = sortNum(catCum[k]![idx]!);
-      rows.push({ date: f.date, actual: false, cumExpected: round1k(quantile(xs, 0.5)), cumLow: round1k(quantile(xs, 0.1)), cumHigh: round1k(quantile(xs, 0.9)) });
+      const mid = round1k(idx === n - 1 ? endMedian : start + (means[idx]! - start) * stretch);
+      rows.push({ date: f.date, actual: false, cumExpected: mid, cumLow: Math.min(mid, round1k(quantile(xs, 0.1))), cumHigh: Math.max(mid, round1k(quantile(xs, 0.9))) });
     });
     catDays[k] = rows;
   }

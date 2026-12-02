@@ -4,8 +4,8 @@ import { runSim, simSummary, type SimModel } from '@app/shared';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { buildSeed, patternedHistory } from '../src/data/seed';
-import type { TransactionRow } from '../src/data/types';
-import { cycleOf } from '../src/lib/time';
+import type { BudgetRow, TransactionRow } from '../src/data/types';
+import { addDays, cycleOf } from '../src/lib/time';
 import { buildSimModel, simulatePeriod } from '../src/services/spendSim';
 
 const budgets = buildSeed('demo1', 'u', '2026-11-12').budgets['2026-11']!;
@@ -125,5 +125,38 @@ describe('runSim: kịch bản chỉnh tay, đổi ngay trên máy', () => {
     expect(m.target).toBe('next');
     expect(m.future.length).toBeGreaterThan(27);
     expect(runSim(m, { catScale: { food: 0.8 } }).projected).toBeLessThan(runSim(m).projected);
+  });
+});
+
+describe('runSim: đường dự kiến của mục chi thưa (QC 02/12)', () => {
+  // Ăn uống mỗi ngày; Mua sắm 9 ngày một lần, Giải trí 12 ngày một lần
+  const today = '2026-12-02';
+  const rows: TransactionRow[] = [];
+  for (let i = 1; i <= 120; i++) {
+    const date = addDays(today, -i);
+    const tx = (category: TransactionRow['category'], amount: number) =>
+      rows.push({ id: String(rows.length), userId: 'u', amount, category, merchant: null, date, description: null, isIncome: false });
+    tx('food', 80_000);
+    if (i % 9 === 0) tx('shopping', 350_000);
+    if (i % 12 === 0) tx('entertainment', 200_000);
+  }
+  const limits = { food: 2_500_000, shopping: 1_200_000, entertainment: 600_000 } as const;
+  const sparseBudgets: BudgetRow[] = (Object.keys(limits) as (keyof typeof limits)[]).map((key) => ({ key, label: key, icon: 'tag', limit: limits[key], priority: 2 }));
+  const m = buildSimModel({ userId: 'u', today, cycle: cycleOf(15), budgets: sparseBudgets, txns: rows, target: 'current' });
+  const r = runSim(m, {}, undefined, { categorySeries: ['shopping', 'entertainment', 'food'] });
+
+  it.each(['shopping', 'entertainment', 'food'])('%s: tăng dần, không đi ngang, kết thúc đúng số dự kiến, nằm trong khoảng 10–90%%', (k) => {
+    const fut = r.catDays[k]!.filter((d) => !d.actual);
+    expect(fut.length).toBeGreaterThan(5);
+    for (let i = 1; i < fut.length; i++) expect(fut[i]!.cumExpected).toBeGreaterThanOrEqual(fut[i - 1]!.cumExpected);
+    // Trước đây trung vị từng ngày đi ngang 5 tới 8 ngày rồi nhảy bậc. Một ngày đứng yên là được (thứ đó chưa từng có
+    // khoản chi của mục này), hai ngày liền thì không.
+    for (let i = 2; i < fut.length; i++) expect(fut[i]!.cumExpected > fut[i - 2]!.cumExpected).toBe(true);
+    expect(fut.at(-1)!.cumExpected).toBeGreaterThan(fut[0]!.cumExpected);
+    expect(fut.at(-1)!.cumExpected).toBe(r.categories.find((c) => c.key === k)!.projected);
+    for (const d of fut) {
+      expect(d.cumLow).toBeLessThanOrEqual(d.cumExpected);
+      expect(d.cumHigh).toBeGreaterThanOrEqual(d.cumExpected);
+    }
   });
 });
