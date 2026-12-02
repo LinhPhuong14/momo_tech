@@ -5,6 +5,12 @@ export function formatVND(amount: number): string {
   return `${sign}${abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
 }
 
+/** 0,365 → "36,5%", 0,2 → "20%": làm tròn một chữ số thập phân, dấu phẩy thập phân kiểu Việt. */
+export function formatPercent(fraction: number): string {
+  const v = Math.round(fraction * 1000) / 10;
+  return `${v.toString().replace('.', ',')}%`;
+}
+
 /** 150000 → "150k", 1200000 → "1,2tr" (dùng cho nhãn ngắn). */
 export function formatShortVND(amount: number): string {
   if (amount >= 1_000_000) {

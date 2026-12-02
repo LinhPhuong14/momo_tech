@@ -1,4 +1,5 @@
-import { formatVND, type SimScenario } from '@app/shared';
+import { formatPercent, formatVND, type SimScenario } from '@app/shared';
+import { percentIn, stripPercents } from '../lib/percent';
 import { normalizeVN } from '../lib/text';
 import { addDays, weekdayOf } from '../lib/time';
 import { ruleCategory } from './categorize';
@@ -7,7 +8,8 @@ import { parseMoney } from './splitParse';
 /**
  * Đọc câu nói tự nhiên thành kịch bản mô phỏng, bằng quy tắc (luôn chạy được, không cần mạng). Dùng làm đường dự phòng
  * khi model không chạy hoặc trả sai. Hiểu các ý thường gặp:
- *   "bớt ăn uống 20%", "cắt hẳn trà sữa", "tăng di chuyển 10%"            → catScale
+ *   "bớt ăn uống 20%", "giảm ăn uống 36,5%", "cắt hẳn trà sữa", "tăng di chuyển 10%" → catScale
+ *   "giảm chi tiêu 20%" (không nêu mục)                                    → catScale mọi mục trừ hóa đơn cố định
  *   "cuối tuần nhẹ tay" / "cuối tuần bớt 30%"                              → weekendScale
  *   "mỗi tuần nhịn chi 1 ngày"                                             → noSpendDays
  *   "để dành 1 triệu", "tiết kiệm 500k"                                    → savingsGoal
@@ -77,11 +79,10 @@ function dateIn(n: string, c: ScenarioContext): string | null {
 
 /** Bỏ ngày, phần trăm, số lượng ngày rồi mới tìm tiền ("ngày 15" không phải 15.000đ). */
 function moneyIn(n: string): number | null {
-  const cleaned = n
+  const cleaned = stripPercents(n)
     .replace(/\b\d{1,2}\s*[/-]\s*\d{1,2}\b/g, ' ')
     .replace(/\bngay\s+\d{1,2}\b/g, ' ')
     .replace(/\bthu\s+[2-7]\b/g, ' ')
-    .replace(/\d+\s*%/g, ' ')
     .replace(/\b\d\s+ngay\b/g, ' ');
   const m = cleaned.match(/(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(k|nghin|ngan|tr|trieu|cu|d|vnd|dong)?(\d{1,3})?(?![a-z0-9])/);
   if (!m) return null;
@@ -102,18 +103,19 @@ export function isExplainQuestion(text: string): boolean {
 
 export function parseScenarioRules(text: string, c: ScenarioContext): SimScenario {
   const s: SimScenario = {};
+  // Dấu phẩy, dấu chấm nằm giữa hai chữ số là phần thập phân ("36,5%", "1,2 triệu", "1.200.000"), không phải chỗ ngắt ý
   const clauses = normalizeVN(text)
-    .split(/[,;.\n]|\bva\b|\bnhung\b|\bthem nua\b|\broi\b/)
+    .split(/[;\n]|(?<!\d)[,.]|[,.](?!\d)|\bva\b|\bnhung\b|\bthem nua\b|\broi\b/)
     .map((x) => x.trim())
     .filter(Boolean);
   for (const n of clauses) {
-    const pct = n.match(/(\d{1,3})\s*%/);
+    const pct = percentIn(n);
     const cut = /\b(giam|bot|cat|it hon|tiet kiem|han che)\b/.test(n);
     const raise = /\b(tang|them|nhieu hon)\b/.test(n);
     const cat = categoryIn(n, c);
 
     if (/\bcuoi tuan\b/.test(n) && (cut || raise || /\bnhe tay\b/.test(n)) && !moneyIn(n)) {
-      s.weekendScale = pct ? Math.max(0, Math.min(2, 1 + ((raise && !cut ? 1 : -1) * Number(pct[1])) / 100)) : raise && !cut ? 1.3 : 0.7;
+      s.weekendScale = pct !== null ? clampScale(1 + ((raise && !cut ? 1 : -1) * pct) / 100) : raise && !cut ? 1.3 : 0.7;
       continue;
     }
     const noSpend = n.match(/\b(nhin chi|khong chi|khong tieu|nhin tieu|ngay khong chi|no spend)\b.*?(\d)\s*ngay|\b(\d)\s*ngay\s*(khong chi|khong tieu|nhin)/);
@@ -134,10 +136,19 @@ export function parseScenarioRules(text: string, c: ScenarioContext): SimScenari
         continue;
       }
     }
-    if (cat && (cut || raise) && (pct || /\b(cat han|bo han|khong .* nua)\b/.test(n))) {
-      const scale = /\b(cat han|bo han)\b/.test(n) ? 0 : 1 + ((raise && !cut ? 1 : -1) * Number(pct?.[1] ?? 100)) / 100;
-      s.catScale = { ...s.catScale, [cat]: Math.max(0, Math.min(2, Math.round(scale * 100) / 100)) };
+    if (cat && (cut || raise) && (pct !== null || /\b(cat han|bo han|khong .* nua)\b/.test(n))) {
+      const scale = /\b(cat han|bo han)\b/.test(n) ? 0 : 1 + ((raise && !cut ? 1 : -1) * (pct ?? 100)) / 100;
+      s.catScale = { ...s.catScale, [cat]: clampScale(scale) };
       continue;
+    }
+    // "Giảm chi tiêu 20%" không nêu mục: áp cho mọi mục chi trừ hóa đơn cố định
+    if (!cat && (cut || raise) && pct !== null && /\b(chi tieu|chi|tieu|moi thu|tat ca|toan bo|moi muc)\b/.test(n)) {
+      const scale = clampScale(1 + ((raise && !cut ? 1 : -1) * pct) / 100);
+      const flex = c.categories.filter((x) => !x.fixed);
+      if (flex.length > 0) {
+        s.catScale = { ...s.catScale, ...Object.fromEntries(flex.map((x) => [x.key, scale])) };
+        continue;
+      }
     }
     const amount = moneyIn(n);
     if (amount && !cut) {
@@ -148,15 +159,18 @@ export function parseScenarioRules(text: string, c: ScenarioContext): SimScenari
   return s;
 }
 
+/** Hệ số nhịp chi trong 0..2, giữ ba chữ số thập phân để "36,5%" vẫn là 0,635 (không làm tròn thành 0,64). */
+const clampScale = (v: number) => Math.max(0, Math.min(2, Math.round(v * 1000) / 1000));
+
 /** Diễn giải kịch bản thành các ý ngắn (do code ghép, không qua model) để người dùng kiểm lại. */
 export function describeScenario(s: SimScenario, c: ScenarioContext): string[] {
   const label = (k: string) => c.categories.find((x) => x.key === k)?.label ?? k;
   const out: string[] = [];
   for (const [k, v] of Object.entries(s.catScale ?? {})) {
     if (v === 1) continue;
-    out.push(v === 0 ? `Không chi ${label(k)}` : `${label(k)} ${v < 1 ? '−' : '+'}${Math.round(Math.abs(1 - v) * 100)}%`);
+    out.push(v === 0 ? `Không chi ${label(k)}` : `${label(k)} ${v < 1 ? '−' : '+'}${formatPercent(Math.abs(1 - v))}`);
   }
-  if (s.weekendScale !== undefined && s.weekendScale !== 1) out.push(`Cuối tuần ${s.weekendScale < 1 ? '−' : '+'}${Math.round(Math.abs(1 - s.weekendScale) * 100)}%`);
+  if (s.weekendScale !== undefined && s.weekendScale !== 1) out.push(`Cuối tuần ${s.weekendScale < 1 ? '−' : '+'}${formatPercent(Math.abs(1 - s.weekendScale))}`);
   if (s.noSpendDays) out.push(`${s.noSpendDays} ngày không chi mỗi tuần`);
   for (const p of s.planned ?? []) out.push(`${label(p.category)} ${formatVND(p.amount)} ngày ${p.date.slice(8, 10)}/${p.date.slice(5, 7)}`);
   if (s.savingsGoal) out.push(`Để dành ${formatVND(s.savingsGoal)}`);
@@ -169,8 +183,8 @@ export function sanitizeScenario(raw: SimScenario, c: ScenarioContext): SimScena
   const keys = new Set(c.categories.map((x) => x.key));
   const s: SimScenario = {};
   const cs = Object.entries(raw.catScale ?? {}).filter(([k, v]) => keys.has(k) && Number.isFinite(v));
-  if (cs.length) s.catScale = Object.fromEntries(cs.map(([k, v]) => [k, Math.max(0, Math.min(2, Math.round(v * 100) / 100))]));
-  if (raw.weekendScale !== undefined && Number.isFinite(raw.weekendScale)) s.weekendScale = Math.max(0, Math.min(2, Math.round(raw.weekendScale * 100) / 100));
+  if (cs.length) s.catScale = Object.fromEntries(cs.map(([k, v]) => [k, clampScale(v)]));
+  if (raw.weekendScale !== undefined && Number.isFinite(raw.weekendScale)) s.weekendScale = clampScale(raw.weekendScale);
   if (raw.noSpendDays) s.noSpendDays = Math.max(0, Math.min(3, Math.round(raw.noSpendDays)));
   const ld = Object.entries(raw.limitDelta ?? {}).filter(([k, v]) => keys.has(k) && Number.isFinite(v) && Math.abs(v) <= 100_000_000);
   if (ld.length) s.limitDelta = Object.fromEntries(ld.map(([k, v]) => [k, Math.round(v / 1000) * 1000]));

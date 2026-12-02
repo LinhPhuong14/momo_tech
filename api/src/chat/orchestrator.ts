@@ -486,7 +486,7 @@ export async function handleChat(
       };
     } else if (simAsk) {
       status('Ví đang đọc câu hỏi…');
-      status(simAsk === 'whatif' ? 'Đang mô phỏng khoản chi này tới cuối tháng…' : 'Đang mô phỏng chi tiêu tới cuối tháng…');
+      status(simAsk === 'whatif' ? 'Đang mô phỏng khoản chi này tới cuối tháng…' : simAsk === 'scenario' ? 'Đang tính thử thay đổi này tới cuối tháng…' : 'Đang mô phỏng chi tiêu tới cuối tháng…');
       const s = await simReply(deps.repo, userId, simAsk, message);
       out = { reply: s.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: simAsk, usedLlm: false } };
     } else if (fast) {

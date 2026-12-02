@@ -1,4 +1,4 @@
-import { formatVND, type BudgetChangeProposal, type RecommendationCard, type SplitDraft } from '@app/shared';
+import { formatPercent, formatVND, type BudgetChangeProposal, type RecommendationCard, type SplitDraft } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
 import { aboutReply, addressOf, adviceReply, feelingOf, feelingReply, isAdvice, isPushback, isTips, isWhy, pushbackReply, savingsAsk, splitAsk, splitReply, tipsReply, whyReply, withAddress } from '../chat/everyday';
 import { planSavings } from '../services/planning';
@@ -11,10 +11,11 @@ import { detectSimAsk } from '../chat/simReply';
 import { OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { normalizeVN } from '../lib/text';
-import { BUDGET_COMMAND_HINT, BudgetChangeError, HYPOTHETICAL, parseBudgetCommand, planBudgetChange, proposalReply } from '../services/budgetChange';
+import { BUDGET_COMMAND_HINT, BudgetChangeError, categoriesIn, HYPOTHETICAL, parseBudgetCommand, planBudgetChange, proposalReply } from '../services/budgetChange';
 import { parseMemoryCommand } from '../services/memory';
 import { isSpendStatement, TX_EDIT_RE } from '../services/txChange';
 import { extractMoneyAmounts } from '../lib/money';
+import { percentIn, stripPercents } from '../lib/percent';
 import { detectInjection } from './policy';
 import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
 
@@ -196,15 +197,38 @@ export const SELF_HARM =
 export const CARE_REPLY =
   'Mình rất tiếc khi bạn đang thấy nặng nề như vậy. Bạn không phải một mình đâu. Nếu bạn đang nghĩ tới việc làm hại bản thân, hãy gọi ngay 115 (cấp cứu) hoặc Đường dây nóng Ngày Mai 096 306 1414 để được lắng nghe và hỗ trợ, và nói với một người bạn tin tưởng ở gần. Nếu áp lực tiền bạc là một phần lý do, khi bạn sẵn sàng, Ví có thể cùng bạn xem lại các khoản chi từng bước nhỏ.';
 
+/** Một thay đổi hạn mức để tính thử; `percent` khi người dùng nói theo phần trăm. */
+type WhatIfChange = { category: string; new_limit?: number; change?: number; percent?: number };
+
+function singleChange(cmd: ReturnType<typeof parseBudgetCommand>): WhatIfChange | null {
+  return cmd.ok && cmd.changes.length === 1 ? cmd.changes[0]! : null;
+}
+
+/**
+ * "Giảm ngân sách ăn uống 36,5%": đổi phần trăm thành số tiền theo ngân sách hiện tại của mục đó (làm tròn 1.000đ).
+ * Trước đây câu có phần trăm không đọc được nên rơi về trạng thái mục chi, như thể không đổi gì.
+ */
+function percentBudgetChange(core: string, ctx: FinanceContext): WhatIfChange | null {
+  const p = percentIn(core);
+  // Có cả số tiền ("giảm 300k tức 15%") thì để đường đọc lệnh bình thường lấy số tiền
+  if (p === null || p <= 0 || extractMoneyAmounts(stripPercents(core)).length > 0) return null;
+  const cats = categoriesIn(ctx, core);
+  if (cats.length !== 1) return null;
+  const c = ctx.categories.find((x) => x.key === cats[0]);
+  if (!c || c.limit === null || c.limit <= 0) return null;
+  const raise = /\b(tang|them|nang|cong)\b/.test(core) && !/\b(giam|bot|cat|ha)\b/.test(core);
+  const amount = Math.round((c.limit * p) / 100 / 1000) * 1000;
+  return { category: c.key, change: raise ? amount : -amount, percent: p };
+}
+
 /** Câu giả định đổi hạn mức: bỏ "nếu/giả sử…thì sao" rồi đọc như lệnh, tính thử, không tạo đề xuất. Không đọc được → null (agent). */
 function budgetWhatIfReply(n: string, ctx: FinanceContext): FastReply | null {
   const core = n
     .replace(/^(neu|gia su|gia dinh|lo nhu)\s+(nhu\s+)?(minh|toi|em)?\s*/, '')
     .replace(/\s*(thi sao|thi the nao|thi ra sao|ra sao|thi con bao nhieu|con bao nhieu)$/, '')
     .trim();
-  const cmd = parseBudgetCommand(core, ctx);
-  if (!cmd.ok || cmd.changes.length !== 1) return null;
-  const ch = cmd.changes[0]!;
+  const ch = percentBudgetChange(core, ctx) ?? singleChange(parseBudgetCommand(core, ctx));
+  if (!ch) return null;
   let w: ReturnType<typeof budgetWhatIf>;
   try {
     w = budgetWhatIf(ctx, ch.category, { new_limit: ch.new_limit, change: ch.change });
@@ -215,10 +239,11 @@ function budgetWhatIfReply(n: string, ctx: FinanceContext): FastReply | null {
   if (newLimit <= 0) {
     return { kind: 'budget_whatif', reply: `Ngân sách ${c.label} hiện là ${formatVND(c.limit ?? 0)}, không giảm được tới mức đó.`, intent: 'financial_query', cards: null };
   }
+  const pct = ch.percent !== undefined ? ` ${formatPercent(ch.percent / 100)}, tức` : '';
   const how =
     c.limit === null
       ? `Nếu đặt ngân sách ${c.label} là ${formatVND(newLimit)}`
-      : `Nếu ${newLimit < c.limit ? 'giảm' : 'tăng'} ngân sách ${c.label} ${formatVND(Math.abs(newLimit - c.limit))} (từ ${formatVND(c.limit)} ${newLimit < c.limit ? 'xuống' : 'lên'} ${formatVND(newLimit)})`;
+      : `Nếu ${newLimit < c.limit ? 'giảm' : 'tăng'} ngân sách ${c.label}${pct} ${formatVND(Math.abs(newLimit - c.limit))} (từ ${formatVND(c.limit)} ${newLimit < c.limit ? 'xuống' : 'lên'} ${formatVND(newLimit)})`;
   const res =
     after < 0
       ? `bạn đã chi ${formatVND(c.spent)} nên sẽ vượt ${formatVND(-after)}.`

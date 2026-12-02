@@ -322,3 +322,11 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 - **Phương án:** "kế hoạch 3 ngày", "thực đơn cả tuần", "từ nay tới chủ nhật" lên tối đa 7 ngày, mỗi ngày ba bữa. Món (hay nhóm combo) đã có ở ngày trước bị trừ điểm, ngày ngay trước trừ nặng hơn, nên các ngày khác nhau mà vẫn vừa mức khi ngân sách sát. Gọi món thì mỗi bữa một thẻ có nhãn "Ngày 2 · Trưa"; tự nấu thì chỉ đưa thẻ combo của ngày 1 vì thẻ combo dài. Tool `plan_meals` có thêm `plan_days` và `cook`.
   **Lý do:** cấm hẳn món cũ thì tới ngày 3–5 hết món vừa mức và phải lặp nguyên ngày đầu; trừ điểm cho phép lặp từng món nhưng không lặp cả ngày.
 - **Chưa làm:** món chay (catalog mẫu chưa có), trộn gọi món và tự nấu trong một ngày ("sáng ăn ngoài, trưa tối tự nấu").
+
+## 2026-12-02 · Tính thử theo phần trăm giữ đúng số thập phân
+
+- **Phương án:** "giảm ăn uống 36,5%", "36.5%", "12,5 phần trăm" được đọc đủ số (`lib/percent.ts`). Bộ đọc kịch bản không còn cắt câu ở dấu phẩy, dấu chấm nằm giữa hai chữ số, nên "1.200.000" và "1,2 triệu" cũng đọc đúng. Hệ số giữ ba chữ số thập phân (0,635, không làm tròn thành 0,64), nhãn hiện "Ăn uống −36,5%" (`formatPercent` ở `shared/src/format.ts`), và bước kiểm câu model viết lại nhận phần trăm có thập phân. "Giảm chi tiêu 20%" không nêu mục áp cho mọi mục chi trừ hóa đơn cố định.
+  **Lý do:** QC 02/12: kịch bản giảm 36,5% ra sai số. Quy tắc cũ chỉ nhận số nguyên trước dấu %, lại cắt câu tại "36," nên kịch bản rỗng; model đọc đúng thì bước kẹp lại làm tròn về 36%.
+- **Phương án:** trong chat, câu giả định đổi nhịp chi theo phần trăm ("nếu bớt ăn uống 36,5% thì sao", "giảm chi tiêu 20% thì cuối tháng thế nào", "cuối tuần bớt 30% thì sao") chạy mô phỏng với kịch bản đó từ ngày mai và trả số trước và sau, kèm riêng mục được đổi. "Nếu giảm ngân sách ăn uống 36,5%" đổi phần trăm thành số tiền theo ngân sách hiện tại của mục (làm tròn 1.000đ) rồi tính thử như câu có số tiền.
+  **Lý do:** trước đây câu thứ nhất trả dự báo như không đổi gì, câu về ngân sách trả trạng thái mục chi; người dùng thấy số không đổi dù đã nói giảm.
+- **Chưa làm:** lệnh đổi ngân sách thật theo phần trăm ("giảm ngân sách ăn uống 20%" không có "nếu") vẫn cần số tiền. Thẻ thay đổi trên màn Mô phỏng (web) còn làm tròn phần trăm về số nguyên khi hiển thị.

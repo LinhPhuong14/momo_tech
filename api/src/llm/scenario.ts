@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { formatVND, type ScenarioExplainRequest, type SimScenario } from '@app/shared';
 import { outputViolation } from '../agent/policy';
+import { percentsIn } from '../lib/percent';
 import type { ScenarioContext } from '../services/scenarioParse';
 import type { LlmGateway } from './gateway';
 import { checkNumbers } from './numberGuard';
@@ -33,7 +34,7 @@ export async function parseScenarioLlm(llm: LlmGateway, text: string, c: Scenari
   const system = `Bạn đổi một câu tiếng Việt mô tả "nếu tôi chi tiêu thế này thì sao" thành JSON kịch bản mô phỏng ngân sách.
 Hôm nay ${c.today}. Kỳ mô phỏng từ ${c.first} đến ${c.end}. Danh mục: ${cats}.
 Chỉ ghi các trường câu nói thật sự nhắc tới:
-- catScale: {"<key>": hệ số} ; bớt 20% = 0.8, tăng 10% = 1.1, bỏ hẳn = 0.
+- catScale: {"<key>": hệ số} ; bớt 20% = 0.8, bớt 36,5% = 0.635 (giữ phần thập phân), tăng 10% = 1.1, bỏ hẳn = 0.
 - weekendScale: hệ số chi cuối tuần (vd "cuối tuần nhẹ tay" = 0.7).
 - noSpendDays: số ngày không chi mỗi tuần (0-3).
 - planned: [{"amount": VND nguyên, "category": "<key>", "date": "YYYY-MM-DD" trong kỳ}] cho khoản định chi; không rõ ngày thì chọn ngày hợp lý trong kỳ.
@@ -108,7 +109,8 @@ function percentsOf(r: ScenarioExplainRequest): Set<number> {
     if (x.overProb !== null) s.add(Math.round(x.overProb * 100));
     if (x.goal) s.add(Math.round(x.goal.reachProb * 100));
   }
-  for (const c of r.changes) for (const m of c.matchAll(/(\d{1,3})%/g)) s.add(Number(m[1]));
+  // Phần trăm có thập phân ("Ăn uống −36,5%"): đọc đủ số, không chỉ phần sau dấu phẩy
+  for (const c of r.changes) for (const v of percentsIn(c)) s.add(v);
   return s;
 }
 
@@ -138,7 +140,7 @@ export async function explainScenario(llm: LlmGateway, r: ScenarioExplainRequest
     ]);
     const text = res.text.replace(/[*#`"“”]/g, '').replace(/\s+/g, ' ').trim();
     if (!text || text.length > 320) return { text: draft, source: 'template' };
-    const okPct = [...text.matchAll(/(\d{1,3})\s*%/g)].every((m) => percentsOf(r).has(Number(m[1])));
+    const okPct = percentsIn(text).every((v) => percentsOf(r).has(v));
     if (!okPct || !checkNumbers(text, amountsOf(r)).ok || outputViolation(text, []) !== null) return { text: draft, source: 'template' };
     if (cache.size > 300) cache.clear();
     cache.set(draft, text);

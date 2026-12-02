@@ -42,6 +42,32 @@ describe('kịch bản bằng lời: quy tắc dự phòng', () => {
     expect(s.noSpendDays).toBe(3);
   });
 
+  it.each(['giảm ăn uống 36.5%', 'giảm ăn uống 36,5%', 'bớt ăn uống 36,5 phần trăm'])('phần trăm có thập phân giữ đủ số: %s', (t) => {
+    const s = parseScenarioRules(t, ctx);
+    expect(s).toEqual({ catScale: { food: 0.635 } });
+    expect(describeScenario(s, ctx)).toEqual(['Ăn uống −36,5%']);
+  });
+
+  it('model trả 0,635 → không làm tròn thành 0,64 (36%)', () => {
+    expect(sanitizeScenario({ catScale: { food: 0.635 }, weekendScale: 0.875 }, ctx)).toEqual({ catScale: { food: 0.635 }, weekendScale: 0.875 });
+  });
+
+  it('dấu chấm, dấu phẩy giữa hai chữ số không cắt câu: số tiền và phần trăm đọc đủ', () => {
+    const s = parseScenarioRules('bớt mua sắm 12,5%, mua giày 1.200.000 ngày 10 và đi xem phim 1,2 triệu ngày 20', ctx);
+    expect(s.catScale).toEqual({ shopping: 0.875 });
+    expect(s.planned).toEqual([
+      { amount: 1_200_000, category: 'shopping', date: '2026-12-10' },
+      { amount: 1_200_000, category: 'entertainment', date: '2026-12-20' },
+    ]);
+  });
+
+  it('giảm chi tiêu theo phần trăm không nêu mục: mọi mục trừ hóa đơn cố định', () => {
+    const s = parseScenarioRules('giảm chi tiêu 20%', ctx);
+    const flex = ctx.categories.filter((c) => !c.fixed).map((c) => c.key);
+    expect(Object.keys(s.catScale ?? {}).sort()).toEqual([...flex].sort());
+    expect(Object.values(s.catScale ?? {}).every((v) => v === 0.8)).toBe(true);
+  });
+
   it('model trả JSON → dùng model; model lỗi → null (route dùng quy tắc)', async () => {
     const { llm, requests } = scripted([{ text: '{"catScale":{"food":0.7},"planned":[{"amount":3000000,"category":"entertainment","date":"2026-12-20"}]}' }, new Error('down')]);
     const s = await parseScenarioLlm(llm, 'đi Đà Lạt 3 triệu ngày 20, bớt ăn ngoài 30%, email a@b.com sdt 0912345678', ctx);
@@ -82,6 +108,11 @@ describe('Ví nhận xét kịch bản', () => {
     expect(r2.source).toBe('template');
     const r3 = await explainScenario(llm, { ...req, changes: ['Ăn uống −40%'] });
     expect(r3.source).toBe('template');
+  });
+  it('phần trăm có thập phân trong câu model viết vẫn khớp kịch bản', async () => {
+    const ok = 'Bớt Ăn uống 36,5% giúp bạn còn 900.000đ cuối kỳ, khả năng vượt chỉ 8%. Thử nấu ăn ở nhà vài bữa trưa nhé.';
+    const { llm } = scripted([{ text: ok }]);
+    expect(await explainScenario(llm, { ...req, changes: ['Ăn uống −36,5%'] })).toEqual({ text: ok, source: 'llm' });
   });
 });
 
