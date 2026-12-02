@@ -1,4 +1,4 @@
-import { formatVND, isFixedCost } from '@app/shared';
+import { formatVND, isFixedCost, type SplitDraft } from '@app/shared';
 import { parseMoney } from '../lib/money';
 import { normalizeVN } from '../lib/text';
 import type { FinanceContext } from './context';
@@ -153,23 +153,91 @@ export function pushbackReply(ctx: FinanceContext, message = ''): { reply: strin
 
 // ───────── Chia tiền nhóm ─────────
 
-/** "chia tiền lẩu 4 người 1tr2" → { total, people }; không phải câu chia tiền thì null. */
-export function splitAsk(message: string): { total: number; people: number } | null {
-  const n = normalizeVN(message);
-  if (!/\b(chia (tien|deu|bill|hoa don|ra)|chia\b.{0,20}\bnguoi)\b/.test(n)) return null;
-  const p = /(\d{1,2})\s*(nguoi|dua|ban|dau)\b/.exec(n);
-  if (!p) return null;
-  const people = Number(p[1]);
-  const total = parseMoney(message.replace(/(\d{1,2})\s*(người|nguoi|đứa|dua|bạn|ban|đầu|dau)/giu, ' '));
-  if (!total || people < 2 || people > 40) return null;
-  return { total, people };
+export interface SplitAsk {
+  total: number;
+  people: number;
+  /** Tên khoản chia đọc từ câu ("lẩu", "karaoke tối qua"); không đọc được thì "Chia tiền nhóm". */
+  title: string;
+  /** Tên những người cùng chia nếu câu có liệt kê ("với Nam, Hùng và Lan"), không gồm người dùng. */
+  names: string[];
 }
 
-export function splitReply(s: { total: number; people: number }): { reply: string; amounts: number[] } {
-  const each = Math.ceil(s.total / s.people / 1000) * 1000;
+const SPLIT_CMD = /\b(chia (tien|deu|bill|hoa don|ra)|chia\b.{0,40}\bnguoi)\b/;
+const PEOPLE = /(\d{1,2})\s*(nguoi|dua|ban|dau)\b/;
+/** Không phải tên người ("với cả nhóm", "với mọi người"). Viết hoa chữ đầu thì là tên: "Minh", "Anh", "Chi" là tên phổ biến. */
+const NOT_NAME = /^(mình|minh|tôi|toi|tao|em|anh|chị|chi|cả nhóm|ca nhom|nhóm|nhom|mọi người|moi nguoi|cả nhà|ca nha|bọn mình|bon minh|chúng mình|chung minh|bạn bè|ban be|các bạn|cac ban|đồng nghiệp|dong nghiep|người yêu|nguoi yeu|bạn|ban|team|lớp|lop)$/u;
+const CAP_NOT_NAME = /^(cả|ca|mọi|moi|bọn|bon|chúng|chung|các|cac|nhóm|nhom|team|lớp|lop|bạn|ban)( |$)/iu;
+/** Ranh giới từ cho chữ có dấu (\b của JS chỉ hiểu chữ không dấu). */
+const L = String.raw`(?<![\p{L}\d])`;
+const R = String.raw`(?![\p{L}\d])`;
+const DIGIT_TOKEN = new RegExp(
+  String.raw`\d[\d.,]*(?:\s*(?:k|nghìn|ngàn|nghin|ngan|tr|triệu|trieu|củ|cu|đồng|dong|đ|vnd|vnđ)(?!\p{L}))?\d*(?:\s*(?:người|nguoi|đứa|dua|bạn|ban|đầu|dau)${R})?`,
+  'giu',
+);
+const TITLE_FILLER = new RegExp(
+  `${L}(?:chia|tiền|tien|bill|hoá đơn|hóa đơn|hoa don|đều|deu|ra|cho|giúp|giup|giùm|gium|mình|minh|tôi|toi|nhé|nha|nhe|đi|di|ơi|oi|khoản|khoan|cái|cai|mỗi|moi|người|nguoi|hết|het|tổng|tong|là|la)${R}`,
+  'giu',
+);
+
+const isName = (x: string) =>
+  /^[\p{L}][\p{L} ]{0,30}$/u.test(x) && x.split(/\s+/).length <= 3 && (/^\p{Lu}/u.test(x) ? !CAP_NOT_NAME.test(x) : !NOT_NAME.test(x.toLowerCase()));
+
+/** "chia 1tr2 tiền lẩu với Nam, Hùng và Lan" → ["Nam", "Hùng", "Lan"]. Chỉ nhận tên 1–3 chữ, không số. */
+function splitNames(message: string): string[] {
+  const m = /(?:^|\s)(?:với|voi|cùng|cung)\s+(.+)$/iu.exec(message);
+  if (!m) return [];
+  const parts = m[1]!
+    .replace(DIGIT_TOKEN, ',')
+    .split(/,|;|\s+(?:và|va|với|voi)\s+/iu)
+    .map((x) => x.replace(/[.!?…]+$/u, '').replace(/\s+(?:nhé|nha|nhe|đi|di|giúp|giup|giùm|gium)(?:\s+(?:mình|minh|tôi|toi))?$/iu, '').trim())
+    .filter(Boolean);
+  const names = parts.filter(isName);
+  return names.length === parts.length ? names.slice(0, 39) : [];
+}
+
+/** Tên khoản chia: phần còn lại sau khi bỏ lệnh, số tiền, số người và danh sách tên. */
+function splitTitle(message: string): string {
+  const t = message
+    .replace(/(?:^|\s)(?:với|voi|cùng|cung)\s+.+$/iu, ' ')
+    .replace(DIGIT_TOKEN, ' ')
+    .replace(TITLE_FILLER, ' ')
+    .replace(/[,.;:!?…"'()]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40)
+    .trim();
+  return t ? t[0]!.toLocaleUpperCase('vi-VN') + t.slice(1) : 'Chia tiền nhóm';
+}
+
+/** "chia tiền lẩu 4 người 1tr2" → { total, people, title, names }; không phải câu chia tiền thì null. */
+export function splitAsk(message: string): SplitAsk | null {
+  const n = normalizeVN(message);
+  const names = /\bchia\b/.test(n) ? splitNames(message) : [];
+  if (!SPLIT_CMD.test(n) && names.length === 0) return null;
+  const p = PEOPLE.exec(n);
+  const people = p ? Number(p[1]) : names.length > 0 ? names.length + 1 : 0;
+  if (!people) return null;
+  const total = parseMoney(message.replace(/(\d{1,2})\s*(người|nguoi|đứa|dua|bạn|ban|đầu|dau)/giu, ' '));
+  // Dưới 1.000đ mỗi người thì không chia được thành phần chẵn nghìn
+  if (!total || people < 2 || people > 40 || total < people * 1000) return null;
+  return { total, people, title: splitTitle(message), names: names.slice(0, people - 1) };
+}
+
+/** Bản nháp chia đều: người khác mỗi người một phần làm tròn lên nghìn, phần lẻ còn lại là của người dùng. */
+export function splitDraftOf(s: SplitAsk): SplitDraft {
+  let each = Math.ceil(s.total / s.people / 1000) * 1000;
+  if (each * (s.people - 1) > s.total) each = Math.floor(s.total / s.people / 1000) * 1000;
+  const members = Array.from({ length: s.people - 1 }, (_, i) => ({ name: s.names[i] ?? `Người ${i + 2}`, amount: each }));
+  return { title: s.title, total: s.total, members, own_share: s.total - each * members.length };
+}
+
+export function splitReply(s: SplitAsk): { reply: string; amounts: number[]; draft: SplitDraft } {
+  const draft = splitDraftOf(s);
+  const each = draft.members[0]!.amount;
   return {
-    reply: `Chia ${formatVND(s.total)} cho ${s.people} người là ${formatVND(each)} mỗi người. Bạn vào Cài đặt, mục Chia tiền nhóm để tạo mã QR cho từng người, Ví tự đánh dấu khi tiền về. Phần của bạn thì ghi như một khoản chi bình thường.`,
-    amounts: [s.total, each],
+    reply: `Chia ${formatVND(s.total)} cho ${s.people} người là ${formatVND(each)} mỗi người, phần của bạn ${formatVND(draft.own_share)}. Ví điền sẵn khoản chia bên dưới: mở Chia tiền nhóm, chọn tài khoản nhận là mỗi người có mã QR riêng, Ví tự đánh dấu khi tiền về. Phần của bạn thì ghi như một khoản chi bình thường.`,
+    amounts: [s.total, each, draft.own_share],
+    draft,
   };
 }
 

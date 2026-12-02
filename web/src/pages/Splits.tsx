@@ -18,6 +18,7 @@ import { Icon } from '../components/Icon';
 import { LoadState } from '../components/LoadState';
 import { PageHeader } from '../components/PageHeader';
 import { SplitQr } from '../components/SplitQr';
+import { splitDraftMembers } from '../app/links';
 import { navigate, useLocation } from '../router';
 
 /**
@@ -89,6 +90,7 @@ export function Splits() {
       <CreateSplit
         initialTotal={Number(query.get('total') || 0)}
         initialTitle={query.get('title') ?? ''}
+        initialRows={splitDraftMembers(query.get('m'))}
         transactionId={query.get('tx') ?? undefined}
         onCancel={() => setCreating(false)}
         onCreated={async (s) => {
@@ -517,21 +519,24 @@ function SimulatePay({ split, m, onBack }: { split: SplitView; m: SplitMemberVie
 function CreateSplit({
   initialTotal,
   initialTitle,
+  initialRows = [],
   transactionId,
   onCancel,
   onCreated,
 }: {
   initialTotal: number;
   initialTitle: string;
+  /** Bản nháp từ chat ("chia tiền lẩu 4 người 1tr2"): mở thẳng chế độ nhập tay với từng người điền sẵn. */
+  initialRows?: SplitMemberInput[];
   transactionId?: string;
   onCancel: () => void;
   onCreated: (s: SplitView) => Promise<void>;
 }) {
   const { user } = useApp();
-  const [mode, setMode] = useState<'text' | 'image' | 'manual'>('text');
+  const [mode, setMode] = useState<'text' | 'image' | 'manual'>(initialRows.length > 0 ? 'manual' : 'text');
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<SplitParseResponse | null>(null);
-  const [rows, setRows] = useState<SplitMemberInput[]>([]);
+  const [rows, setRows] = useState<SplitMemberInput[]>(initialRows);
   const [title, setTitle] = useState(initialTitle);
   const [total, setTotal] = useState(initialTotal ? String(initialTotal) : '');
   const [banks, setBanks] = useState<BankInfo[]>([]);

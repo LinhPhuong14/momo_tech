@@ -41,7 +41,7 @@ describe('định tuyến câu đời thường', () => {
   it('nhận ra cảm xúc, phản bác, chia tiền', () => {
     expect(feelingOf('ăn uống hết tiền chưa')).toBeNull();
     expect(isPushback('sửa khoản sai thành 40k')).toBe(false);
-    expect(splitAsk('chia tiền lẩu 4 người 1tr2')).toEqual({ total: 1_200_000, people: 4 });
+    expect(splitAsk('chia tiền lẩu 4 người 1tr2')).toEqual({ total: 1_200_000, people: 4, title: 'Lẩu', names: [] });
     expect(splitAsk('lẩu 1tr2')).toBeNull();
   });
 
@@ -78,6 +78,16 @@ describe('POST /chat trả lời câu đời thường bằng số liệu thật
     expect(r.reply).toContain('300.000đ mỗi người');
     expect(r.reply).toContain('Chia tiền nhóm');
     expect(r.tx_change ?? null).toBeNull();
+    expect(r.split_draft).toEqual({
+      title: 'Lau',
+      total: 1_200_000,
+      members: [
+        { name: 'Người 2', amount: 300_000 },
+        { name: 'Người 3', amount: 300_000 },
+        { name: 'Người 4', amount: 300_000 },
+      ],
+      own_share: 300_000,
+    });
   });
 
   it('phản bác con số: xin lỗi và chỉ chỗ xem từng khoản, không hướng dẫn xoá giao dịch', async () => {

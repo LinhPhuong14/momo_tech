@@ -660,6 +660,20 @@ export interface ChatResponse {
   memory_change_result?: { proposal_id: string; status: MemoryChangeStatus } | null;
   /** Có khi người dùng hỏi hay muốn nhận / đổi / bỏ qua thử thách tuần: web hiện thẻ thử thách (bấm mới đổi, qua /api/challenge/*). */
   challenge?: WeeklyChallenge | null;
+  /** Có khi người dùng nhờ chia tiền nhóm ("chia tiền lẩu 4 người 1tr2"): bản nháp để mở màn Chia tiền nhóm điền sẵn. */
+  split_draft?: SplitDraft | null;
+}
+
+/**
+ * Bản nháp chia tiền soạn trong chat. Chưa tạo gì: người dùng mở màn Chia tiền nhóm (điền sẵn tên, tổng, từng người),
+ * chọn tài khoản nhận rồi bấm Tạo (POST /api/splits).
+ */
+export interface SplitDraft {
+  title: string;
+  total: number;
+  /** Những người trả lại cho người dùng (không gồm người dùng); chưa có tên thì "Người 2", "Người 3"… */
+  members: { name: string; amount: number }[];
+  own_share: number;
 }
 
 // ───────── Ví ghi nhớ: điều người dùng nhờ trợ lý nhớ qua các phiên chat ─────────

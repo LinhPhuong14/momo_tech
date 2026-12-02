@@ -101,7 +101,7 @@ const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock
 
 type ChatResult = Pick<
   ChatResponse,
-  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge'
+  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge' | 'split_draft'
 > & {
   debug: Record<string, unknown>;
 };
@@ -460,6 +460,7 @@ export async function handleChat(
         intent: fast.intent,
         recommendation_cards: fast.cards,
         budget_change: fast.budgetChange ?? null,
+        split_draft: fast.splitDraft ?? null,
         debug: { mode: 'fast', route: fast.kind, usedLlm: false },
       };
     } else if (useAgent) {
@@ -552,6 +553,7 @@ export async function handleChat(
     ...(out.memory_change ? { memory_change: out.memory_change } : {}),
     ...(out.memory_change_result ? { memory_change_result: out.memory_change_result } : {}),
     ...(out.challenge ? { challenge: out.challenge } : {}),
+    ...(out.split_draft ? { split_draft: out.split_draft } : {}),
     debug: out.debug,
   };
 }

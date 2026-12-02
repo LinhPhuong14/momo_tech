@@ -1,4 +1,4 @@
-import { formatVND, type BudgetChangeProposal, type RecommendationCard } from '@app/shared';
+import { formatVND, type BudgetChangeProposal, type RecommendationCard, type SplitDraft } from '@app/shared';
 import type { FinanceContext } from '../chat/context';
 import { aboutReply, addressOf, adviceReply, feelingOf, feelingReply, isAdvice, isPushback, isTips, isWhy, pushbackReply, savingsAsk, splitAsk, splitReply, tipsReply, whyReply, withAddress } from '../chat/everyday';
 import { planSavings } from '../services/planning';
@@ -69,6 +69,8 @@ export interface FastReply {
   cards: RecommendationCard[] | null;
   /** budget_change: bản xem trước chờ xác nhận. */
   budgetChange?: BudgetChangeProposal | null;
+  /** split: bản nháp chia tiền để mở màn Chia tiền nhóm điền sẵn. */
+  splitDraft?: SplitDraft | null;
 }
 
 export interface FastReplyOptions {
@@ -278,8 +280,10 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
       return savingsFast(ctx, message);
     case 'tips':
       return { kind, reply: withAddress(tipsReply(ctx).reply, addressOf(message)), intent: 'financial_query', cards: null };
-    case 'split':
-      return { kind, reply: splitReply(splitAsk(message)!).reply, intent: 'financial_query', cards: null };
+    case 'split': {
+      const r = splitReply(splitAsk(message)!);
+      return { kind, reply: r.reply, intent: 'financial_query', cards: null, splitDraft: r.draft };
+    }
     case 'smalltalk':
       return { kind, reply: smalltalkReply(n), intent: 'out_of_scope', cards: null };
     case 'write_action': {

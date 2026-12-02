@@ -38,7 +38,7 @@ import { Link, navigate, useLocation } from '../router';
 import { clearSession, getSession, isDemoSession, updateSessionUser, type SessionUser } from '../session';
 import { AppContext, useApp, type AppState } from './AppContext';
 import { viewMonthOf } from './month';
-import { reallocationHref } from './links';
+import { reallocationHref, splitDraftHref } from './links';
 import { STAGE_COPY } from './stageCopy';
 import { rememberCapture } from './voiceLog';
 import { APP_ROUTES, HOME_ROUTE } from './routes';
@@ -261,7 +261,15 @@ function Page({ path }: { path: string }): ReactNode {
     case '/dashboard':
       return <Dashboard />;
     case '/chat':
-      return <ChatPage embedded mood={mood?.mood ?? 'calm'} onBudgetChanged={() => void refresh()} onSuggest={(c) => navigate(reallocationHref(c))} />;
+      return (
+        <ChatPage
+          embedded
+          mood={mood?.mood ?? 'calm'}
+          onBudgetChanged={() => void refresh()}
+          onSuggest={(c) => navigate(reallocationHref(c))}
+          onOpenSplit={(d) => navigate(splitDraftHref(d))}
+        />
+      );
     case '/budget/setup':
       return <BudgetSetup />;
     case '/onboarding':
