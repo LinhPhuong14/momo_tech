@@ -1,7 +1,19 @@
 import { useState } from 'react';
-import { applyTxEdits, formatVND, txImpact, type BudgetAlert, type CategoryKey, type TxChangeEdit, type TxChangeItem, type TxChangeProposal } from '@app/shared';
+import {
+  applyTxEdits,
+  formatVND,
+  isFixedCost,
+  txImpact,
+  type BudgetAlert,
+  type CategoryKey,
+  type GroupReasonCode,
+  type TxChangeEdit,
+  type TxChangeItem,
+  type TxChangeProposal,
+} from '@app/shared';
 import { dayLabel, todayVN } from '../demo/time';
 import type { ProposalState } from './BudgetChangeCard';
+import { GroupGuardNotice, useGroupGuard } from './GroupGuard';
 import { Icon } from './Icon';
 
 interface Props {
@@ -13,7 +25,8 @@ interface Props {
   canReply?: boolean;
   /** Cảnh báo sau khi lưu (chạm 90% / vượt), để mở màn gợi ý bù. */
   alerts?: BudgetAlert[];
-  onConfirm: (edits: TxChangeEdit[]) => void;
+  /** `exception`: người dùng chọn gửi nhóm xin miễn cho hôm nay (khoản này làm vượt hạn mức chuỗi chung). */
+  onConfirm: (edits: TxChangeEdit[], exception?: GroupReasonCode) => void;
   onCancel: () => void;
   /** Mở màn tái phân bổ cho mục chi vừa vượt; không truyền (demo) thì ẩn nút. */
   onSuggest?: (category: CategoryKey) => void;
@@ -48,6 +61,15 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
   const undone = state === 'applied' && undo === 'done';
   const over = undone ? undefined : (alerts ?? []).find((a) => a.level === 'over');
   const confirmLabel = p.kind === 'add' ? `Lưu ${kept.length > 1 ? `${kept.length} khoản` : ''}`.trim() : p.kind === 'edit' ? 'Xác nhận' : 'Xoá khoản';
+  // Chuỗi chung: như sheet thêm khoản chi, báo khi thẻ này làm mình vượt hạn mức nhóm lần đầu trong ngày (không tính Hoá
+  // đơn, chỉ khoản của hôm nay) và cho gửi nhóm xin miễn cùng lúc bấm Lưu. Không chặn việc lưu.
+  const guard = useGroupGuard(open && p.kind !== 'delete', today);
+  const [askEx, setAskEx] = useState(false);
+  const [exReason, setExReason] = useState<GroupReasonCode>('treat');
+  const flex = (xs: TxChangeItem[]) => xs.filter((i) => i.date === today && !isFixedCost(i.category)).reduce((s, i) => s + i.amount, 0);
+  const todayDelta = flex(added) - flex(removed);
+  const crossing = !!guard && open && todayDelta > 0 && guard.spent <= guard.cap && guard.spent + todayDelta > guard.cap;
+  const exception = crossing && askEx && !guard!.requested && guard!.exceptionsLeft > 0 ? exReason : undefined;
 
   return (
     <section
@@ -152,6 +174,12 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
 
       {p.notes.length > 0 && open && <p className="border-t border-line px-3 py-2 text-[12px] text-body">{p.notes.join(' ')}</p>}
 
+      {crossing && (
+        <div className="px-3 pb-1">
+          <GroupGuardNotice g={guard!} amount={todayDelta} ask={askEx} onAsk={setAskEx} reason={exReason} onReason={setExReason} />
+        </div>
+      )}
+
       <footer className="border-t border-line px-3 py-2.5">
         {open ? (
           <div className="flex gap-2">
@@ -163,7 +191,7 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
               Huỷ
             </button>
             <button
-              onClick={() => onConfirm(edits)}
+              onClick={() => onConfirm(edits, exception)}
               disabled={state === 'applying' || kept.length === 0}
               aria-busy={state === 'applying'}
               className={`press inline-flex min-h-[44px] flex-[1.4] items-center justify-center gap-1.5 rounded-well px-3 text-[14px] font-bold text-white disabled:opacity-60 ${

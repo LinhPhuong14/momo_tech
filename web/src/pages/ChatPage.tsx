@@ -6,6 +6,7 @@ import {
   type BudgetChangeProposal,
   type CategoryKey,
   type ChatResponse,
+  type GroupReasonCode,
   type MemoryChangeProposal,
   type Mood,
   type RecommendationCard,
@@ -330,8 +331,18 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
   const patchTx = (id: string, patch: Partial<Msg>) => setMsgs((ms) => ms.map((m) => (m.tx?.id === id ? { ...m, ...patch } : m)));
 
   /** Nút trên thẻ khoản chi: chỉ khi người dùng bấm thì API mới ghi (kèm đổi danh mục / bỏ dòng trên thẻ). */
-  async function actOnTx(p: TxChangeProposal, action: 'confirm' | 'cancel', edits: TxChangeEdit[] = []) {
+  async function actOnTx(p: TxChangeProposal, action: 'confirm' | 'cancel', edits: TxChangeEdit[] = [], exception?: GroupReasonCode) {
     patchTx(p.id, { txState: 'applying', txNote: null });
+    // Gửi nhóm xin miễn trước khi lưu, như sheet thêm khoản chi; gửi không được thì chưa lưu để người dùng quyết lại.
+    if (exception) {
+      try {
+        await api.requestException({ reason_code: exception });
+      } catch (e) {
+        patchTx(p.id, { txState: 'pending' });
+        setMsgs((m) => [...m, { role: 'bot', text: `Chưa gửi được yêu cầu miễn cho nhóm: ${(e as Error).message}. Bạn bỏ chọn xin miễn rồi bấm Lưu, hoặc thử lại nhé.` }]);
+        return;
+      }
+    }
     try {
       const r = await api.txChange(action, sessionId, p.id, action === 'confirm' ? edits : undefined);
       patchTx(p.id, { txState: r.status, txAlerts: r.alerts, txUndo: r.undo_id ?? null });
@@ -405,7 +416,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         note={m.txNote}
         alerts={m.txAlerts}
         canReply={m === lastBot}
-        onConfirm={(edits) => void actOnTx(m.tx!, 'confirm', edits)}
+        onConfirm={(edits, exception) => void actOnTx(m.tx!, 'confirm', edits, exception)}
         onCancel={() => void actOnTx(m.tx!, 'cancel')}
         onSuggest={onSuggest}
         onUndo={m.txUndo ? () => void undoTx(m.tx!, m.txUndo!) : undefined}
