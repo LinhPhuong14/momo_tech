@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatVND, runSim, type SimModel, type SimPlanned, type SimResult, type SimScenario, type SpendSimDay } from '@app/shared';
+import { formatPercent, formatVND, runSim, type SimModel, type SimPlanned, type SimResult, type SimScenario, type SpendSimDay } from '@app/shared';
 import { api, ApiRequestError } from '../api';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
@@ -39,6 +39,8 @@ function words(v: number): string {
   if (a >= 1_000_000) return `${(Math.round(a / 100_000) / 10).toString().replace('.', ',')} triệu`;
   return formatVND(Math.round(a / 1000) * 1000);
 }
+/** Mức đổi của một hệ số chi: 0,635 → "−36,5%" (giữ phần thập phân, QC 02/12: 36,5% từng hiện thành −36%). */
+const scaleText = (v: number) => `${v < 1 ? '−' : '+'}${formatPercent(Math.abs(1 - v))}`;
 /** Khả năng đủ ngân sách bằng lời thay cho phần trăm. */
 function chanceWords(p: number): string {
   if (p < 0.05) return 'gần như không';
@@ -75,8 +77,8 @@ const toScenario = (s: Scen): SimScenario => ({ ...s, planned: s.planned.map(({ 
 /** Mô tả ngắn các thay đổi (gửi kèm cho lời nhận xét). */
 function changesOf(s: Scen, label: (k: string) => string): string[] {
   const out: string[] = [];
-  for (const [k, v] of Object.entries(s.catScale)) if (v !== 1) out.push(v === 0 ? `Không chi ${label(k)}` : `${label(k)} ${v < 1 ? '−' : '+'}${Math.round(Math.abs(1 - v) * 100)}%`);
-  if (s.weekendScale !== 1) out.push(`Cuối tuần ${s.weekendScale < 1 ? '−' : '+'}${Math.round(Math.abs(1 - s.weekendScale) * 100)}%`);
+  for (const [k, v] of Object.entries(s.catScale)) if (v !== 1) out.push(v === 0 ? `Không chi ${label(k)}` : `${label(k)} ${scaleText(v)}`);
+  if (s.weekendScale !== 1) out.push(`Cuối tuần ${scaleText(s.weekendScale)}`);
   if (s.noSpendDays) out.push(`${s.noSpendDays} ngày không chi mỗi tuần`);
   for (const p of s.planned) out.push(`${label(p.category)} ${formatVND(p.amount)} ngày ${ddmm(p.date)}`);
   if (s.savingsGoal) out.push(`Để dành ${formatVND(s.savingsGoal)}`);
@@ -382,7 +384,7 @@ export function Simulate() {
       (base.categories.find((x) => x.key === b.key)?.projected ?? 0) - (base.categories.find((x) => x.key === b.key)?.spent ?? 0) -
       ((base.categories.find((x) => x.key === a.key)?.projected ?? 0) - (base.categories.find((x) => x.key === a.key)?.spent ?? 0)),
   )[0];
-  const scaled = (k: string, f: number) => (s: Scen) => ({ ...s, catScale: { ...s.catScale, [k]: Math.max(0, Math.round((s.catScale[k] ?? 1) * f * 100) / 100) } });
+  const scaled = (k: string, f: number) => (s: Scen) => ({ ...s, catScale: { ...s.catScale, [k]: Math.max(0, Math.round((s.catScale[k] ?? 1) * f * 1000) / 1000) } });
   const fresh = !msgs.some((m) => m.role === 'user');
   const quick: { label: string; run: () => void }[] = [
     { label: 'Mỗi ngày nên chi bao nhiêu?', run: () => allowance('Mỗi ngày nên chi bao nhiêu?') },
@@ -408,11 +410,11 @@ export function Simulate() {
     ...Object.entries(scen.catScale)
       .filter(([, v]) => v !== 1)
       .map(([k, v]) => {
-        const text = v === 0 ? `Không chi ${label(k)}` : `${label(k)} ${v < 1 ? '−' : '+'}${Math.round(Math.abs(1 - v) * 100)}%`;
+        const text = v === 0 ? `Không chi ${label(k)}` : `${label(k)} ${scaleText(v)}`;
         return { key: `c-${k}`, text, remove: () => change(`Bỏ "${text}"`, (s) => ({ ...s, catScale: { ...s.catScale, [k]: 1 } })) };
       }),
     ...(scen.weekendScale !== 1
-      ? [{ key: 'w', text: `Cuối tuần ${scen.weekendScale < 1 ? '−' : '+'}${Math.round(Math.abs(1 - scen.weekendScale) * 100)}%`, remove: () => change('Bỏ thay đổi cuối tuần', (s) => ({ ...s, weekendScale: 1 })) }]
+      ? [{ key: 'w', text: `Cuối tuần ${scaleText(scen.weekendScale)}`, remove: () => change('Bỏ thay đổi cuối tuần', (s) => ({ ...s, weekendScale: 1 })) }]
       : []),
     ...(scen.noSpendDays
       ? [

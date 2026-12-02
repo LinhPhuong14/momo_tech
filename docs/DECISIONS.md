@@ -329,7 +329,8 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
   **Lý do:** QC 02/12: kịch bản giảm 36,5% ra sai số. Quy tắc cũ chỉ nhận số nguyên trước dấu %, lại cắt câu tại "36," nên kịch bản rỗng; model đọc đúng thì bước kẹp lại làm tròn về 36%.
 - **Phương án:** trong chat, câu giả định đổi nhịp chi theo phần trăm ("nếu bớt ăn uống 36,5% thì sao", "giảm chi tiêu 20% thì cuối tháng thế nào", "cuối tuần bớt 30% thì sao") chạy mô phỏng với kịch bản đó từ ngày mai và trả số trước và sau, kèm riêng mục được đổi. "Nếu giảm ngân sách ăn uống 36,5%" đổi phần trăm thành số tiền theo ngân sách hiện tại của mục (làm tròn 1.000đ) rồi tính thử như câu có số tiền.
   **Lý do:** trước đây câu thứ nhất trả dự báo như không đổi gì, câu về ngân sách trả trạng thái mục chi; người dùng thấy số không đổi dù đã nói giảm.
-- **Chưa làm:** lệnh đổi ngân sách thật theo phần trăm ("giảm ngân sách ăn uống 20%" không có "nếu") vẫn cần số tiền. Thẻ thay đổi trên màn Mô phỏng (web) còn làm tròn phần trăm về số nguyên khi hiển thị.
+- **Chưa làm:** lệnh đổi ngân sách thật theo phần trăm ("giảm ngân sách ăn uống 20%" không có "nếu") vẫn cần số tiền.
+- **Hệ quả (web):** thẻ thay đổi trên màn Mô phỏng hiện đúng phần thập phân ("Ăn uống −36,5%", trước đây "−36%"); nút bớt/thêm nhanh giữ hệ số tới ba chữ số thập phân như phía API.
 
 ## 2026-12-02 · Màn Mô phỏng tách lệnh tính thử khỏi câu hỏi
 
