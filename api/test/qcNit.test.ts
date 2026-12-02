@@ -140,6 +140,43 @@ describe('mô phỏng: câu hỏi giải thích không sinh kịch bản (Linh 0
     expect(r.intent).toBe('scenario');
     expect(r.understood.length).toBeGreaterThan(0);
   });
+
+  // QC 02/12: câu hỏi chung trước đây thành kịch bản rỗng và nhận "Mình chưa hiểu ý này"
+  it.each([
+    'cuối tháng còn bao nhiêu?',
+    'tháng này mình chi nhiều nhất vào mục nào?',
+    'biểu đồ này là gì',
+    'số 3 triệu này lấy ở đâu?',
+    'mục nào đang vượt',
+    'sao lại vượt 300k',
+    'có nên bớt ăn uống không?',
+    'nếu cứ chi như vậy thì cuối tháng còn bao nhiêu',
+    'cuối tuần chi bao nhiêu?',
+    'biểu đồ này',
+  ])('câu hỏi chung → intent question: %s', async (text) => {
+    const { app } = createApp({ cfg: loadConfig(), repo: new MemoryRepo() });
+    const r = (await request(app).post('/api/simulate/parse').set({ 'x-demo-user': 'demo1' }).send({ text }).expect(200)).body;
+    expect(r).toMatchObject({ intent: 'question', understood: [], scenario: {} });
+  });
+
+  it.each([
+    ['bớt ăn uống 20% thì sao?', 'Ăn uống −20%'],
+    ['Nếu mua giày 500k thì sao?', 'Mua sắm 500.000đ'],
+    ['để dành 1 triệu được không?', 'Để dành 1.000.000đ'],
+    ['mỗi tuần nhịn chi 1 ngày được không', '1 ngày không chi mỗi tuần'],
+    ['giả sử cuối tuần nhẹ tay thì sao', 'Cuối tuần −30%'],
+  ])('lệnh tính thử có dấu hỏi vẫn là kịch bản: %s', async (text, part) => {
+    const { app } = createApp({ cfg: loadConfig(), repo: new MemoryRepo() });
+    const r = (await request(app).post('/api/simulate/parse').set({ 'x-demo-user': 'demo1' }).send({ text }).expect(200)).body;
+    expect(r.intent).toBe('scenario');
+    expect(r.understood.join(' | ')).toContain(part);
+  });
+
+  it('nhắc thay đổi mà không đọc được: vẫn là kịch bản để Ví hỏi lại cho rõ', async () => {
+    const { app } = createApp({ cfg: loadConfig(), repo: new MemoryRepo() });
+    const r = (await request(app).post('/api/simulate/parse').set({ 'x-demo-user': 'demo1' }).send({ text: 'ăn uống 20%' }).expect(200)).body;
+    expect(r).toMatchObject({ intent: 'scenario', understood: [] });
+  });
 });
 
 describe('mô phỏng: giải thích chi tiết (Linh 02/12)', () => {

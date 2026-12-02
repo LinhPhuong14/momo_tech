@@ -90,15 +90,33 @@ function moneyIn(n: string): number | null {
   return v > 0 ? v : null;
 }
 
+/** Lời nhờ giải thích kết quả đang xem. */
+const EXPLAIN = /\b(giai thich|chi tiet|tai sao|vi sao|sao lai|la sao|nghia la (gi|sao)|cach tinh|tinh the nao|tinh sao|dua vao dau|dua tren gi|co chac|dung khong|hieu sao|y la gi|the nghia la|noi ro|cu the hon|ro hon)\b/;
+/** Từ để hỏi và tiểu từ hỏi cuối câu ("có vượt không", "đã hết chưa"). */
+const ASK = /\b(bao nhieu|the nao|ra sao|nhu nao|thi sao|la gi|lam gi|o dau|tu dau|khi nao|bao gio|ngay nao|muc nao|cai nao|cho nao|may (ngay|lan|muc|tuan)|co phai|duoc khong|co nen|nen (khong|ko))\b|\b(khong|ko|chua|nhi)\s*$/;
+/** Động từ đổi nhịp chi hay thêm khoản: dấu hiệu của một lệnh tính thử. */
+const CHANGE_VERB = /\b(bot|giam|cat|tang|them|mua|chi them|khong chi|nhin|de danh|tiet kiem|dat|doi|nang|ha|chuyen|nhe tay|cat han|bo han)\b/;
+const HYPOTHETICAL = /\b(neu|gia su|gia nhu|lo nhu|thu xem|tinh thu)\b/;
+
 /**
- * Câu hỏi giải thích về kết quả đang xem, không mô tả thay đổi chi tiêu (Linh 02/12: đừng sinh kịch bản cho mọi câu).
- * Có số tiền, phần trăm hoặc động từ thay đổi (bớt, tăng, mua, để dành…) thì vẫn là kịch bản.
+ * Câu hỏi về kết quả đang xem, không phải lệnh tính thử (Linh 02/12: đừng sinh kịch bản cho mọi câu; QC 02/12: tách
+ * lệnh tính thử khỏi câu hỏi chung). Màn Mô phỏng trả lời câu hỏi bằng phần giải thích số đang xem.
+ * - Không có dấu hỏi, từ để hỏi hay lời nhờ giải thích → lệnh ("bớt ăn uống 20%", "cuối tuần nhẹ tay", "mua giày 500k").
+ * - Có dấu hỏi mà vẫn nêu thay đổi cụ thể (động từ thay đổi kèm số, hoặc "nếu/giả sử") → vẫn là lệnh
+ *   ("bớt ăn uống 20% thì sao?", "nếu bớt trà sữa thì sao", "để dành 1 triệu được không?").
+ * - Còn lại là câu hỏi: "cuối tháng còn bao nhiêu?", "mục nào đang vượt", "số 3 triệu này lấy ở đâu?", "có nên bớt ăn uống không?".
  */
-const QUESTION = /\b(giai thich|chi tiet|tai sao|vi sao|sao lai|la sao|nghia la (gi|sao)|cach tinh|tinh the nao|tinh sao|dua vao dau|dua tren gi|co chac|dung khong|hieu sao|y la gi|the nghia la|noi ro|cu the hon|ro hon)\b/;
-const CHANGE = /\b(bot|giam|cat|tang|them|mua|chi them|khong chi|nhin|de danh|tiet kiem|dat|doi|nang|ha|chuyen|cuoi tuan|moi tuan)\b|\d/;
-export function isExplainQuestion(text: string): boolean {
+export function isSimQuestion(text: string): boolean {
   const n = normalizeVN(text);
-  return QUESTION.test(n) && !CHANGE.test(n);
+  const asks = EXPLAIN.test(n) || ASK.test(n.replace(/[?!.…\s]+$/, '')) || /\?\s*$/.test(text);
+  if (!asks) return false;
+  return !(CHANGE_VERB.test(n) && (/\d/.test(n) || HYPOTHETICAL.test(n)));
+}
+
+/** Câu có nhắc một thay đổi (động từ thay đổi hoặc con số): đọc không ra kịch bản thì nên hỏi lại cho rõ, không coi là câu hỏi. */
+export function mentionsChange(text: string): boolean {
+  const n = normalizeVN(text);
+  return CHANGE_VERB.test(n) || /\d/.test(n) || /\b(cuoi tuan|moi tuan|nhin chi)\b/.test(n);
 }
 
 export function parseScenarioRules(text: string, c: ScenarioContext): SimScenario {

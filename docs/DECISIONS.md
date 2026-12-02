@@ -330,3 +330,9 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 - **Phương án:** trong chat, câu giả định đổi nhịp chi theo phần trăm ("nếu bớt ăn uống 36,5% thì sao", "giảm chi tiêu 20% thì cuối tháng thế nào", "cuối tuần bớt 30% thì sao") chạy mô phỏng với kịch bản đó từ ngày mai và trả số trước và sau, kèm riêng mục được đổi. "Nếu giảm ngân sách ăn uống 36,5%" đổi phần trăm thành số tiền theo ngân sách hiện tại của mục (làm tròn 1.000đ) rồi tính thử như câu có số tiền.
   **Lý do:** trước đây câu thứ nhất trả dự báo như không đổi gì, câu về ngân sách trả trạng thái mục chi; người dùng thấy số không đổi dù đã nói giảm.
 - **Chưa làm:** lệnh đổi ngân sách thật theo phần trăm ("giảm ngân sách ăn uống 20%" không có "nếu") vẫn cần số tiền. Thẻ thay đổi trên màn Mô phỏng (web) còn làm tròn phần trăm về số nguyên khi hiển thị.
+
+## 2026-12-02 · Màn Mô phỏng tách lệnh tính thử khỏi câu hỏi
+
+- **Phương án:** `/api/simulate/parse` xếp câu là câu hỏi (`intent: 'question'`, màn Mô phỏng trả lời bằng phần giải thích số đang xem) khi câu có dấu hỏi, từ để hỏi ("bao nhiêu", "mục nào", "ở đâu", "là gì", "có… không") hoặc lời nhờ giải thích, trừ khi câu vẫn nêu một thay đổi cụ thể: động từ thay đổi kèm con số, hoặc "nếu / giả sử" ("bớt ăn uống 20% thì sao?", "để dành 1 triệu được không?"). Câu đọc không ra kịch bản mà cũng không nhắc thay đổi nào ("biểu đồ này") cũng trả như câu hỏi; câu có nhắc thay đổi mà chưa rõ ("ăn uống 20%") vẫn nhận lời nhờ nói rõ.
+  **Lý do:** QC 02/12: bộ nhận cũ chỉ bắt lời nhờ giải thích ("giải thích", "tại sao"), nên "cuối tháng còn bao nhiêu?", "mục nào đang vượt", "số 3 triệu này lấy ở đâu?" thành kịch bản rỗng và nhận "Mình chưa hiểu ý này"; câu có số như "sao lại vượt 300k" còn bị gửi cho model như một khoản định chi.
+- **Chưa làm:** câu hỏi được trả lời bằng cùng một đoạn giải thích số (đã chi, còn mấy ngày, từng mục so với ngân sách), chưa trả lời riêng từng câu; lệnh lọc biểu đồ theo mục ("chỉ xem ăn uống") chưa có.

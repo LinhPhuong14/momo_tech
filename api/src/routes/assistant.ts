@@ -30,7 +30,7 @@ import { forecastCategories, paceAlert, periodState, pickInsight } from '../serv
 import { buildBudgetProposal } from '../services/budgetProposal';
 import { simulateSpend } from '../services/simulate';
 import { buildSimModel, projectBudgets, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
-import { describeScenario, isEmptyScenario, isExplainQuestion, parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
+import { describeScenario, isEmptyScenario, isSimQuestion, mentionsChange, parseScenarioRules, sanitizeScenario, type ScenarioContext } from '../services/scenarioParse';
 import { explainScenario, parseScenarioLlm } from '../llm/scenario';
 import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
@@ -215,14 +215,14 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
       first: b.target === 'next' ? cycle.start(key) : addDays(today, 1),
       end: cycle.end(key),
     };
-    if (isExplainQuestion(b.text)) {
-      const body: ScenarioParseResponse = { scenario: {}, understood: [], source: 'rule', intent: 'question' };
-      return res.json(body);
-    }
+    const question: ScenarioParseResponse = { scenario: {}, understood: [], source: 'rule', intent: 'question' };
+    if (isSimQuestion(b.text)) return res.json(question);
     const fromLlm = await parseScenarioLlm(d.llm, b.text, sc);
     const llmScen = fromLlm ? sanitizeScenario(fromLlm, sc) : null;
     const useLlm = llmScen !== null && !isEmptyScenario(llmScen);
     const scenario = useLlm ? llmScen : sanitizeScenario(parseScenarioRules(b.text, sc), sc);
+    // Không đọc ra thay đổi nào và câu cũng không nhắc thay đổi ("biểu đồ này", "tháng sau thì"): trả lời như câu hỏi
+    if (isEmptyScenario(scenario) && !mentionsChange(b.text)) return res.json(question);
     const body: ScenarioParseResponse = { scenario, understood: describeScenario(scenario, sc), source: useLlm ? 'llm' : 'rule', intent: 'scenario' };
     res.json(body);
   });
