@@ -1,4 +1,4 @@
-import { formatVND, isFixedCost, type RecommendationCard } from '@app/shared';
+import { compensationDonors, formatVND, type RecommendationCard } from '@app/shared';
 import { normalizeVN } from '../lib/text';
 import { recommend } from '../services/recommendation';
 import type { FinanceContext } from './context';
@@ -28,23 +28,18 @@ export interface ShoppingPlan {
 }
 
 /**
- * Phần một mục chi bớt được mà vẫn đủ cho các ngày còn lại theo nhịp chi từ đầu tháng của chính mục đó (không rút cạn
- * Ăn uống để mua một món đồ).
- */
-function spare(ctx: FinanceContext, c: Category): number {
-  const elapsed = Math.max(1, ctx.periodDays - ctx.daysLeft + 1);
-  const keep = Math.ceil(((c.spent / elapsed) * ctx.daysLeft) / 1000) * 1000;
-  return Math.max(0, floor1k((c.remaining ?? 0) - keep));
-}
-
-/**
- * Mục bù phần vượt, cùng thứ tự với gợi ý bù của Ví (`suggestReallocation`): mục dự phòng trước, không lấy mục ưu tiên
- * cao khi còn nguồn khác, rồi mục còn dư nhiều nhất. Chỉ nhận mục bớt được ít nhất `need` (xem `spare`).
+ * Mục bù phần vượt: cùng luật bù với màn Mô phỏng và lời giải thích kịch bản (`compensationDonors` trong shared): mục dự phòng
+ * trước, không lấy mục ưu tiên cao khi còn nguồn khác, rồi mục còn dư nhiều nhất; mỗi mục chỉ bớt phần dư sau khi chừa đủ cho
+ * các ngày còn lại theo nhịp chi từ đầu tháng của chính mục đó (không rút cạn Ăn uống để mua một món đồ).
+ * Chỉ nhận mục bớt được ít nhất `need`.
  */
 function donorFor(ctx: FinanceContext, key: string, need = 0): Category | null {
-  const room = ctx.categories.filter((c) => c.key !== key && !isFixedCost(c.key) && c.remaining !== null && spare(ctx, c) > 0 && spare(ctx, c) >= need);
-  const preferred = room.filter((c) => c.priority < 3);
-  return (preferred.length > 0 ? preferred : room).sort((a, b) => a.priority - b.priority || b.remaining! - a.remaining!)[0] ?? null;
+  const elapsed = Math.max(1, ctx.periodDays - ctx.daysLeft + 1);
+  const rows = ctx.categories
+    .filter((c) => c.key !== key && c.remaining !== null)
+    .map((c) => ({ label: c.label, key: c.key, limit: c.limit, priority: c.priority, projected: c.spent + Math.ceil(((c.spent / elapsed) * ctx.daysLeft) / 1000) * 1000 }));
+  const d = compensationDonors(rows).find((x) => x.room >= need);
+  return d ? (ctx.categories.find((c) => c.key === d.key) ?? null) : null;
 }
 
 /** Cách bù `need`: chuyển từ mục còn dư đủ, hoặc đợi tháng mới. */

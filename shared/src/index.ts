@@ -6,3 +6,4 @@ export * from './speech';
 export * from './vietqr';
 export * from './sim';
 export * from './txChange';
+export * from './compensation';

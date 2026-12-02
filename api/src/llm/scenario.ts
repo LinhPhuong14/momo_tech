@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { formatVND, type ScenarioExplainRequest, type SimScenario } from '@app/shared';
+import { compensationPlan, formatVND, type CompensationPlan, type ScenarioExplainRequest, type SimScenario } from '@app/shared';
 import { outputViolation } from '../agent/policy';
 import { percentsIn } from '../lib/percent';
 import type { ScenarioContext } from '../services/scenarioParse';
@@ -53,40 +53,59 @@ Chỉ ghi các trường câu nói thật sự nhắc tới:
   }
 }
 
-const pct = (p: number) => `${Math.round(p * 100)}%`;
 
 /** Câu nhận xét mẫu, ghép từ số đã tính (luôn đúng, dùng khi model lỗi). */
 /** Phần chi tiết: đã chi, còn mấy ngày, từng mục so với hạn mức, mục kéo vượt nhiều nhất. */
 function detailLines(d: NonNullable<ScenarioExplainRequest['detail']>): string[] {
-  const out = [`Từ đầu tháng tới nay bạn đã chi ${formatVND(d.spent_so_far)}, còn ${d.days_left} ngày nữa hết tháng.`];
+  const out = [`Từ đầu tháng tới nay bạn đã tiêu ${formatVND(d.spent_so_far)}, còn ${d.days_left} ngày nữa hết tháng.`];
   const rows = d.categories.filter((c) => c.limit !== null && c.limit > 0);
-  const over = rows.filter((c) => c.projected > c.limit!).sort((a, b) => b.projected - b.limit! - (a.projected - a.limit!));
   const fine = rows.filter((c) => c.projected <= c.limit!);
-  if (over.length > 0) out.push(`Mục dự kiến vượt: ${over.map((c) => `${c.label} chi ${formatVND(c.projected)} trên ${formatVND(c.limit!)} (vượt ${formatVND(c.projected - c.limit!)})`).join('; ')}.`);
-  if (fine.length > 0) out.push(`Mục vẫn trong ngân sách: ${fine.map((c) => `${c.label} ${formatVND(c.projected)} trên ${formatVND(c.limit!)}`).join('; ')}.`);
-  if (over[0]) out.push(`Muốn hết vượt, bạn bớt ở ${over[0].label} trước vì mục này lố nhiều nhất.`);
+  if (fine.length > 0) out.push(`Mục vẫn đủ tiền: ${fine.map((c) => `${c.label} tiêu ${formatVND(c.projected)} trong ${formatVND(c.limit!)}`).join('; ')}.`);
   return out;
 }
 
+const list = (xs: { label: string; amount: number }[]) =>
+  xs.map((x) => `${formatVND(x.amount)} ở ${x.label}`).reduce((a, b, i, all) => (i === 0 ? b : i === all.length - 1 ? `${a} và ${b}` : `${a}, ${b}`), '');
+
+/** Câu bù phần vượt: mục nào vượt bao nhiêu, bớt ở đâu bao nhiêu. */
+function compensationLines(plan: CompensationPlan, added: boolean): string[] {
+  const fallback = added ? 'nên bạn thử giảm chính khoản vừa thêm.' : `nên những ngày tới bạn tiêu ít lại ở ${plan.over[0]?.label ?? 'mục vượt'}.`;
+  if (plan.over.length === 0) return [];
+  const out = [`${plan.over.map((o) => `${o.label} sẽ vượt ${formatVND(o.amount)}`).join(', ')}.`];
+  if (plan.cuts.length > 0) {
+    out.push(`Để không vượt, bạn tiêu bớt ${list(plan.cuts)}.`);
+    if (plan.shortfall > 0) out.push(`Bớt như vậy vẫn còn thiếu ${formatVND(plan.shortfall)}, ${fallback}`);
+  } else out.push(`Các mục khác không còn dư để bù, ${fallback}`);
+  return out;
+}
+
+/** Danh sách mục để tính cách bù: categories của kịch bản, không có thì lấy từ detail. */
+const planOf = (r: ScenarioExplainRequest): CompensationPlan | null => {
+  const cats = r.categories ?? r.detail?.categories;
+  return cats && cats.length > 0 ? compensationPlan(cats) : null;
+};
+
+/**
+ * Câu nhận xét kịch bản, viết cho người không rành tài chính (Linh 02/12: "học sinh 15 tuổi đọc cũng hiểu"): câu ngắn, có số,
+ * không nói xác suất hay "khả năng". Nếu kịch bản làm một mục vượt, nói mục nào nên bớt và bớt bao nhiêu.
+ */
 export function explainDraft(r: ScenarioExplainRequest): string {
   const parts: string[] = [];
-  const what = r.changes.length ? `Với kịch bản ${r.changes.slice(0, 3).join(', ')}` : 'Với nhịp chi hiện tại';
+  const what = r.changes.length ? `Nếu làm theo thay đổi bạn chọn (${r.changes.slice(0, 3).join(', ')})` : 'Nếu bạn tiêu như hiện tại';
+  parts.push(`${what}, tới cuối tháng bạn sẽ tiêu tổng cộng ${formatVND(r.scenario.projected)}.`);
   const b = r.scenario.endBalance;
   const b0 = r.base.endBalance;
   if (b !== null) {
-    const now = b >= 0 ? `cuối tháng bạn còn ${formatVND(b)}` : `cuối tháng bạn vượt ${formatVND(-b)}`;
-    const diff = b0 !== null ? b - b0 : 0;
-    // Nói theo số dư cuối kỳ: tốt hơn là "dư thêm", tệ hơn là "hụt thêm" (tránh "vượt X, ít hơn Y" dễ hiểu ngược).
-    parts.push(`${what}, ${now}${diff > 0 ? `, dư thêm ${formatVND(diff)} so với giữ nhịp cũ` : diff < 0 ? `, hụt thêm ${formatVND(-diff)} so với giữ nhịp cũ` : ''}.`);
-  } else parts.push(`${what}, bạn dự kiến chi ${formatVND(r.scenario.projected)} tới cuối tháng.`);
-  const o0 = r.base.overProb;
-  const o1 = r.scenario.overProb;
-  if (o0 !== null && o1 !== null && pct(o0) !== pct(o1))
-    parts.push(o1 < o0 ? `Khả năng vượt ngân sách giảm từ ${pct(o0)} xuống ${pct(o1)}.` : `Khả năng vượt ngân sách tăng từ ${pct(o0)} lên ${pct(o1)}.`);
-  else if (o1 !== null) parts.push(`Khả năng vượt ngân sách là ${pct(o1)}.`);
+    parts.push(b >= 0 ? `Như vậy bạn vẫn còn dư ${formatVND(b)} so với ngân sách.` : `Như vậy bạn tiêu quá ngân sách ${formatVND(-b)}.`);
+    const diff = b0 !== null && r.changes.length ? b - b0 : 0;
+    if (diff > 0) parts.push(`So với tiêu như bây giờ, bạn giữ lại được thêm ${formatVND(diff)}.`);
+    else if (diff < 0) parts.push(`So với tiêu như bây giờ, bạn tiêu nhiều hơn ${formatVND(-diff)}.`);
+  }
   const g = r.scenario.goal;
-  if (g) parts.push(g.cutPerDay > 0 ? `Để dành ${formatVND(g.target)} có khả năng đạt ${pct(g.reachProb)}, cần bớt ${formatVND(g.cutPerDay)} mỗi ngày.` : `Mục tiêu để dành ${formatVND(g.target)} có khả năng đạt ${pct(g.reachProb)}.`);
+  if (g) parts.push(g.cutPerDay > 0 ? `Muốn để dành ${formatVND(g.target)}, mỗi ngày bạn cần tiêu ít hơn ${formatVND(g.cutPerDay)}.` : `Giữ như vậy là đủ để dành ${formatVND(g.target)}.`);
   if (r.detail) parts.push(...detailLines(r.detail));
+  const plan = planOf(r);
+  if (plan) parts.push(...compensationLines(plan, r.changes.length > 0));
   return parts.join(' ');
 }
 
@@ -98,6 +117,8 @@ function amountsOf(r: ScenarioExplainRequest): number[] {
     xs.push(r.detail.spent_so_far, r.detail.days_left);
     for (const c of r.detail.categories) xs.push(c.projected, c.limit ?? 0, Math.abs(c.projected - (c.limit ?? 0)));
   }
+  const plan = planOf(r);
+  if (plan) xs.push(...plan.over.map((o) => o.amount), ...plan.cuts.map((c) => c.amount), plan.shortfall);
   // Số tiền nằm trong mô tả thay đổi (khoản sắp chi, hạn mức, để dành).
   for (const c of r.changes) for (const m of c.matchAll(/(\d{1,3}(?:\.\d{3})+)đ/g)) xs.push(Number(m[1]!.replace(/\./g, '')));
   return xs.filter((x) => x > 0);
@@ -105,10 +126,7 @@ function amountsOf(r: ScenarioExplainRequest): number[] {
 
 function percentsOf(r: ScenarioExplainRequest): Set<number> {
   const s = new Set<number>();
-  for (const x of [r.base, r.scenario]) {
-    if (x.overProb !== null) s.add(Math.round(x.overProb * 100));
-    if (x.goal) s.add(Math.round(x.goal.reachProb * 100));
-  }
+  // Chỉ phần trăm người dùng đặt trong thay đổi; câu nhận xét không nói xác suất (Linh 02/12)
   // Phần trăm có thập phân ("Ăn uống −36,5%"): đọc đủ số, không chỉ phần sau dấu phẩy
   for (const c of r.changes) for (const v of percentsIn(c)) s.add(v);
   return s;
@@ -127,9 +145,10 @@ export async function explainScenario(llm: LlmGateway, r: ScenarioExplainRequest
       llm.complete({
         tag: 'scenario-explain',
         tier: 'fast',
-        system: `Bạn là Ví, trợ lý ngân sách. Viết lại đoạn nhận xét kịch bản chi tiêu thành 2 câu ngắn, thân thiện, xưng "bạn":
-- Giữ nguyên mọi số tiền và phần trăm trong đoạn gốc, không thêm số mới.
-- Câu thứ hai là một gợi ý hành động cụ thể dựa trên các thay đổi (vd chọn ngày mua, nhịn món nào), không có số.
+        system: `Bạn là Ví, trợ lý ngân sách, xưng "mình", gọi "bạn". Viết lại đoạn nhận xét kịch bản chi tiêu sao cho một học sinh 15 tuổi đọc là hiểu:
+- Câu ngắn, từ thường ngày, không thuật ngữ tài chính. Không nói xác suất, "khả năng", "rủi ro" hay phần trăm rủi ro.
+- Giữ nguyên mọi số tiền và phần trăm trong đoạn gốc, không thêm số mới, không bỏ câu bớt mục nào bao nhiêu.
+- Tối đa 4 câu. Câu cuối là việc nên làm.
 - Tiếng Việt, không emoji, không dấu ngoặc kép. Chỉ trả về đoạn đã viết.`,
         messages: [{ role: 'user', content: draft }],
         maxTokens: 160,
@@ -139,8 +158,10 @@ export async function explainScenario(llm: LlmGateway, r: ScenarioExplainRequest
       new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs)),
     ]);
     const text = res.text.replace(/[*#`"“”]/g, '').replace(/\s+/g, ' ').trim();
-    if (!text || text.length > 320) return { text: draft, source: 'template' };
+    if (!text || text.length > 480) return { text: draft, source: 'template' };
     const okPct = percentsIn(text).every((v) => percentsOf(r).has(v));
+    // Không nói xác suất (Linh 02/12): model lỡ viết "khả năng vượt 8%" thì dùng câu mẫu
+    if (/khả năng|xác suất|rủi ro/i.test(text)) return { text: draft, source: 'template' };
     if (!okPct || !checkNumbers(text, amountsOf(r)).ok || outputViolation(text, []) !== null) return { text: draft, source: 'template' };
     if (cache.size > 300) cache.clear();
     cache.set(draft, text);

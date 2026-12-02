@@ -19,7 +19,8 @@ import { classifyHeuristic, classifyIntent, isQuickReply } from '../llm/intent';
 import { LIMIT_REPLY, OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { buildFinanceContext, type FinanceContext } from './context';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { parseMoney } from '../lib/money';
 import { normalizeVN } from '../lib/text';
 import { normalizeSpokenMoney } from '../services/spokenAmount';
 import {
@@ -68,6 +69,8 @@ import {
   planMemoryCommand,
   sealMemory,
   StaleMemoryError,
+  hasSensitiveData,
+  SENSITIVE_REPLY,
 } from '../services/memory';
 import { challengeAsk, challengeReply } from './challengeReply';
 import { mealPlanReply, mentionsMealPlan } from './mealPlanReply';
@@ -110,6 +113,47 @@ type ChatResult = Pick<
   debug: Record<string, unknown>;
 };
 
+/**
+ * Mỗi thẻ đề xuất (đổi ngân sách, ghi/sửa/xoá khoản chi, ghi nhớ) chỉ được xử lý một lần: lần bấm đầu (xác nhận hay huỷ)
+ * chiếm một khoá trong bảng chống ghi trùng; lần sau với cùng mã bị từ chối. Trước đây mã là token ký không trạng thái nên
+ * "huỷ" rồi "xác nhận" cùng mã vẫn áp dụng (QC 02/12 vòng 2, bảo mật A). Khoá giữ 24 giờ, thẻ hết hạn sau 15 phút.
+ */
+type ProposalOutcome = { status: 'applied' | 'cancelled' | 'expired'; reason: 'expired' | 'stale' | 'invalid' | null; reply: string };
+const PROPOSAL_DONE_REPLY = {
+  cancelled: 'Thẻ này bạn đã huỷ rồi nên mình không áp dụng nữa. Muốn đổi thì nhắn lại cho mình nhé.',
+  applied: 'Thẻ này đã được áp dụng rồi. Muốn hoàn lại thì nhắn cho mình, ví dụ "xoá khoản vừa ghi".',
+  busy: 'Thẻ này đang được xử lý, bạn chờ một chút nhé.',
+};
+async function onceForProposal<T extends ProposalOutcome>(
+  repo: Repo,
+  userId: string,
+  proposalId: string,
+  action: 'confirm' | 'cancel',
+  run: () => Promise<T>,
+): Promise<T | ProposalOutcome> {
+  const key = `proposal:${createHash('sha256').update(proposalId).digest('base64url')}`;
+  const claim = await repo.claimIdempotency({ userId, key, route: 'chat-proposal', requestHash: action });
+  if (claim.state === 'existing') {
+    const prev = (claim.row.response as { status?: string } | null)?.status;
+    if (prev === 'cancelled' && action === 'cancel') return { status: 'cancelled', reason: null, reply: CANCELLED_REPLY };
+    if (prev === 'cancelled') return { status: 'expired', reason: 'expired', reply: PROPOSAL_DONE_REPLY.cancelled };
+    if (prev === 'applied' && action === 'cancel') return { status: 'expired', reason: 'stale', reply: PROPOSAL_DONE_REPLY.applied };
+    // Xác nhận lại thẻ đã áp dụng: để bước áp dụng tự báo đúng lý do ("đã được lưu rồi", "vừa được sửa ở nơi khác")
+    if (prev === 'applied' || prev === 'stale') return run();
+    return { status: 'expired', reason: 'stale', reply: PROPOSAL_DONE_REPLY.busy };
+  }
+  try {
+    const out = await run();
+    // Mã sai, hết hạn hay chỉnh sửa trên thẻ không hợp lệ: chưa có gì được xử lý nên không giữ khoá
+    if (out.status === 'expired' && (out.reason === 'expired' || out.reason === 'invalid')) await repo.releaseIdempotency(userId, key);
+    else await repo.completeIdempotency(userId, key, 200, { status: out.status === 'expired' ? 'stale' : out.status });
+    return out;
+  } catch (err) {
+    await repo.releaseIdempotency(userId, key);
+    throw err;
+  }
+}
+
 export interface BudgetChangeOutcome {
   status: BudgetChangeStatus;
   /** expired: mã sai / hết hạn / của user khác; stale: hạn mức đổi ở nơi khác, đã xác nhận rồi, hoặc đã sang kỳ mới. */
@@ -129,13 +173,15 @@ export async function resolveBudgetChange(
 ): Promise<BudgetChangeOutcome> {
   const change = openProposal(proposalSecret(deps), userId, proposalId);
   if (!change) return { status: 'expired', reason: 'expired', reply: EXPIRED_REPLY };
-  if (action === 'cancel') return { status: 'cancelled', reason: null, reply: CANCELLED_REPLY };
-  try {
-    return { status: 'applied', reason: null, reply: await applyBudgetChange(deps.repo, userId, change) };
-  } catch (err) {
-    if (err instanceof StaleProposalError) return { status: 'expired', reason: 'stale', reply: STALE_REPLY };
-    throw err;
-  }
+  return (await onceForProposal(deps.repo, userId, proposalId, action, async (): Promise<BudgetChangeOutcome> => {
+    if (action === 'cancel') return { status: 'cancelled', reason: null, reply: CANCELLED_REPLY };
+    try {
+      return { status: 'applied', reason: null, reply: await applyBudgetChange(deps.repo, userId, change) };
+    } catch (err) {
+      if (err instanceof StaleProposalError) return { status: 'expired', reason: 'stale', reply: STALE_REPLY };
+      throw err;
+    }
+  })) as BudgetChangeOutcome;
 }
 
 export interface TxChangeOutcome {
@@ -163,15 +209,17 @@ export async function resolveTxChange(
 ): Promise<TxChangeOutcome> {
   const sealed = openTx(proposalSecret(deps), userId, proposalId);
   if (!sealed) return { status: 'expired', reason: 'expired', reply: TX_EXPIRED_REPLY };
-  if (action === 'cancel') return { status: 'cancelled', reason: null, reply: txCancelledReply(sealed.kind) };
-  try {
-    const r = await applyTxChange(deps.repo, userId, sealed, edits);
-    return { status: 'applied', reason: null, reply: r.reply, transactionIds: r.transactionIds, alerts: r.alerts, undoId: sealTxUndo(proposalSecret(deps), userId, r.undo) };
-  } catch (err) {
-    if (err instanceof StaleTxError) return { status: 'expired', reason: 'stale', staleReason: err.reason, reply: TX_STALE_REPLY[err.reason] };
-    if (err instanceof TxChangeError) return { status: 'expired', reason: 'invalid', reply: err.message };
-    throw err;
-  }
+  return (await onceForProposal(deps.repo, userId, proposalId, action, async (): Promise<TxChangeOutcome> => {
+    if (action === 'cancel') return { status: 'cancelled', reason: null, reply: txCancelledReply(sealed.kind) };
+    try {
+      const r = await applyTxChange(deps.repo, userId, sealed, edits);
+      return { status: 'applied', reason: null, reply: r.reply, transactionIds: r.transactionIds, alerts: r.alerts, undoId: sealTxUndo(proposalSecret(deps), userId, r.undo) };
+    } catch (err) {
+      if (err instanceof StaleTxError) return { status: 'expired', reason: 'stale', staleReason: err.reason, reply: TX_STALE_REPLY[err.reason] };
+      if (err instanceof TxChangeError) return { status: 'expired', reason: 'invalid', reply: err.message };
+      throw err;
+    }
+  })) as TxChangeOutcome;
 }
 
 export interface TxUndoOutcome {
@@ -211,17 +259,21 @@ export async function resolveMemoryChange(
 ): Promise<MemoryChangeOutcome> {
   const sealed = openMemory(proposalSecret(deps), userId, proposalId);
   if (!sealed) return { status: 'expired', reason: 'expired', reply: MEMORY_EXPIRED_REPLY };
-  if (action === 'cancel') return { status: 'cancelled', reason: null, reply: memoryCancelledReply(sealed.kind) };
-  try {
-    return { status: 'applied', reason: null, reply: await applyMemoryChange(deps.repo, userId, sealed) };
-  } catch (err) {
-    if (err instanceof StaleMemoryError) return { status: 'expired', reason: 'stale', reply: MEMORY_STALE_REPLY[err.reason] };
-    throw err;
-  }
+  return (await onceForProposal(deps.repo, userId, proposalId, action, async (): Promise<MemoryChangeOutcome> => {
+    if (action === 'cancel') return { status: 'cancelled', reason: null, reply: memoryCancelledReply(sealed.kind) };
+    try {
+      return { status: 'applied', reason: null, reply: await applyMemoryChange(deps.repo, userId, sealed) };
+    } catch (err) {
+      if (err instanceof StaleMemoryError) return { status: 'expired', reason: 'stale', reply: MEMORY_STALE_REPLY[err.reason] };
+      throw err;
+    }
+  })) as MemoryChangeOutcome;
 }
 
 /** "xoá giùm khoản đó", "bỏ khoản vừa rồi", "huỷ cái đó đi": nói về khoản vừa đề xuất. */
 const DROP_PENDING = /\b(xoa|bo|huy|khong ghi|dung ghi)\b.{0,25}\b(do|vua roi|vua xong|vua nay|nay|kia|luon|di)\b|^(xoa|bo|huy)( di| luon| giup| gium| dum)*$/;
+/** Đặt / đổi mức chi mỗi ngày (mục tiêu của chuỗi ngày). */
+const DAILY_GOAL_SET = /\b(dat|doi|sua|chinh|tang|giam|nang|ha)\b.{0,20}\b(muc tieu|muc chi)\b.{0,20}\b(moi ngay|hang ngay|mot ngay|ngay)\b/;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "khoản "Ăn phở" 50.000đ" hoặc "khoản Ăn uống 45.000đ" (mô tả trống), "2 khoản 95.000đ" khi thẻ có nhiều khoản. */
@@ -401,7 +453,19 @@ export async function handleChat(
     // "sửa thành 40k", "nhầm, 45k mới đúng" khi thẻ ghi một khoản còn chờ Lưu: sửa chính thẻ đó (QC 02/12 P0 #7)
     const amend =
       pendingAdd?.kind === 'add' && pendingAdd.items.length === 1 && !/\b(hom qua|hom kia|tuan truoc|thang truoc)\b/.test(normalizeVN(message)) ? amendAmountOf(message) : null;
-    if (amend !== null && amend !== pendingAdd!.items[0]![0]) {
+    if (hasSensitiveData(message)) {
+      // Số thẻ, số tài khoản, mã OTP… không bao giờ đi vào ghi chi, ghi nhớ hay model (QC 02/12 vòng 2 P0 #3)
+      out = { reply: SENSITIVE_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'sensitive', usedLlm: false } };
+    } else if (DAILY_GOAL_SET.test(normalizeVN(message))) {
+      // "đặt mục tiêu chi mỗi ngày 100k" (QC 02/12 vòng 2 P0 #2): là mức chi mỗi ngày của chuỗi ngày, không phải khoản chi
+      const said = parseMoney(message);
+      out = {
+        reply: `Mức chi mỗi ngày bạn đặt ở màn Thử thách tuần, nút "Sửa mức chi hôm nay"${said ? `, nhập ${formatVND(said)}` : ''}. Mình chưa đổi được mức này trong chat. Muốn quay về mức Ví tự tính thì bấm "Dùng mức tự tính".`,
+        intent: 'financial_query',
+        recommendation_cards: null,
+        debug: { mode: 'fast', route: 'daily_goal_howto', usedLlm: false },
+      };
+    } else if (amend !== null && amend !== pendingAdd!.items[0]![0]) {
       const plan = amendPendingAdd(pendingAdd!, amend, ctx);
       out = { reply: plan.reply, intent: 'financial_query', recommendation_cards: null, tx_change: plan.proposal, debug: { mode: 'fast', route: 'tx_amend_pending', usedLlm: false } };
       pendingNote = null;

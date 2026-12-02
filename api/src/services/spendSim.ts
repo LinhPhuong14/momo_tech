@@ -240,7 +240,7 @@ export function buildSimModel(i: SpendSimInput): SimModel {
     source: useHistory ? 'history' : 'default',
     historyDays: activeDays,
     seed: hash(`${i.userId}|${today}|${key}`),
-    categories: i.budgets.map((b) => ({ key: b.key, label: b.label, icon: b.icon, limit: b.limit, fixed: isFixedCost(b.key) })),
+    categories: i.budgets.map((b) => ({ key: b.key, label: b.label, icon: b.icon, limit: b.limit, fixed: isFixedCost(b.key), priority: b.priority })),
     past: past.map((d) => ({ date: d.date, weekday: d.weekday, byCat: toObj(d.byCat) })),
     future,
     hist: useHistory ? histUsed.map((h) => toObj(h.byCat)) : [],

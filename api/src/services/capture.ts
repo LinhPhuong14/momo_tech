@@ -188,6 +188,12 @@ export async function parseDeterministic(text: string, env: CaptureEnv, notes: s
   const items: ParsedTransaction[] = [];
   let lastDate: string | null = null;
   for (const seg of splitSegments(text).slice(0, MAX_ITEMS * 2)) {
+    // Quá mức một lần ghi ("2 tỉ mua đất"): báo rõ, không rơi về đọc số trần thành 2.000đ (QC 02/12 vòng 2 P0 #1)
+    const huge = extractMoneyAmounts(seg).find((v) => v > MAX_AMOUNT);
+    if (huge) {
+      notes.push(`${formatVND(huge)} lớn hơn mức Ví ghi được cho một khoản (${formatVND(MAX_AMOUNT)}). Bạn tách thành nhiều khoản nhỏ hơn rồi ghi lại nhé.`);
+      continue;
+    }
     const unit = segmentAmount(seg);
     const n = normalizeVN(seg);
     const date: string | null = parseDate(n, env.today) ?? lastDate;

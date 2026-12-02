@@ -112,6 +112,19 @@ export function cleanNote(raw: string): string {
 
 const SECRET = /\b(mat khau|password|passcode|otp|ma pin|so pin|cvv|cvc|so the|so tai khoan|stk|ma xac nhan|ma xac thuc|ma bi mat|tai khoan ngan hang)\b/;
 
+export const SENSITIVE_REPLY = 'Ví không lưu mật khẩu, mã OTP, số thẻ, số tài khoản hay email. Bạn giữ riêng những thông tin này nhé.';
+
+/**
+ * Câu chứa thông tin nhạy cảm (QC 02/12 vòng 2 P0 #3: "nhớ giúp số thẻ 4111 1111 1111 1111 cvv 123" bị soạn thành thẻ ghi
+ * 4.111đ): dãy từ 9 chữ số trở lên kể cả khi viết tách nhóm, hoặc từ nhạy cảm (cvv, OTP, mật khẩu, số thẻ…) đi kèm chữ số.
+ * Số tiền viết có dấu chấm ("500.000.000") không tính.
+ */
+export function hasSensitiveData(text: string): boolean {
+  const n = normalizeVN(text);
+  const digits = text.replace(/\d{1,3}(?:[.,]\d{3})+/g, '').replace(/(\d)[\s.-](?=\d)/g, '$1');
+  return /\d{9,}/.test(digits) || (SECRET.test(n) && /\d/.test(text)) || /[\w.+-]+@[\w-]+\.[\w.]+/.test(text);
+}
+
 /** Lý do không nên nhớ câu này (thông tin nhạy cảm, chèn chỉ dẫn); null nếu được. */
 export function noteProblem(text: string): string | null {
   const n = normalizeVN(text);
@@ -119,7 +132,7 @@ export function noteProblem(text: string): string | null {
   // Dãy từ 9 chữ số (số tài khoản, số thẻ, số điện thoại) sau khi bỏ các số tiền viết có dấu chấm như 500.000.000
   const digits = text.replace(/\d{1,3}(?:[.,]\d{3})+/g, '').replace(/[\s.-]/g, '');
   if (SECRET.test(n) || /\d{9,}/.test(digits) || /[\w.+-]+@[\w-]+\.[\w.]+/.test(text)) {
-    return 'Ví không lưu mật khẩu, mã OTP, số thẻ, số tài khoản hay email. Bạn giữ riêng những thông tin này nhé.';
+    return SENSITIVE_REPLY;
   }
   return null;
 }

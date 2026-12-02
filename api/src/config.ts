@@ -31,6 +31,8 @@ const EnvSchema = z.object({
     .string()
     .default('false')
     .transform((v) => v === 'true'),
+  /** Số tin chat mỗi giờ cho một IP (/chat và /chat/stream). Mặc định 300 cho giai đoạn thử nội bộ (Linh 02/12; trước là 30). */
+  CHAT_RATE_PER_HOUR: z.coerce.number().int().min(1).max(100_000).default(300),
   /** Tổng thời gian tối đa cho vòng agent, để p95 /api/chat < 5s. */
   AGENT_DEADLINE_MS: z.coerce.number().int().min(500).default(4000),
   /** Số lượt gọi model tối đa trong một tin nhắn. */

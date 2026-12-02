@@ -81,9 +81,10 @@ import { classifyVoice } from '../services/voiceIntent';
 import { todayStreakTip } from '../chat/streakReply';
 import { LARGE_MIN, LARGE_WINDOW_DAYS, txVersion, unusualAmount } from '../services/txGuards';
 import { loadStreakInput } from '../services/dayAllocation';
+import { datesOf } from '../lib/timeRange';
 import { periodInfo } from '../services/period';
 import { buildAssistantRouter } from './assistant';
-import { autoGoal, computeStreak, nextMilestone, planReason, streakHistory, type StreakInput } from '../services/streak';
+import { autoGoal, computeStreak, nextMilestone, planReason, streakHistory, streakRecords, type StreakInput } from '../services/streak';
 
 export interface Deps {
   cfg: Config;
@@ -132,12 +133,14 @@ const MSG = {
 /** Hoàn tác chuyển hạn mức được trong ngần này sau khi áp dụng. */
 export const REALLOC_UNDO_MS = 30 * 60 * 1000;
 
+/** Bỏ ký tự điều khiển (NUL, xuống dòng ẩn, ký tự định dạng): Postgres từ chối NUL nên trước đây trả 500 (QC 02/12 vòng 2, B). */
+const noControl = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]/gu, '') : v);
 const TxBody = z.object({
   amount: Money,
   category: CategoryKeyZ,
-  merchant: z.string().trim().max(100, 'Tên nơi tối đa 100 ký tự').optional(),
+  merchant: z.preprocess(noControl, z.string().trim().max(100, 'Tên nơi tối đa 100 ký tự')).optional(),
   date: z.iso.date('Ngày không hợp lệ').optional(),
-  description: z.string().trim().max(200, 'Ghi chú tối đa 200 ký tự').optional(),
+  description: z.preprocess(noControl, z.string().trim().max(200, 'Ghi chú tối đa 200 ký tự')).optional(),
   suggested_category: CategoryKeyZ.optional(),
   /** Người dùng đã xác nhận khoản lớn bất thường (409 unusual_amount). */
   confirm_large: z.boolean().optional(),
@@ -606,7 +609,31 @@ export function buildRouter(d: Deps): Router {
     res.json(await streakSummary(userIdOf(res)));
   });
 
+  /** Lịch chuỗi ngày xem lùi tối đa 12 tháng ngân sách. */
+  const STREAK_MONTHS_BACK = 12;
   r.get('/streak/history', auth, async (req, res) => {
+    // ?month=YYYY-MM: một tháng ngân sách (theo ngày nhận lương) cho lịch chuỗi ngày chọn tháng (Linh 02/12); không có thì
+    // giữ kiểu cũ ?days=1..90 tính lùi từ hôm nay.
+    const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Tháng có dạng YYYY-MM').optional().parse(req.query.month);
+    if (month) {
+      const userId = userIdOf(res);
+      const today = todayVN();
+      const cycle = await cycleFor(userId);
+      const current = cycle.of(today);
+      const oldest = cycle.of(addDays(cycle.start(current), -STREAK_MONTHS_BACK * 31));
+      if (month > current || month < oldest) throw new HttpError(400, 'bad_month', `Chỉ xem được từ tháng ${oldest} tới tháng ${current}.`);
+      const start = cycle.start(month);
+      const end = cycle.end(month);
+      const to = end < today ? end : today;
+      const input = await loadStreakInput(d.repo, userId, today, cycle, { from: start, to });
+      const prev = cycle.of(addDays(start, -1));
+      const body: StreakHistoryResponse = {
+        days: streakRecords(input, datesOf({ from: start, to })),
+        period: { month, start, end, prev: prev >= oldest ? prev : null, next: month < current ? cycle.of(addDays(end, 1)) : null },
+      };
+      res.json(body);
+      return;
+    }
     const days = z.coerce.number().int().min(1).max(90).optional().parse(req.query.days) ?? 30;
     const body: StreakHistoryResponse = { days: streakHistory(await streakInput(userIdOf(res)), days) };
     res.json(body);
@@ -895,7 +922,7 @@ export function buildRouter(d: Deps): Router {
   // ───── Chat (US-04 + US-06) ─────
   const chatLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
-    limit: 30,
+    limit: d.cfg.CHAT_RATE_PER_HOUR,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     skip: () => process.env.NODE_ENV === 'test' || process.env.VITEST === 'true',
@@ -904,7 +931,7 @@ export function buildRouter(d: Deps): Router {
   /** Mã đề xuất: token ký (base64url.chữ ký); thẻ khoản chi có thêm tiền tố "tx." và dài hơn (chứa tối đa 10 khoản), thẻ ghi nhớ có "mem.". */
   const ProposalId = z.string().min(1).max(8000).regex(/^(?:tx\.|mem\.)?[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
   const ChatBody = z.object({
-    message: z.string().trim().min(1).max(500),
+    message: z.preprocess(noControl, z.string().trim().min(1).max(500)),
     session_id: z.string().min(1).max(100),
     pending_proposal_id: ProposalId.optional(),
     /** Câu đến từ micro: phân loại ý định trước khi định tuyến. */

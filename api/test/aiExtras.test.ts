@@ -87,22 +87,25 @@ describe('Ví nhận xét kịch bản', () => {
   };
   it('câu mẫu ghép đúng số', () => {
     const d = explainDraft(req);
-    expect(d).toContain('cuối tháng bạn còn 900.000đ, dư thêm 600.000đ so với giữ nhịp cũ');
-    expect(d).toContain('giảm từ 35% xuống 8%');
-    expect(d).toContain('72%');
+    expect(d).toContain('tới cuối tháng bạn sẽ tiêu tổng cộng 4.200.000đ');
+    expect(d).toContain('Như vậy bạn vẫn còn dư 900.000đ so với ngân sách');
+    expect(d).toContain('bạn giữ lại được thêm 600.000đ');
+    // Không nói xác suất (Linh 02/12)
+    expect(d).not.toMatch(/khả năng|%\s*$|8%|35%|72%/);
   });
-  it('đang vượt mà kịch bản làm vượt thêm: nói "hụt thêm", không nói "ít hơn"', () => {
+  it('đang vượt mà kịch bản làm vượt thêm: nói tiêu quá bao nhiêu và nhiều hơn bao nhiêu', () => {
     const d = explainDraft({
       base: { projected: 7_300_000, endBalance: -2_200_000, overProb: 1 },
       scenario: { projected: 9_300_000, endBalance: -4_200_000, overProb: 1 },
       changes: ['Mua sắm 2.000.000đ ngày 20/12'],
     });
-    expect(d).toContain('cuối tháng bạn vượt 4.200.000đ, hụt thêm 2.000.000đ so với giữ nhịp cũ');
+    expect(d).toContain('Như vậy bạn tiêu quá ngân sách 4.200.000đ');
+    expect(d).toContain('So với tiêu như bây giờ, bạn tiêu nhiều hơn 2.000.000đ');
     expect(d).not.toContain('ít hơn');
   });
   it('model giữ đúng số → dùng; thêm số lạ hoặc phần trăm lạ → về câu mẫu', async () => {
-    const ok = 'Bớt Ăn uống 20% giúp bạn còn 900.000đ cuối kỳ, khả năng vượt chỉ 8%. Thử nấu ăn ở nhà vài bữa trưa nhé.';
-    const { llm } = scripted([{ text: ok }, { text: 'Bạn còn 950.000đ cuối kỳ.' }, { text: 'Khả năng vượt chỉ 3%.' }]);
+    const ok = 'Bớt Ăn uống 20% thì cuối tháng bạn còn dư 900.000đ. Thử nấu ăn ở nhà vài bữa trưa nhé.';
+    const { llm } = scripted([{ text: ok }, { text: 'Bạn còn 950.000đ cuối tháng.' }, { text: 'Bớt 40% thì còn dư 900.000đ, khả năng vượt chỉ 3%.' }]);
     expect(await explainScenario(llm, req)).toEqual({ text: ok, source: 'llm' });
     const r2 = await explainScenario(llm, { ...req, changes: ['Ăn uống −30%'] });
     expect(r2.source).toBe('template');
@@ -110,9 +113,31 @@ describe('Ví nhận xét kịch bản', () => {
     expect(r3.source).toBe('template');
   });
   it('phần trăm có thập phân trong câu model viết vẫn khớp kịch bản', async () => {
-    const ok = 'Bớt Ăn uống 36,5% giúp bạn còn 900.000đ cuối kỳ, khả năng vượt chỉ 8%. Thử nấu ăn ở nhà vài bữa trưa nhé.';
+    const ok = 'Bớt Ăn uống 36,5% thì cuối tháng bạn còn dư 900.000đ. Thử nấu ăn ở nhà vài bữa trưa nhé.';
     const { llm } = scripted([{ text: ok }]);
     expect(await explainScenario(llm, { ...req, changes: ['Ăn uống −36,5%'] })).toEqual({ text: ok, source: 'llm' });
+  });
+});
+
+describe('Ví nhận xét kịch bản: cách bù khi một mục vượt (Linh 02/12)', () => {
+  const o = { projected: 6_560_000, endBalance: -260_000, overProb: 0.7 };
+  const cats = [
+    { label: 'Ăn uống', key: 'food', limit: 2_000_000, projected: 2_360_000 },
+    { label: 'Giải trí', key: 'entertainment', limit: 500_000, projected: 300_000 },
+    { label: 'Mua sắm', key: 'shopping', limit: 800_000, projected: 650_000 },
+    { label: 'Hóa đơn', key: 'bills', limit: 1_200_000, projected: 1_150_000 },
+  ];
+  it('nói mục vượt và bớt ở đâu bao nhiêu, mục dư nhiều trước, không lấy từ hóa đơn', () => {
+    const d = explainDraft({ base: { ...o, endBalance: 400_000 }, scenario: o, changes: ['Ăn uống +400.000đ'], categories: cats });
+    expect(d).toContain('Ăn uống sẽ vượt 360.000đ.');
+    expect(d).toContain('Để không vượt, bạn tiêu bớt 200.000đ ở Giải trí và 150.000đ ở Mua sắm.');
+    expect(d).toContain('vẫn còn thiếu 10.000đ, nên bạn thử giảm chính khoản vừa thêm.');
+    expect(d).not.toContain('Hóa đơn');
+  });
+  it('bù đủ thì không nói thiếu', () => {
+    const d = explainDraft({ base: o, scenario: o, changes: ['Ăn uống +100.000đ'], categories: [{ ...cats[0]!, projected: 2_100_000 }, cats[1]!] });
+    expect(d).toContain('Để không vượt, bạn tiêu bớt 100.000đ ở Giải trí.');
+    expect(d).not.toContain('thiếu');
   });
 });
 

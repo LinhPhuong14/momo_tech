@@ -18,7 +18,8 @@ export interface SimModel {
   historyDays: number;
   seed: number;
   /** Mọi danh mục của kỳ (cả chi cố định), hạn mức gốc. */
-  categories: { key: string; label: string; icon: string; limit: number | null; fixed: boolean }[];
+  /** priority: mức ưu tiên của mục (1 dự phòng đến 3 cao), dùng cho thứ tự bù phần vượt (compensationPlan). */
+  categories: { key: string; label: string; icon: string; limit: number | null; fixed: boolean; priority?: 1 | 2 | 3 }[];
   /** Ngày đã qua của kỳ (kỳ hiện tại): chi linh hoạt thực tế theo danh mục. */
   past: { date: string; weekday: number; byCat: Record<string, number> }[];
   /** Ngày tới: nhóm hồ sơ lịch sử để lấy mẫu, trọng số nhịp (mức chi thường gặp) và trọng số nhịp phổ biến. */
@@ -318,6 +319,7 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: 
         low: round1k(quantile(arr, 0.1)),
         high: round1k(quantile(arr, 0.9)),
         overProb: limit === null || limit <= 0 ? null : Math.round((arr.filter((v) => v > limit).length / runs) * 100) / 100,
+        ...(c?.priority ? { priority: c.priority } : {}),
       };
     })
     .sort((a, b) => (b.overProb ?? -1) - (a.overProb ?? -1) || b.projected - a.projected);

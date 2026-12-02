@@ -73,15 +73,13 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
     if (left < 0) return `vượt ${formatVND(-left)}`;
     return `còn dư ${formatVND(left)}`;
   };
-  // Nói đúng xác suất thay vì "gần như chắc chắn", "nhiều khả năng", "khá sát" (THUAT_NGU: không dùng từ bất định)
-  const chance = (p: number | null) => (p === null || p >= 0.65 ? '' : ` Khả năng vượt ngân sách là ${Math.round((1 - p) * 100)}%.`);
+  // Không nói xác suất (Linh 02/12): đã vượt là vượt, câu trả lời chỉ nêu số tiền
 
   if (ask === 'forecast') {
     const left = base.savingsAmount ?? 0;
     return {
       reply:
         `${left < 0 ? 'Chưa đủ.' : 'Đủ.'} Theo các khoản bạn đã chi từ ${ddmm(since)} tới nay, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi ${formatVND(base.projectedSpend)}, ngân sách chi tiêu là ${budgetNote}, tức là ${verdict(base)}.` +
-        chance(base.keepWithinProb) +
         (left < 0 ? ' Bạn muốn thử bớt chi ở màn Mô phỏng không?' : ''),
       amounts: [base.projectedSpend, base.flexibleBudget, Math.abs(base.savingsAmount ?? 0), base.spentSoFar],
     };
@@ -119,8 +117,7 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
     return {
       reply:
         `Nếu ${from} bạn ${what.join(', ')}, tới hết ${ddmm(base.periodEnd)} bạn sẽ chi ${formatVND(after.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách chi tiêu là ${budgetNote}, tức là ${verdict(after)}.` +
-        perCat +
-        chance(after.keepWithinProb),
+        perCat,
       amounts,
     };
   }
@@ -136,8 +133,7 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
   const label = CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS] ?? 'Mua sắm';
   return {
     reply:
-      `Nếu chi thêm ${formatVND(amount)} cho ${label}, cuối tháng bạn sẽ chi ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách chi tiêu là ${budgetNote}, tức là ${verdict(withIt)}.` +
-      chance(withIt.keepWithinProb),
+      `Nếu chi thêm ${formatVND(amount)} cho ${label}, cuối tháng bạn sẽ chi ${formatVND(withIt.projectedSpend)} (thay vì ${formatVND(base.projectedSpend)}), ngân sách chi tiêu là ${budgetNote}, tức là ${verdict(withIt)}.`,
     amounts: [amount, withIt.projectedSpend, base.projectedSpend, Math.abs(withIt.savingsAmount ?? 0), base.flexibleBudget],
   };
 }

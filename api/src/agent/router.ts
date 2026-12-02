@@ -100,7 +100,7 @@ const WRITE_RULES: { re: RegExp; action: keyof typeof APP_ACTION_REPLIES }[] = [
 ];
 
 const MEAL_SLOT = /^(?:an |bua |do an |mon )?(?:sang|trua|chieu|toi|khuya|xe|vat|an|uong|gi|com|bua|nay|mai|hom nay|ngay mai)?(?: nay| mai| nay nhe)?$/;
-const ASK_WORDS = /\b(hay|thi|hoac|co the|goi y|an gi|mua gi|uong gi|nau gi|nen|co nen|duoc khong|bao nhieu|o dau|nao|gi|sao|neu|gia su|voi|duoi|tam|khoang|toi da|ngan sach|han muc|con|chia|moi nguoi|tiet kiem|de danh)\b|\?/;
+const ASK_WORDS = /\b(dat (?:muc|ngan sach|han muc|chi)|muc tieu|moi ngay|hang ngay|moi tuan|moi thang|hay|thi|hoac|co the|goi y|an gi|mua gi|uong gi|nau gi|nen|co nen|duoc khong|bao nhieu|o dau|nao|gi|sao|neu|gia su|voi|duoi|tam|khoang|toi da|ngan sach|han muc|con|chia|moi nguoi|tiet kiem|de danh)\b|\?/;
 /** Câu ngắn chỉ gồm một món và một số tiền. */
 export function isItemPrice(n: string): boolean {
   if (n.split(' ').length > 7 || ASK_WORDS.test(n)) return false;

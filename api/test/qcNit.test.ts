@@ -190,9 +190,11 @@ describe('mô phỏng: giải thích chi tiết (Linh 02/12)', () => {
         .send({ base: o, scenario: o, changes: [], detail: { spent_so_far: 4_900_000, days_left: 12, categories: [{ label: 'Ăn uống', limit: 2_000_000, projected: 2_600_000 }, { label: 'Giải trí', limit: 500_000, projected: 300_000 }] } })
         .expect(200)
     ).body;
-    expect(r.text).toContain('Từ đầu tháng tới nay bạn đã chi 4.900.000đ, còn 12 ngày nữa hết tháng.');
-    expect(r.text).toContain('Ăn uống chi 2.600.000đ trên 2.000.000đ (vượt 600.000đ)');
-    expect(r.text).toContain('Giải trí 300.000đ trên 500.000đ');
+    expect(r.text).toContain('Từ đầu tháng tới nay bạn đã tiêu 4.900.000đ, còn 12 ngày nữa hết tháng.');
+    expect(r.text).toContain('Ăn uống sẽ vượt 600.000đ.');
+    expect(r.text).toContain('Giải trí tiêu 300.000đ trong 500.000đ');
+    expect(r.text).toContain('Để không vượt, bạn tiêu bớt 200.000đ ở Giải trí.');
+    expect(r.text).toContain('nên những ngày tới bạn tiêu ít lại ở Ăn uống.');
   });
 });
 

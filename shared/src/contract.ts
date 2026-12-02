@@ -464,8 +464,18 @@ export interface StreakResponse {
   reason: string;
 }
 export interface StreakHistoryResponse {
-  /** Cũ → mới, ngày cuối là hôm nay. */
+  /** Cũ → mới. Kiểu ?days: ngày cuối là hôm nay. Kiểu ?month: từ ngày đầu tháng ngân sách tới hết tháng hoặc hôm nay. */
   days: StreakDay[];
+  /** Chỉ khi gọi ?month=YYYY-MM (khoá tháng ngân sách theo ngày nhận lương). */
+  period?: {
+    month: string;
+    /** Ngày đầu và ngày cuối của tháng ngân sách (YYYY-MM-DD); end có thể sau hôm nay. */
+    start: string;
+    end: string;
+    /** Tháng trước / sau xem được; null khi hết (tối đa 12 tháng trước, không quá tháng hiện tại). */
+    prev: string | null;
+    next: string | null;
+  };
 }
 /** PATCH /api/streak/goal. null = dùng lại mức tự tính. */
 export interface StreakGoalRequest {
@@ -1108,6 +1118,8 @@ export interface SpendSimCategory {
   high: number;
   /** Xác suất vượt hạn mức tới cuối kỳ (0..1); null nếu chưa đặt hạn mức. */
   overProb: number | null;
+  /** Mức ưu tiên của mục (1 dự phòng đến 3 cao), cho thứ tự bù phần vượt (compensationPlan). */
+  priority?: Priority;
 }
 export interface SpendPatternSummary {
   /** Trung bình một ngày cuối tuần / một ngày thường; null nếu chưa đủ dữ liệu. */
@@ -1662,6 +1674,11 @@ export interface ScenarioExplainRequest {
    * nói rõ đã chi bao nhiêu, còn mấy ngày, mục nào kéo vượt (Linh 02/12). Thiếu = câu nhận xét ngắn như cũ.
    */
   detail?: { spent_so_far: number; days_left: number; categories: { label: string; limit: number | null; projected: number }[] };
+  /**
+   * Dự báo từng mục theo kịch bản (Linh 02/12): có thì câu nhận xét nói mục nào vượt và nên bớt mục nào bao nhiêu, cùng phép
+   * tính compensationPlan với dòng "cách bù" trên màn Mô phỏng. key 'bills' không bị lấy để bù.
+   */
+  categories?: { label: string; key?: string; limit: number | null; projected: number; priority?: Priority }[];
 }
 export interface ScenarioExplainResponse {
   text: string;
