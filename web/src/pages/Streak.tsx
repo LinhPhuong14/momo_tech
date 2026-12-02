@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { formatVND, isFixedCost, type StreakDay, type StreakProfile, type StreakResponse, type TransactionView, type WeekPlanResponse, type BadgeVoucher, badgeVoucherReward } from '@app/shared';
+import { formatVND, isFixedCost, type StreakDay, type StreakProfile, type StreakResponse, type TransactionView, type WeekPlanResponse, type BadgeVoucher, badgeVoucherReward, BADGE_VOUCHER_DAYS } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { parseAmount } from '../components/BudgetForm';
@@ -502,10 +502,14 @@ function Milestones({ streak }: { streak: StreakResponse }) {
         </h2>
         <span className="rounded-full bg-goldsoft px-2.5 py-0.5 text-[12px] font-semibold text-goldink">{PROFILE_LABEL[streak.profile]}</span>
       </div>
-      <p className="mt-1 text-[13px] leading-snug text-body">{streak.reason}</p>
+      {/* Dòng dưới tiêu đề nói huy hiệu đổi được gì (QC 02/12); lý do chọn các mốc chuyển xuống phần mở thêm */}
+      <p className="num mt-1 text-[13px] leading-snug text-body">
+        Mỗi huy hiệu là một voucher giảm giá khi trả bằng MoMo, dùng được {BADGE_VOUCHER_DAYS} ngày kể từ ngày đạt. Mốc càng xa, voucher giảm càng nhiều.
+      </p>
       {nextMark !== null && (
         <p className="num mt-2 flex items-start gap-1.5 rounded-well bg-goldsoft px-3 py-2 text-[13px] font-semibold leading-snug text-goldink">
-          <Icon name="gift" size={16} className="mt-px shrink-0" /> Đạt huy hiệu {nextMark} ngày để nhận voucher giảm {formatVND(badgeVoucherReward(nextMark).value)} khi trả bằng MoMo nhé
+          <Icon name="gift" size={16} className="mt-px shrink-0" /> Đạt huy hiệu {nextMark} ngày để nhận voucher giảm {formatVND(badgeVoucherReward(nextMark).value)} cho đơn từ{' '}
+          {formatVND(badgeVoucherReward(nextMark).minSpend)} khi trả bằng MoMo nhé
         </p>
       )}
       <ul className="mt-3 grid grid-cols-3 gap-2">
@@ -524,12 +528,19 @@ function Milestones({ streak }: { streak: StreakResponse }) {
               {got ? (
                 <span className="num text-[12px] text-body">{dm(got.earned_at.slice(0, 10))}</span>
               ) : (
-                <span className="num text-[12px] text-body">Voucher {formatVND(badgeVoucherReward(m).value)}</span>
+                <span className="num text-[12px] text-body">Giảm {formatVND(badgeVoucherReward(m).value)}</span>
               )}
             </li>
           );
         })}
       </ul>
+      <details className="group mt-3">
+        <summary className="flex min-h-[40px] cursor-pointer list-none items-center gap-1 text-[13px] font-semibold text-primary [&::-webkit-details-marker]:hidden">
+          Vì sao là các mốc này?
+          <Icon name="chevron-down" size={14} className="transition-transform group-open:rotate-180" />
+        </summary>
+        <p className="pb-1 text-[13px] leading-snug text-body">{streak.reason}</p>
+      </details>
       <BadgeVouchers vouchers={streak.vouchers ?? []} />
     </section>
   );

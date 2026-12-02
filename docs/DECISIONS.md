@@ -295,6 +295,8 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
   **Lý do:** huy hiệu trước đây chỉ để ngắm. Có phần thưởng cụ thể thì người dùng có lý do giữ chuỗi, và voucher gắn với thanh toán MoMo nên phần thưởng quay lại ví.
 - **Phương án:** voucher suy ra từ huy hiệu đã lưu, không thêm bảng mới. Mã ổn định theo người dùng và huy hiệu (băm một chiều, không lộ mã người dùng), đọc lại bao nhiêu lần cũng ra cùng mã.
   **Lý do:** không phải sửa schema của cả hai kho dữ liệu; huy hiệu đã lưu vĩnh viễn nên voucher cũng không mất.
+- **Phương án (web):** dòng dưới tiêu đề Huy hiệu nói huy hiệu đổi được gì (một voucher khi trả bằng MoMo, hạn 30 ngày, mốc càng xa giảm càng nhiều); dòng mốc tiếp theo ghi cả đơn tối thiểu. Lý do chọn các mốc chuyển vào mục mở thêm "Vì sao là các mốc này?".
+  **Lý do:** QC 02/12: dưới tiêu đề vẫn là câu động viên cũ về các mốc, không nói huy hiệu dùng để làm gì.
 - **Chưa làm:** đây là ưu đãi minh hoạ, chưa nối kho voucher thật của MoMo, và chưa đánh dấu voucher đã dùng. Khi tích hợp, mã voucher do MoMo cấp lúc trao huy hiệu và trạng thái dùng lấy từ MoMo.
 
 ## 2026-12-02 · Ý định chắc chắn đọc bằng luật, không hỏi model
