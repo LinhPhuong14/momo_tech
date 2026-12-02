@@ -17,18 +17,23 @@ interface Props {
   onCancel: () => void;
   /** Mở màn tái phân bổ cho mục chi vừa vượt; không truyền (demo) thì ẩn nút. */
   onSuggest?: (category: CategoryKey) => void;
+  /** Có khi thẻ vừa lưu và còn hoàn tác được (30 phút): hiện nút "Hoàn tác". */
+  onUndo?: () => void;
+  /** busy: đang hoàn tác; done: đã hoàn tác. */
+  undo?: 'busy' | 'done' | null;
 }
 
 const TITLE = { add: 'Ghi khoản chi', edit: 'Sửa khoản chi', delete: 'Xoá khoản chi' } as const;
 const ICON = { add: 'receipt', edit: 'edit', delete: 'x' } as const;
 const DONE = { add: 'Đã lưu, Tổng quan đã cập nhật', edit: 'Đã sửa, Tổng quan đã cập nhật', delete: 'Đã xoá, Tổng quan đã cập nhật' } as const;
+const UNDONE = { add: 'Đã hoàn tác, không còn khoản nào được ghi', edit: 'Đã hoàn tác, khoản chi về như cũ', delete: 'Đã hoàn tác, khoản chi đã được khôi phục' } as const;
 const field = 'min-h-[32px] max-w-[9.5rem] rounded-full border border-line bg-canvas px-2 text-[12.5px] font-semibold text-heading outline-none focus:border-primary disabled:opacity-60';
 
 /**
  * Thẻ xem trước khoản chi trong chat (ghi mới, sửa, xoá). Mọi số do API và hàm dùng chung (`txImpact`) tính. Với thẻ ghi
  * mới, người dùng đổi mục chi hoặc bỏ dòng ngay trên thẻ; số tiền và ngày giữ như câu đã nói. Chưa ghi gì cho tới khi bấm.
  */
-export function TxChangeCard({ proposal: p, state, note, canReply = false, alerts, onConfirm, onCancel, onSuggest }: Props) {
+export function TxChangeCard({ proposal: p, state, note, canReply = false, alerts, onConfirm, onCancel, onSuggest, onUndo, undo = null }: Props) {
   const [edits, setEdits] = useState<TxChangeEdit[]>([]);
   const open = state === 'pending' || state === 'applying';
   const editable = p.kind === 'add' && open;
@@ -40,7 +45,8 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
   const added = p.kind === 'add' ? kept : p.kind === 'edit' ? [p.after!] : [];
   const impact = txImpact(p.categories, removed, added).filter((i) => i.limit !== null);
   const total = kept.reduce((s, i) => s + i.amount, 0);
-  const over = (alerts ?? []).find((a) => a.level === 'over');
+  const undone = state === 'applied' && undo === 'done';
+  const over = undone ? undefined : (alerts ?? []).find((a) => a.level === 'over');
   const confirmLabel = p.kind === 'add' ? `Lưu ${kept.length > 1 ? `${kept.length} khoản` : ''}`.trim() : p.kind === 'edit' ? 'Xác nhận' : 'Xoá khoản';
 
   return (
@@ -56,7 +62,7 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
         </span>
         <div className="min-w-0">
           <p className="text-[14px] font-bold leading-tight text-heading">{TITLE[p.kind]}</p>
-          <p className="text-[12px] text-body">{open ? 'chờ bạn xác nhận' : state === 'applied' ? (p.kind === 'add' ? 'đã lưu' : p.kind === 'edit' ? 'đã sửa' : 'đã xoá') : 'không áp dụng'}</p>
+          <p className="text-[12px] text-body">{open ? 'chờ bạn xác nhận' : undone ? 'đã hoàn tác' : state === 'applied' ? (p.kind === 'add' ? 'đã lưu' : p.kind === 'edit' ? 'đã sửa' : 'đã xoá') : 'không áp dụng'}</p>
         </div>
       </header>
 
@@ -72,7 +78,7 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
               </span>
               <div className="num min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className={`truncate text-[14px] font-semibold text-heading ${skipped || (p.kind === 'delete' && state === 'applied') ? 'line-through decoration-body/50' : ''}`}>{it.description}</p>
+                  <p className={`truncate text-[14px] font-semibold text-heading ${skipped || (p.kind === 'delete' && state === 'applied' && !undone) ? 'line-through decoration-body/50' : ''}`}>{it.description}</p>
                   <Amount kind={p.kind} item={it} after={p.after} />
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-[12px] text-body">
@@ -118,7 +124,7 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
         })}
       </ul>
 
-      {(impact.length > 0 || (p.kind === 'add' && p.items.length > 1)) && (
+      {!undone && (impact.length > 0 || (p.kind === 'add' && p.items.length > 1)) && (
         <div className="num space-y-0.5 border-t border-line bg-well/60 px-3 py-2 text-[12.5px] text-body">
           {p.kind === 'add' && p.items.length > 1 && (
             <p className="flex items-baseline justify-between gap-2">
@@ -177,11 +183,29 @@ export function TxChangeCard({ proposal: p, state, note, canReply = false, alert
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p
               role="status"
-              className={`flex items-center gap-1.5 text-[13px] font-semibold ${state === 'applied' ? 'text-successink' : state === 'expired' ? 'text-warnink' : 'text-body'}`}
+              className={`flex items-center gap-1.5 text-[13px] font-semibold ${undone ? 'text-body' : state === 'applied' ? 'text-successink' : state === 'expired' ? 'text-warnink' : 'text-body'}`}
             >
-              <Icon name={state === 'applied' ? 'check' : 'x'} size={15} duo={false} />
-              {state === 'applied' ? DONE[p.kind] : state === 'cancelled' ? (p.kind === 'add' ? 'Đã huỷ, chưa ghi gì' : 'Đã huỷ, khoản chi giữ nguyên') : (note ?? 'Thẻ đã hết hạn')}
+              <Icon name={undone ? 'refresh' : state === 'applied' ? 'check' : 'x'} size={15} duo={false} />
+              {undone
+                ? UNDONE[p.kind]
+                : state === 'applied'
+                  ? DONE[p.kind]
+                  : state === 'cancelled'
+                    ? p.kind === 'add'
+                      ? 'Đã huỷ, chưa ghi gì'
+                      : 'Đã huỷ, khoản chi giữ nguyên'
+                    : (note ?? 'Thẻ đã hết hạn')}
             </p>
+            {state === 'applied' && !undone && onUndo && (
+              <button
+                onClick={onUndo}
+                disabled={undo === 'busy'}
+                aria-busy={undo === 'busy'}
+                className="press inline-flex min-h-[36px] items-center gap-1 rounded-full border border-line bg-white px-3 text-[13px] font-bold text-heading hover:bg-well disabled:opacity-60"
+              >
+                <Icon name="refresh" size={14} duo={false} /> {undo === 'busy' ? 'Đang hoàn tác…' : 'Hoàn tác'}
+              </button>
+            )}
             {state === 'applied' && over && onSuggest && (
               <button
                 onClick={() => onSuggest(over.category)}

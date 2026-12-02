@@ -447,6 +447,8 @@ export interface TxApplyResult {
   reply: string;
   transactionIds: string[];
   alerts: BudgetAlert[];
+  /** Phép đảo ngược đúng thay đổi vừa ghi (sealTxUndo ký thành mã hoàn tác cho nút trên thẻ). */
+  undo: TxUndo;
 }
 
 const toItem = ([amount, category, date, description, merchant]: SealedItem, categories: TxChangeCategory[]): TxChangeItem => ({
@@ -478,10 +480,12 @@ export async function applyTxChange(repo: Repo, userId: string, sealed: SealedTx
     const claim = await repo.claimIdempotency({ userId, key, route: 'chat_tx', requestHash: createHash('sha256').update(key).digest('hex') });
     if (claim.state !== 'claimed') throw new StaleTxError('already');
     const ids: string[] = [];
+    const saved: UndoRow[] = [];
     try {
       for (const i of items) {
         const tx = await repo.addTransaction({ userId, amount: i.amount, category: i.category, merchant: i.merchant, date: i.date, description: i.description || null, isIncome: false });
         ids.push(tx.id);
+        saved.push(undoRowOf(tx));
       }
     } catch (err) {
       // Ghi dở thì gỡ phần đã ghi và nhả khoá, để bấm lại không bị trùng hay mất khoản.
@@ -493,7 +497,7 @@ export async function applyTxChange(repo: Repo, userId: string, sealed: SealedTx
     const alerts = await raiseAlerts(repo, userId, cycle, ctx.month, items.map((i) => i.category));
     const total = items.reduce((s, i) => s + i.amount, 0);
     const head = items.length === 1 ? `Đã lưu ${formatVND(total)} ${named(items[0]!.description)}vào ${items[0]!.label}.` : `Đã lưu ${items.length} khoản, tổng ${formatVND(total)}.`;
-    return { reply: [head, effectSentence({ categories }, [], items, 'done')].filter(Boolean).join(' '), transactionIds: ids, alerts };
+    return { reply: [head, effectSentence({ categories }, [], items, 'done')].filter(Boolean).join(' '), transactionIds: ids, alerts, undo: { kind: 'add', rows: saved, before: null } };
   }
 
   const tx = sealed.txId ? await repo.getTransaction(userId, sealed.txId) : null;
@@ -505,7 +509,12 @@ export async function applyTxChange(repo: Repo, userId: string, sealed: SealedTx
   if (sealed.kind === 'delete') {
     if (!(await repo.deleteTransaction(userId, tx.id))) throw new StaleTxError('changed');
     const effect = effectSentence({ categories }, [cur], [], 'done');
-    return { reply: [`Đã xoá khoản ${quoted(cur.description)} ${formatVND(cur.amount)}.`, effect].filter(Boolean).join(' '), transactionIds: [], alerts: [] };
+    return {
+      reply: [`Đã xoá khoản ${quoted(cur.description)} ${formatVND(cur.amount)}.`, effect].filter(Boolean).join(' '),
+      transactionIds: [],
+      alerts: [],
+      undo: { kind: 'delete', rows: [undoRowOf(tx)], before: null },
+    };
   }
 
   const [newAmount, newCategory] = sealed.after!;
@@ -521,5 +530,138 @@ export async function applyTxChange(repo: Repo, userId: string, sealed: SealedTx
   ]
     .filter(Boolean)
     .join(', ');
-  return { reply: [`Đã sửa khoản ${quoted(cur.description)}: ${what}.`, effectSentence({ categories }, [cur], [after], 'done')].filter(Boolean).join(' '), transactionIds: [tx.id], alerts };
+  return {
+    reply: [`Đã sửa khoản ${quoted(cur.description)}: ${what}.`, effectSentence({ categories }, [cur], [after], 'done')].filter(Boolean).join(' '),
+    transactionIds: [tx.id],
+    alerts,
+    undo: { kind: 'edit', rows: [undoRowOf(updated)], before: [tx.amount, tx.category] },
+  };
+}
+
+// ───────── Hoàn tác ngay trên thẻ ─────────
+
+/** Nút "Hoàn tác" trên thẻ đã lưu dùng được trong 30 phút (bằng hoàn tác tái phân bổ). */
+export const TX_UNDO_TTL_MS = 30 * 60 * 1000;
+export const TX_UNDO_PREFIX = 'txu.';
+export const isTxUndoId = (id: string) => id.startsWith(TX_UNDO_PREFIX);
+
+/** Một khoản chi như vừa ghi (add, edit) hoặc ngay trước khi xoá (delete). */
+type UndoRow = [id: string, amount: number, category: CategoryKey, date: string, description: string | null, merchant: string | null];
+const undoRowOf = (t: TransactionRow): UndoRow => [t.id, t.amount, t.category, t.date, t.description ?? null, t.merchant ?? null];
+
+export interface TxUndo {
+  /** Thay đổi đã ghi: add thì hoàn tác là xoá các khoản vừa ghi; delete là ghi lại khoản vừa xoá; edit là trả về số cũ. */
+  kind: TxChangeKind;
+  rows: UndoRow[];
+  /** edit: số tiền và danh mục trước khi sửa. */
+  before: [amount: number, category: CategoryKey] | null;
+}
+export interface SealedTxUndo extends TxUndo {
+  nonce: string;
+}
+
+export type TxUndoStaleReason = 'already' | 'changed' | 'period';
+export class StaleTxUndoError extends Error {
+  constructor(readonly reason: TxUndoStaleReason) {
+    super(reason);
+  }
+}
+export const TX_UNDO_EXPIRED_REPLY = 'Đã quá 30 phút nên thẻ này không hoàn tác được nữa. Bạn sửa hoặc xoá ở Lịch sử giao dịch nhé.';
+export const TX_UNDO_STALE_REPLY: Record<TxUndoStaleReason, string> = {
+  already: 'Thay đổi này đã được hoàn tác rồi.',
+  changed: 'Khoản chi này đã được sửa hoặc xoá ở nơi khác nên mình không hoàn tác được. Bạn xem lại ở Lịch sử giao dịch nhé.',
+  period: 'Đã sang kỳ ngân sách mới nên mình không hoàn tác được. Bạn xem lại ở Lịch sử giao dịch nhé.',
+};
+
+const signUndo = (secret: string, body: string) => createHmac('sha256', secret).update(`tx-undo|${body}`).digest('base64url');
+
+/** Ký mã hoàn tác cho đúng user này, hết hạn sau TX_UNDO_TTL_MS. */
+export function sealTxUndo(secret: string, userId: string, undo: TxUndo, now = Date.now()): string {
+  const payload = { u: userId, x: Math.floor((now + TX_UNDO_TTL_MS) / 1000), n: randomBytes(9).toString('base64url'), k: undo.kind, r: undo.rows, b: undo.before };
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${TX_UNDO_PREFIX}${body}.${signUndo(secret, body)}`;
+}
+
+/** Mở mã hoàn tác: sai chữ ký, của user khác, hết hạn hoặc hỏng → null. */
+export function openTxUndo(secret: string, userId: string, id: string, now = Date.now()): SealedTxUndo | null {
+  if (!isTxUndoId(id)) return null;
+  const [body, sig, extra] = id.slice(TX_UNDO_PREFIX.length).split('.');
+  if (!body || !sig || extra !== undefined) return null;
+  const want = Buffer.from(signUndo(secret, body));
+  const got = Buffer.from(sig);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+  try {
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { u: string; x: number; n: string; k: TxChangeKind; r: UndoRow[]; b: TxUndo['before'] };
+    if (p.u !== userId || p.x * 1000 <= now || !Array.isArray(p.r) || p.r.length === 0 || !['add', 'edit', 'delete'].includes(p.k)) return null;
+    if (p.k !== 'add' && p.r.length !== 1) return null;
+    if (p.k === 'edit' && !p.b) return null;
+    return { nonce: p.n, kind: p.k, rows: p.r, before: p.b };
+  } catch {
+    return null;
+  }
+}
+
+/** Khoản chi còn đúng như lúc vừa ghi (chưa bị sửa / xoá ở màn Lịch sử). */
+const sameAs = (t: TransactionRow | null, [, amount, category, date]: UndoRow) => !!t && !t.isIncome && t.amount === amount && t.category === category && t.date === date;
+
+export interface TxUndoResult {
+  reply: string;
+  alerts: BudgetAlert[];
+}
+
+/**
+ * Đảo ngược thay đổi vừa ghi từ thẻ chat. Mỗi mã hoàn tác chạy một lần (khoá trong bảng idempotency_keys); khoản chi
+ * đã đổi ở nơi khác thì không đụng tới (StaleTxUndoError) để không ghi đè thao tác ở màn Lịch sử.
+ */
+export async function applyTxUndo(repo: Repo, userId: string, sealed: SealedTxUndo, now = new Date()): Promise<TxUndoResult> {
+  const ctx = await buildFinanceContext(repo, userId, now);
+  const today = todayVN(now);
+  const categories = cardCategories(ctx);
+  const cycle = cycleOf(await repo.getPayday(userId));
+  const inPeriod = (d: string) => d >= ctx.periodStart && d <= today;
+  const asItem = ([, amount, category, date, description, merchant]: UndoRow): TxChangeItem => itemOf({ amount, category, date, description, merchant }, categories);
+
+  const key = `chat-tx-undo.${sealed.nonce}`;
+  const claim = await repo.claimIdempotency({ userId, key, route: 'chat_tx_undo', requestHash: createHash('sha256').update(key).digest('hex') });
+  if (claim.state !== 'claimed') throw new StaleTxUndoError('already');
+  try {
+    let out: TxUndoResult;
+    if (sealed.kind === 'add') {
+      const current = await Promise.all(sealed.rows.map((r) => repo.getTransaction(userId, r[0])));
+      if (current.some((t, i) => !sameAs(t, sealed.rows[i]!))) throw new StaleTxUndoError('changed');
+      for (const r of sealed.rows) await repo.deleteTransaction(userId, r[0]);
+      const items = sealed.rows.map(asItem);
+      const total = items.reduce((s, i) => s + i.amount, 0);
+      const head = items.length === 1 ? `Đã hoàn tác, bỏ khoản ${quoted(items[0]!.description)} ${formatVND(total)}.` : `Đã hoàn tác, bỏ ${items.length} khoản vừa lưu (tổng ${formatVND(total)}).`;
+      out = { reply: [head, effectSentence({ categories }, items, [], 'done')].filter(Boolean).join(' '), alerts: [] };
+    } else if (sealed.kind === 'delete') {
+      const row = sealed.rows[0]!;
+      if (!inPeriod(row[3])) throw new StaleTxUndoError('period');
+      const [, amount, category, date, description, merchant] = row;
+      if (!categories.some((c) => c.key === category)) throw new StaleTxUndoError('changed');
+      await repo.addTransaction({ userId, amount, category, merchant, date, description, isIncome: false });
+      const item = asItem(row);
+      const alerts = await raiseAlerts(repo, userId, cycle, ctx.month, [category]);
+      out = { reply: [`Đã khôi phục khoản ${quoted(item.description)} ${formatVND(amount)}.`, effectSentence({ categories }, [], [item], 'done')].filter(Boolean).join(' '), alerts };
+    } else {
+      const row = sealed.rows[0]!;
+      const tx = await repo.getTransaction(userId, row[0]);
+      if (!sameAs(tx, row)) throw new StaleTxUndoError('changed');
+      if (!inPeriod(tx!.date)) throw new StaleTxUndoError('period');
+      const [amount, category] = sealed.before!;
+      if (!categories.some((c) => c.key === category)) throw new StaleTxUndoError('changed');
+      const updated = await repo.updateTransaction(userId, tx!.id, { amount, category });
+      if (!updated) throw new StaleTxUndoError('changed');
+      const was = asItem(row);
+      const back = itemOf(updated, categories);
+      const alerts = await raiseAlerts(repo, userId, cycle, ctx.month, [category]);
+      out = { reply: [`Đã hoàn tác, khoản ${quoted(back.description)} về lại ${formatVND(back.amount)} (${back.label}).`, effectSentence({ categories }, [was], [back], 'done')].filter(Boolean).join(' '), alerts };
+    }
+    await repo.completeIdempotency(userId, key, 200, { kind: sealed.kind });
+    return out;
+  } catch (err) {
+    // Không hoàn tác được thì nhả khoá: người dùng sửa lại ở Lịch sử rồi bấm lại vẫn được báo đúng lý do.
+    await repo.releaseIdempotency(userId, key);
+    throw err;
+  }
 }

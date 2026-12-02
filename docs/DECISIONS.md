@@ -301,3 +301,8 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
 
 - **Phương án:** `classifyIntent` dùng thẳng kết quả luật, không gọi LLM, khi câu thuộc một trong các dạng: đầu tư/coin/vàng/thuế/vay (ngoài phạm vi), "nếu mua X thì sao" kèm số tiền và "dự báo cuối tháng" (tài chính, trả bằng mô phỏng), kế hoạch / thực đơn ăn uống nhiều bữa (gợi ý ăn uống), và câu về giao dịch, khoản chi, hạn mức, tái phân bổ, "vì sao chi nhiều" mà heuristic cũng xếp là tài chính. Câu khác vẫn để model phân loại. Bộ nhận câu kế hoạch ăn uống chuyển sang `lib/mealAsk.ts` để heuristic và router dùng chung.
   **Lý do:** eval 01/12 với gpt-4o-mini đạt 88,7% (dưới ngưỡng 90%); cả 8 câu sai đều là câu luật đã đọc đúng nhưng model xếp "ngoài phạm vi" hoặc "xin gợi ý sản phẩm". Không câu nào có nhãn trong `eval/intents.jsonl` bị luật ghim sai (test kiểm). Bản mock đạt 100% intent và slot (trước là 95,8%); chưa chạy lại với OpenAI vì máy dev không có khoá API.
+
+## 2026-12-02 · Thẻ khoản chi trong chat: hoàn tác, chuỗi chung, thử thách tuần, chia tiền
+
+- **Phương án:** thẻ khoản chi đã lưu có nút "Hoàn tác" trong 30 phút: bỏ các khoản vừa ghi, ghi lại khoản vừa xoá, hoặc trả khoản vừa sửa về số tiền và danh mục cũ. Lưu xong API trả `undo_id`, là token ký HMAC tiền tố `txu.` chứa đúng phép đảo ngược (mã khoản, số tiền, danh mục, ngày như lúc vừa ghi), giống mã đề xuất nên chạy được trên serverless. Mỗi mã chạy một lần nhờ khoá trong `idempotency_keys`; khoản chi đã đổi ở màn Lịch sử thì không đụng tới (409) và nhả khoá.
+  **Lý do:** ghi từ chat nhanh nên dễ ghi nhầm; trước đây muốn bỏ phải nhắn thêm một lệnh xoá cho từng khoản. 30 phút bằng thời hạn hoàn tác tái phân bổ.

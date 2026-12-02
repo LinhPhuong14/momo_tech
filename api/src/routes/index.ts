@@ -19,6 +19,7 @@ import {
   type MemoryListResponse,
   type TxChangeActionResponse,
   type TxChangeEdit,
+  type TxChangeUndoResponse,
   type BudgetResponse,
   type CreateTransactionResponse,
   type ImportTransactionsResponse,
@@ -50,7 +51,7 @@ import { ttsRouter } from './tts';
 import type { TtsService } from '../external/tts';
 import type pino from 'pino';
 import type { ExternalSources } from '../external';
-import { handleChat, resolveBudgetChange, resolveMemoryChange, resolveTxChange } from '../chat/orchestrator';
+import { handleChat, resolveBudgetChange, resolveMemoryChange, resolveTxChange, undoTxChange } from '../chat/orchestrator';
 import type { SessionStore } from '../chat/session';
 import { DEMO_LOGINS, DEMO_PASSWORD, sampleTransactions } from '../data/seed';
 import { EmailTakenError, type BudgetRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
@@ -991,10 +992,28 @@ export function buildRouter(d: Deps): Router {
         reply: out.reply,
         ...(out.transactionIds?.length ? { transaction_ids: out.transactionIds } : {}),
         ...(out.alerts?.length ? { alerts: out.alerts } : {}),
+        ...(out.undoId ? { undo_id: out.undoId } : {}),
       };
       res.json(body);
     });
   }
+
+  /**
+   * Nút "Hoàn tác" trên thẻ khoản chi vừa lưu: bỏ các khoản vừa ghi, ghi lại khoản vừa xoá, hoặc trả khoản vừa sửa về số
+   * cũ. 410 khi mã sai hoặc quá 30 phút; 409 khi đã hoàn tác rồi, khoản chi đã đổi ở nơi khác, hoặc kỳ đã sang.
+   */
+  const TxUndoBody = z.object({ session_id: z.string().min(1).max(100), undo_id: z.string().min(1).max(8000).regex(/^txu\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/) });
+  r.post('/chat/tx-change/undo', auth, async (req, res) => {
+    const b = TxUndoBody.parse(req.body);
+    const userId = userIdOf(res);
+    const out = await undoTxChange({ repo: d.repo, secret: d.cfg.JWT_SECRET }, userId, b.undo_id);
+    req.log?.info({ txUndo: { status: out.status, reason: out.reason } }, 'tx_undo');
+    if (out.reason === 'expired') throw new HttpError(410, 'undo_expired', out.reply);
+    if (out.reason === 'stale') throw new HttpError(409, 'stale_undo', out.reply);
+    await d.sessions.note(await d.sessions.get(userId, b.session_id), 'Hoàn tác khoản chi', out.reply);
+    const body: TxChangeUndoResponse = { status: 'undone', reply: out.reply, ...(out.alerts?.length ? { alerts: out.alerts } : {}) };
+    res.json(body);
+  });
 
   /**
    * Thẻ ghi nhớ trong chat: nút "Lưu" / "Xoá" và "Huỷ". 410 khi hết hạn; 409 khi đã nhớ (hoặc đã quên) rồi, hoặc đã đủ

@@ -12,6 +12,8 @@ import type {
   TxChangeActionRequest,
   TxChangeActionResponse,
   TxChangeEdit,
+  TxChangeUndoRequest,
+  TxChangeUndoResponse,
   BudgetResponse,
   BudgetUpsertRequest,
   CategoryKey,
@@ -383,6 +385,8 @@ export const api = {
    */
   txChange: (action: 'confirm' | 'cancel', session_id: string, proposal_id: string, edits?: TxChangeEdit[]) =>
     call<TxChangeActionResponse>(`/chat/tx-change/${action}`, post({ session_id, proposal_id, ...(edits?.length ? { edits } : {}) } satisfies TxChangeActionRequest)),
+  /** Nút "Hoàn tác" trên thẻ khoản chi vừa lưu. 410: quá 30 phút; 409: đã hoàn tác rồi, khoản đã đổi ở nơi khác hoặc đã sang kỳ mới. */
+  txUndo: (session_id: string, undo_id: string) => call<TxChangeUndoResponse>('/chat/tx-change/undo', post({ session_id, undo_id } satisfies TxChangeUndoRequest)),
   /** Thẻ ghi nhớ trong chat ("nhớ giúp mình…", "quên chuyện…"). 410: hết hạn; 409: đã nhớ / đã quên rồi, hoặc đã đủ số ghi nhớ. */
   memoryChange: (action: 'confirm' | 'cancel', session_id: string, proposal_id: string) =>
     call<MemoryChangeActionResponse>(`/chat/memory/${action}`, post({ session_id, proposal_id })),

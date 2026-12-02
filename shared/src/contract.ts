@@ -653,7 +653,7 @@ export interface ChatResponse {
   /** Có khi trợ lý soạn sẵn khoản chi để ghi, sửa hoặc xoá: web hiện thẻ xem trước, chưa ghi gì cho tới khi người dùng bấm. */
   tx_change?: TxChangeProposal | null;
   /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho thẻ khoản chi ngay trước đó. */
-  tx_change_result?: { proposal_id: string; status: TxChangeStatus; alerts?: BudgetAlert[] } | null;
+  tx_change_result?: { proposal_id: string; status: TxChangeStatus; alerts?: BudgetAlert[]; undo_id?: string } | null;
   /** Có khi người dùng nhờ Ví nhớ (hoặc quên) một điều: web hiện thẻ xem trước, chưa lưu cho tới khi người dùng bấm. */
   memory_change?: MemoryChangeProposal | null;
   /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho thẻ ghi nhớ ngay trước đó. */
@@ -752,6 +752,23 @@ export interface TxChangeActionResponse {
   /** add: mã các khoản vừa ghi. */
   transaction_ids?: string[];
   /** Danh mục chạm 90% hoặc vượt sau khi ghi (giống POST /api/transactions). */
+  alerts?: BudgetAlert[];
+  /** Mã hoàn tác cho nút "Hoàn tác" trên thẻ (token ký, bắt đầu bằng "txu.", dùng một lần trong 30 phút). */
+  undo_id?: string;
+}
+export interface TxChangeUndoRequest {
+  session_id: string;
+  undo_id: string;
+}
+/**
+ * POST /api/chat/tx-change/undo: đảo ngược đúng thay đổi vừa lưu từ thẻ (bỏ các khoản vừa ghi, ghi lại khoản vừa xoá,
+ * trả khoản vừa sửa về số cũ). 410 `undo_expired`: mã sai / quá 30 phút; 409 `stale_undo`: đã hoàn tác rồi, khoản chi đã
+ * đổi ở nơi khác, hoặc kỳ đã sang.
+ */
+export interface TxChangeUndoResponse {
+  status: 'undone';
+  reply: string;
+  /** Ghi lại khoản vừa xoá hoặc trả về số cũ làm danh mục chạm 90% / vượt. */
   alerts?: BudgetAlert[];
 }
 

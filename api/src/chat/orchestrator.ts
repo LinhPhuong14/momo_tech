@@ -33,15 +33,21 @@ import {
 } from '../services/budgetChange';
 import {
   applyTxChange,
+  applyTxUndo,
   isTxProposalId,
   openTx,
+  openTxUndo,
   parseTxEditCommand,
   planCapture,
   planTxEdit,
   sealTx,
+  sealTxUndo,
   StaleTxError,
+  StaleTxUndoError,
   TX_EXPIRED_REPLY,
   TX_STALE_REPLY,
+  TX_UNDO_EXPIRED_REPLY,
+  TX_UNDO_STALE_REPLY,
   txCancelledReply,
   TxChangeError,
   type SealedTx,
@@ -134,6 +140,8 @@ export interface TxChangeOutcome {
   reply: string;
   transactionIds?: string[];
   alerts?: BudgetAlert[];
+  /** Mã hoàn tác (đã ký) cho nút "Hoàn tác" trên thẻ. */
+  undoId?: string;
 }
 
 /**
@@ -152,10 +160,31 @@ export async function resolveTxChange(
   if (action === 'cancel') return { status: 'cancelled', reason: null, reply: txCancelledReply(sealed.kind) };
   try {
     const r = await applyTxChange(deps.repo, userId, sealed, edits);
-    return { status: 'applied', reason: null, reply: r.reply, transactionIds: r.transactionIds, alerts: r.alerts };
+    return { status: 'applied', reason: null, reply: r.reply, transactionIds: r.transactionIds, alerts: r.alerts, undoId: sealTxUndo(proposalSecret(deps), userId, r.undo) };
   } catch (err) {
     if (err instanceof StaleTxError) return { status: 'expired', reason: 'stale', staleReason: err.reason, reply: TX_STALE_REPLY[err.reason] };
     if (err instanceof TxChangeError) return { status: 'expired', reason: 'invalid', reply: err.message };
+    throw err;
+  }
+}
+
+export interface TxUndoOutcome {
+  status: 'undone' | 'failed';
+  /** expired: mã sai / quá 30 phút / của user khác; stale: đã hoàn tác rồi, khoản đã đổi ở nơi khác, hoặc kỳ đã sang. */
+  reason: 'expired' | 'stale' | null;
+  reply: string;
+  alerts?: BudgetAlert[];
+}
+
+/** Nút "Hoàn tác" trên thẻ khoản chi đã lưu (POST /api/chat/tx-change/undo). Mã hoàn tác là token ký, không cần phiên trong RAM. */
+export async function undoTxChange(deps: Pick<ChatDeps, 'repo' | 'secret'>, userId: string, undoId: string): Promise<TxUndoOutcome> {
+  const sealed = openTxUndo(proposalSecret(deps), userId, undoId);
+  if (!sealed) return { status: 'failed', reason: 'expired', reply: TX_UNDO_EXPIRED_REPLY };
+  try {
+    const r = await applyTxUndo(deps.repo, userId, sealed);
+    return { status: 'undone', reason: null, reply: r.reply, alerts: r.alerts };
+  } catch (err) {
+    if (err instanceof StaleTxUndoError) return { status: 'failed', reason: 'stale', reply: TX_UNDO_STALE_REPLY[err.reason] };
     throw err;
   }
 }
@@ -271,7 +300,7 @@ export async function handleChat(
       reply: r.reply,
       intent: 'financial_query',
       recommendation_cards: null,
-      tx_change_result: { proposal_id: pendingId, status: r.status, ...(r.alerts?.length ? { alerts: r.alerts } : {}) },
+      tx_change_result: { proposal_id: pendingId, status: r.status, ...(r.alerts?.length ? { alerts: r.alerts } : {}), ...(r.undoId ? { undo_id: r.undoId } : {}) },
       debug: { mode: 'fast', route: 'tx_confirm', usedLlm: false, status: r.status },
     };
   } else if (pendingId && answer) {

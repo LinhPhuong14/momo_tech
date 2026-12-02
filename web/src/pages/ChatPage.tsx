@@ -54,6 +54,9 @@ interface Msg {
   txNote?: string | null;
   /** Cảnh báo sau khi lưu (chạm 90% / vượt). */
   txAlerts?: BudgetAlert[];
+  /** Mã hoàn tác của thẻ vừa lưu (30 phút); 'busy' khi đang hoàn tác, 'done' khi đã hoàn tác. */
+  txUndo?: string | null;
+  txUndoState?: 'busy' | 'done';
   /** Thẻ ghi nhớ ("nhớ giúp mình…", "quên chuyện…"): chờ người dùng bấm Lưu / Xoá. */
   memo?: MemoryChangeProposal | null;
   memoState?: ProposalState;
@@ -79,7 +82,7 @@ function settleProposals(ms: Msg[], r: ChatResponse): Msg[] {
       else if (r.budget_change && m.proposal!.id !== r.budget_change.id) m = { ...m, proposalState: 'expired', proposalNote: 'Đã thay bằng đề xuất mới bên dưới' };
     }
     if (isTxOpen(m)) {
-      if (tx && m.tx!.id === tx.proposal_id) m = { ...m, txState: tx.status, txNote: tx.status === 'expired' ? r.reply : null, txAlerts: tx.alerts };
+      if (tx && m.tx!.id === tx.proposal_id) m = { ...m, txState: tx.status, txNote: tx.status === 'expired' ? r.reply : null, txAlerts: tx.alerts, txUndo: tx.undo_id ?? null };
       else if (r.tx_change && m.tx!.id !== r.tx_change.id) m = { ...m, txState: 'expired', txNote: 'Đã thay bằng thẻ mới bên dưới' };
     }
     return m;
@@ -331,7 +334,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     patchTx(p.id, { txState: 'applying', txNote: null });
     try {
       const r = await api.txChange(action, sessionId, p.id, action === 'confirm' ? edits : undefined);
-      patchTx(p.id, { txState: r.status, txAlerts: r.alerts });
+      patchTx(p.id, { txState: r.status, txAlerts: r.alerts, txUndo: r.undo_id ?? null });
       setMsgs((m) => [...m, { role: 'bot', text: r.reply }]);
       if (r.status === 'applied') onBudgetChanged?.();
       if (avatarRef.current || readAloud) speak(r.reply, afterSpeak);
@@ -342,6 +345,23 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         patchTx(p.id, { txState: 'pending' });
         setMsgs((m) => [...m, { role: 'bot', text: `Chưa lưu được: ${(e as Error).message}. Bạn thử bấm lại nhé.` }]);
       }
+    }
+  }
+
+  /** Nút "Hoàn tác" trên thẻ đã lưu: API đảo ngược đúng thay đổi đó (một lần, trong 30 phút). */
+  async function undoTx(p: TxChangeProposal, undoId: string) {
+    patchTx(p.id, { txUndoState: 'busy' });
+    try {
+      const r = await api.txUndo(sessionId, undoId);
+      patchTx(p.id, { txUndoState: 'done', txAlerts: r.alerts });
+      setMsgs((m) => [...m, { role: 'bot', text: r.reply }]);
+      onBudgetChanged?.();
+      if (avatarRef.current || readAloud) speak(r.reply, afterSpeak);
+    } catch (e) {
+      // Hết hạn hoặc không còn hoàn tác được: ẩn nút, nói lý do; lỗi mạng thì giữ nút để bấm lại.
+      const final = e instanceof ApiRequestError && (e.status === 409 || e.status === 410);
+      patchTx(p.id, { txUndoState: undefined, ...(final ? { txUndo: null } : {}) });
+      setMsgs((m) => [...m, { role: 'bot', text: final ? (e as Error).message : `Chưa hoàn tác được: ${(e as Error).message}. Bạn thử bấm lại nhé.` }]);
     }
   }
 
@@ -388,6 +408,8 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         onConfirm={(edits) => void actOnTx(m.tx!, 'confirm', edits)}
         onCancel={() => void actOnTx(m.tx!, 'cancel')}
         onSuggest={onSuggest}
+        onUndo={m.txUndo ? () => void undoTx(m.tx!, m.txUndo!) : undefined}
+        undo={m.txUndoState ?? null}
       />
     ) : null;
 
