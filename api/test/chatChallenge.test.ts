@@ -55,19 +55,19 @@ describe('câu trả lời theo trạng thái thật', () => {
     const r = challengeReply(state(base), 'accept');
     expect(r.reply).toBe('Thử thách tuần này là giữ Ăn uống dưới 400.000đ từ nay tới hết Chủ Nhật. Bạn bấm "Nhận thử thách" bên dưới là bắt đầu nhé.');
     expect(r.challenge).toBe(base);
-    expect(challengeReply(state({ ...base, can_swap: false }), 'swap').reply).toContain('không còn danh mục khác để đổi');
+    expect(challengeReply(state({ ...base, can_swap: false }), 'swap').reply).toContain('không còn mục chi khác để đổi');
   });
 
   it('đang tham gia: tiến độ và mức mỗi ngày; xin đổi thì nói đã nhận rồi', () => {
     const r = challengeReply(state({ ...base, status: 'active' }), 'swap');
-    expect(r.reply).toBe('Thử thách tuần này bạn đã nhận nên không đổi hay bỏ được nữa. Ăn uống đã chi 120.000đ / 400.000đ, còn 280.000đ cho 5 ngày (khoảng 56.000đ mỗi ngày).');
+    expect(r.reply).toBe('Thử thách tuần này bạn đã nhận nên không đổi hay bỏ được nữa. Ăn uống đã chi 120.000đ / 400.000đ, còn 280.000đ cho 5 ngày (56.000đ mỗi ngày).');
     expect(r.amounts).toEqual(expect.arrayContaining([400_000, 120_000, 280_000, 56_000]));
   });
 
   it('vượt giữa tuần, đã bỏ qua, chưa có thử thách', () => {
     expect(challengeReply(state({ ...base, status: 'lost', spent: 450_000 }), 'view').reply).toContain('vượt 50.000đ');
     expect(challengeReply(state({ ...base, status: 'skipped' }), 'view')).toMatchObject({ challenge: null });
-    expect(challengeReply(state(null), 'view').reply).toContain('chưa có danh mục nào đặt hạn mức');
+    expect(challengeReply(state(null), 'view').reply).toContain('chưa có mục chi nào đặt ngân sách');
   });
 });
 

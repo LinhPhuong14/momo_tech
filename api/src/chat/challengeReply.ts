@@ -39,7 +39,7 @@ export function challengeReply(state: ChallengeResponse, ask: ChallengeAsk): Cha
   const c = state.challenge;
   if (!c) {
     return {
-      reply: 'Tuần này chưa có thử thách vì chưa có danh mục nào đặt hạn mức. Bạn đặt hạn mức cho ít nhất một danh mục, Ví sẽ đề xuất thử thách hợp với cách chi của bạn.',
+      reply: 'Tuần này chưa có thử thách vì chưa có mục chi nào đặt ngân sách. Bạn đặt ngân sách cho ít nhất một mục chi, mình sẽ đề xuất thử thách hợp với cách chi của bạn.',
       challenge: null,
       amounts: [],
     };
@@ -50,17 +50,17 @@ export function challengeReply(state: ChallengeResponse, ask: ChallengeAsk): Cha
     const lead =
       ask === 'swap'
         ? c.can_swap
-          ? `Thử thách đang đề xuất là ${goal}. Bạn bấm "Đổi danh mục" trên thẻ để Ví chọn danh mục khác (mỗi tuần đổi được một lần).`
-          : `Thử thách tuần này là ${goal}. Tuần này không còn danh mục khác để đổi.`
+          ? `Thử thách đang đề xuất là ${goal}. Bạn bấm "Đổi mục chi" trên thẻ để mình chọn mục chi khác (mỗi tuần đổi được một lần).`
+          : `Thử thách tuần này là ${goal}. Tuần này không còn mục chi khác để đổi.`
         : ask === 'skip'
           ? `Thử thách tuần này là ${goal}. Bạn bấm "Bỏ qua tuần này" trên thẻ là xong, tuần sau Ví đề xuất mức mới.`
           : ask === 'accept'
             ? `Thử thách tuần này là ${goal}. Bạn bấm "Nhận thử thách" bên dưới là bắt đầu nhé.`
-            : `Thử thách tuần này: ${goal}. Lý do Ví chọn mức này ở trên thẻ; bạn bấm "Nhận thử thách" nếu muốn tham gia nhé.`;
+            : `Thử thách tuần này: ${goal}. Lý do mình chọn mức này ở trên thẻ; bạn bấm "Nhận thử thách" nếu muốn tham gia nhé.`;
     return { reply: lead, challenge: c, amounts };
   }
   if (c.status === 'skipped') {
-    return { reply: `Bạn đã bỏ qua thử thách tuần này (${c.label}). Thứ Hai tới Ví đề xuất thử thách mới nhé.`, challenge: null, amounts: [] };
+    return { reply: `Bạn đã bỏ qua thử thách tuần này (${c.label}). Thứ Hai tới mình đề xuất thử thách mới nhé.`, challenge: null, amounts: [] };
   }
   const already = ask === 'accept' ? 'Bạn đã nhận thử thách tuần này rồi. ' : ask === 'swap' || ask === 'skip' ? 'Thử thách tuần này bạn đã nhận nên không đổi hay bỏ được nữa. ' : '';
   const left = c.target - c.spent;
@@ -68,9 +68,9 @@ export function challengeReply(state: ChallengeResponse, ask: ChallengeAsk): Cha
     c.status === 'won'
       ? `Bạn đã thắng: ${c.label} chi ${formatVND(c.spent)} / ${formatVND(c.target)}.`
       : left < 0
-        ? `${c.label} đã chi ${formatVND(c.spent)}, vượt ${formatVND(-left)} so với mức ${formatVND(c.target)}, tuần này chưa đạt. Tuần sau Ví đề xuất mức mới.`
+        ? `${c.label} đã chi ${formatVND(c.spent)}, vượt ${formatVND(-left)} so với mức ${formatVND(c.target)}, tuần này chưa đạt. Tuần sau mình đề xuất mức mới.`
         : c.days_left > 0
-          ? `${c.label} đã chi ${formatVND(c.spent)} / ${formatVND(c.target)}, còn ${formatVND(left)} cho ${c.days_left} ngày (khoảng ${formatVND(perDay(left, c.days_left))} mỗi ngày).`
+          ? `${c.label} đã chi ${formatVND(c.spent)} / ${formatVND(c.target)}, còn ${formatVND(left)} cho ${c.days_left} ngày (${formatVND(perDay(left, c.days_left))} mỗi ngày).`
           : `${c.label} chi ${formatVND(c.spent)} / ${formatVND(c.target)}, kết quả có ở lần mở app tới.`;
   if (left >= 0 && c.days_left > 0 && c.status !== 'won') amounts.push(perDay(left, c.days_left));
   return { reply: already + progress, challenge: c, amounts };

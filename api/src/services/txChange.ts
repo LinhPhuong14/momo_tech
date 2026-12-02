@@ -570,7 +570,7 @@ export const TX_UNDO_EXPIRED_REPLY = 'Đã quá 30 phút nên thẻ này không 
 export const TX_UNDO_STALE_REPLY: Record<TxUndoStaleReason, string> = {
   already: 'Thay đổi này đã được hoàn tác rồi.',
   changed: 'Khoản chi này đã được sửa hoặc xoá ở nơi khác nên mình không hoàn tác được. Bạn xem lại ở Lịch sử giao dịch nhé.',
-  period: 'Đã sang kỳ ngân sách mới nên mình không hoàn tác được. Bạn xem lại ở Lịch sử giao dịch nhé.',
+  period: 'Đã sang tháng ngân sách mới nên mình không hoàn tác được. Bạn xem lại ở Lịch sử giao dịch nhé.',
 };
 
 const signUndo = (secret: string, body: string) => createHmac('sha256', secret).update(`tx-undo|${body}`).digest('base64url');
