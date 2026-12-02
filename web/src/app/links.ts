@@ -8,7 +8,14 @@ export const suggestionsHref = (category: CategoryKey, budget?: number) =>
 
 /** Màn Chia tiền nhóm mở sẵn form tạo, điền tên, tổng và từng người (bản nháp từ chat). `m` = "Tên:số|Tên:số". */
 export const splitDraftHref = (d: SplitDraft) =>
-  `/splits?${new URLSearchParams({ new: '1', title: d.title, total: String(d.total), m: d.members.map((x) => `${x.name.replace(/[:|]/g, ' ')}:${x.amount}`).join('|') })}`;
+  `/splits?${new URLSearchParams({
+    new: '1',
+    title: d.title,
+    total: String(d.total),
+    m: d.members.map((x) => `${x.name.replace(/[:|]/g, ' ')}:${x.amount}`).join('|'),
+    // Chia từ khoản chi đã ghi (#14): gửi kèm để khoản chi gốc giảm còn phần của mình khi tạo
+    ...(d.transaction_id ? { tx: d.transaction_id } : {}),
+  })}`;
 
 /** Đọc lại danh sách người từ `m` của splitDraftHref; sai định dạng thì bỏ dòng đó. */
 export function splitDraftMembers(m: string | null): { name: string; amount: number }[] {

@@ -8,6 +8,7 @@ import {
   type SplitMemberInput,
   type SplitMemberView,
   type SplitParseResponse,
+  type SplitPeopleResponse,
   type SplitsResponse,
   type SplitView,
   type ReminderTone,
@@ -516,6 +517,49 @@ function SimulatePay({ split, m, onBack }: { split: SplitView; m: SplitMemberVie
   );
 }
 
+/**
+ * Hàng tên người hay chia cùng, mới và nhiều lần nhất trước: chạm để điền vào dòng tên trống đầu tiên (hết dòng trống thì
+ * thêm dòng). Hai tên trong khoản này có thể là một người ("Tùng", "Xuân Tùng") thì hỏi lại; không tự gộp.
+ */
+function PeopleChips({ people, rows, setRows }: { people: SplitPeopleResponse; rows: SplitMemberInput[]; setRows: (f: (x: SplitMemberInput[]) => SplitMemberInput[]) => void }) {
+  const used = new Set(rows.map((r) => r.name.trim().toLocaleLowerCase('vi')));
+  const chips = people.people.filter((p) => !used.has(p.name.toLocaleLowerCase('vi'))).slice(0, 8);
+  const dup = people.maybe_same.find((g) => g.filter((n) => used.has(n.toLocaleLowerCase('vi'))).length >= 2);
+  const add = (name: string) =>
+    setRows((x) => {
+      // Dòng trống hoặc tên tạm "Người 3" (bản nháp từ chat) đều là chỗ để điền
+      const at = x.findIndex((r) => !r.name.trim() || /^Người \d+$/.test(r.name.trim()));
+      return at >= 0 ? x.map((r, i) => (i === at ? { ...r, name } : r)) : [...x, { name, amount: 0 }];
+    });
+  return (
+    <div className="mb-3">
+      {chips.length > 0 && (
+        <>
+          <p className="text-[12.5px] font-semibold text-body">Người hay chia cùng</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {chips.map((p) => (
+              <button
+                key={p.name}
+                type="button"
+                onClick={() => add(p.name)}
+                className="num inline-flex min-h-[36px] items-center gap-1 rounded-full bg-well px-3 text-[13px] font-semibold text-heading hover:bg-blush hover:text-primary"
+              >
+                <Icon name="plus" size={12} duo={false} /> {p.name}
+                {p.owed > 0 && <span className="text-[11.5px] font-normal text-cautionink">· còn nợ {formatVND(p.owed)}</span>}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {dup && (
+        <p role="status" className="mt-2 rounded-well bg-goldsoft px-3 py-2 text-[12.5px] leading-snug text-goldink">
+          {dup.filter((n) => used.has(n.toLocaleLowerCase('vi'))).join(' và ')} có phải cùng một người? Nếu đúng thì bỏ bớt một dòng để không đòi hai lần.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function CreateSplit({
   initialTotal,
   initialTitle,
@@ -537,6 +581,11 @@ function CreateSplit({
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<SplitParseResponse | null>(null);
   const [rows, setRows] = useState<SplitMemberInput[]>(initialRows);
+  // Người hay chia cùng (#14): gợi ý tên; lỗi thì thôi, không chặn việc tạo khoản chia
+  const [people, setPeople] = useState<SplitPeopleResponse | null>(null);
+  useEffect(() => {
+    api.splitPeople().then(setPeople, () => setPeople(null));
+  }, []);
   const [title, setTitle] = useState(initialTitle);
   const [total, setTotal] = useState(initialTotal ? String(initialTotal) : '');
   const [banks, setBanks] = useState<BankInfo[]>([]);
@@ -673,6 +722,12 @@ function CreateSplit({
 
         {(rows.length > 0 || mode === 'manual') && (
           <section className="rounded-panel bg-white p-3 shadow-panel" aria-label="Ai nợ bao nhiêu">
+            {people && people.people.length > 0 && <PeopleChips people={people} rows={rows} setRows={setRows} />}
+            <datalist id="split-people">
+              {(people?.people ?? []).map((p) => (
+                <option key={p.name} value={p.name} />
+              ))}
+            </datalist>
             <ul className="space-y-2">
               {rows.map((r, i) => (
                 <li key={i} className="grid grid-cols-[1fr_7.5rem_2rem] items-center gap-1.5">
@@ -681,6 +736,8 @@ function CreateSplit({
                     aria-label={`Tên người ${i + 1}`}
                     onChange={(e) => setRows((x) => x.map((y, j) => (j === i ? { ...y, name: e.target.value.slice(0, 40) } : y)))}
                     placeholder="Tên"
+                    list="split-people"
+                    autoComplete="off"
                     className="min-h-[40px] w-full min-w-0 rounded-well border border-line px-2.5 text-[14.5px] font-semibold text-heading focus:border-primary focus:outline-none"
                   />
                   <input

@@ -1,4 +1,5 @@
 import type {
+  SplitPeopleResponse,
   BankClassifyRequest,
   BankClassifyResponse,
   BankEventsResponse,
@@ -351,6 +352,8 @@ export const api = {
   /** Tài khoản demo: một khoản chi "vừa xảy ra" lúc này. */
   timelineTick: () => call<TimelineTickResponse>('/timeline/tick', post({})),
   splits: () => call<SplitsResponse>('/splits'),
+  /** Người hay chia tiền cùng (#14): gợi ý tên khi tạo khoản chia. */
+  splitPeople: () => call<SplitPeopleResponse>('/splits/people'),
   splitParse: (text: string) => call<SplitParseResponse>('/splits/parse', post({ text })),
   splitParseImage: (image: string) => call<SplitParseResponse>('/splits/parse-image', post({ image }), 30_000),
   splitCreate: (b: SplitCreateRequest) => money<SplitView>('/splits', b),

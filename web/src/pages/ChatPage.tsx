@@ -484,7 +484,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     ) : null;
 
   const challengeCard = (m: Msg) => (m.challenge ? <ChallengeChatCard challenge={m.challenge} onChanged={onBudgetChanged} /> : null);
-  const splitCard = (m: Msg) => (m.split ? <SplitDraftCard draft={m.split} onOpen={onOpenSplit ? () => onOpenSplit(m.split!) : undefined} /> : null);
+  const splitCard = (m: Msg) => (m.split ? <SplitDraftCard draft={m.split} onOpen={onOpenSplit ? (d) => onOpenSplit(d) : undefined} /> : null);
 
   const proposalCard = (m: Msg) =>
     m.proposal ? (
