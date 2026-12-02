@@ -6,6 +6,7 @@ import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import { buildSeed } from '../data/seed';
 import { CHAT_SESSION_TTL_MS, EmailTakenError, type ChatSessionRow, type MemoryNoteRow, type AlertEventRow, type BadgeRow, type BankLinkRow, type SplitMemberRow, type SplitRow, type BudgetRow, type ChallengeRow, type DailyGoal, type IdempotencyClaim, type IdempotencyRow, type ReallocationRow, type Repo, type TransactionPatch, type TransactionRow, type UserRow } from '../data/types';
 import { todayVN } from '../lib/time';
+import { PgBankFeedRepo } from './pgBankFeedRepo';
 import { PgGroupRepo } from './pgGroupRepo';
 import * as s from './schema';
 
@@ -15,11 +16,13 @@ export class PgRepo implements Repo {
   readonly db: Db;
   readonly pool: pg.Pool;
   readonly groups: PgGroupRepo;
+  readonly bankFeed: PgBankFeedRepo;
 
   constructor(url: string) {
     this.pool = new pg.Pool({ connectionString: url, max: 5, ssl: /sslmode=require|neon\.tech/.test(url) ? { rejectUnauthorized: false } : undefined });
     this.db = drizzle(this.pool, { schema: s });
     this.groups = new PgGroupRepo(this.db);
+    this.bankFeed = new PgBankFeedRepo(this.db);
   }
 
   async close() {

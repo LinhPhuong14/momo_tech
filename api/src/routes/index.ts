@@ -45,6 +45,7 @@ import type { Config } from '../config';
 import { challengeRouter } from './challenge';
 import { wrappedRouter } from './wrapped';
 import { groupRouter } from './group';
+import { bankFeedRouter } from './bankFeed';
 import { banksRouter } from './banks';
 import { timelineRouter } from './timeline';
 import { transfersRouter } from './transfers';
@@ -1059,6 +1060,7 @@ export function buildRouter(d: Deps): Router {
   r.use(groupRouter(d.repo, auth));
   r.use(catalogRouter(auth));
   r.use(banksRouter(d.repo, auth, d.cfg.JWT_SECRET));
+  r.use(bankFeedRouter(d.repo, auth));
   r.use(transfersRouter(d.repo, auth, d.llm));
   r.use(timelineRouter(d.repo, auth));
   r.use(splitsRouter({ repo: d.repo, llm: d.llm, cfg: d.cfg }, auth));

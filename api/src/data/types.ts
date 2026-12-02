@@ -1,3 +1,4 @@
+import type { BankFeedRepo } from './bankFeedTypes';
 import type { CategoryKey, ChallengeStatus, Priority } from '@app/shared';
 import type { GroupRepo } from './groupTypes';
 
@@ -151,6 +152,8 @@ export interface Repo extends ChallengeRepo {}
 export interface Repo {
   /** Chuỗi chung nhóm/cặp, thú nuôi, xu (xem groupTypes.ts). */
   readonly groups: GroupRepo;
+  /** Khoản từ ngân hàng liên kết chưa phân loại (xem bankFeedTypes.ts). */
+  readonly bankFeed: BankFeedRepo;
 }
 
 /** Liên kết ngân hàng mô phỏng: chỉ lưu 4 số cuối tài khoản, không lưu số đầy đủ hay tên chủ tài khoản. */

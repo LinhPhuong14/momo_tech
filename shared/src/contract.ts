@@ -1141,6 +1141,70 @@ export interface BankInfo {
   name: string;
   shortName: string;
 }
+// ───────── Khoản từ ngân hàng liên kết chưa phân loại (Linh 02/12, #14) ─────────
+/** Gợi ý mục chi cho một lần số dư giảm, đoán từ các khoản chi của chính người dùng. */
+export interface BankEventGuess {
+  category: CategoryKey;
+  label: string;
+  /** 0 đến 1: tỉ lệ khoản chi có số tiền gần giống thuộc mục này. */
+  confidence: number;
+}
+/** Có thể là vài khoản gộp lại: các số tiền hay chi cộng lại bằng số tiền giảm. */
+export interface BankEventSplitGuess {
+  amount: number;
+  category: CategoryKey;
+  label: string;
+}
+export interface BankEventView {
+  id: string;
+  bankCode: string;
+  bankShort: string;
+  last4: string;
+  amount: number;
+  /** out: số dư giảm (khoản chi); in: số dư tăng (tiền về). */
+  direction: 'out' | 'in';
+  /** Khoảng giữa hai lần đồng bộ mà số dư đổi; ngân hàng không báo giờ của từng khoản. */
+  window_from: string;
+  window_to: string;
+  date: string;
+  sender_name: string | null;
+  memo: string | null;
+  status: 'pending' | 'classified' | 'skipped' | 'matched';
+  guess: BankEventGuess | null;
+  /** Có giá trị khi số tiền giống tổng của 2 đến 3 khoản hay chi hơn là một khoản. */
+  maybe_parts: BankEventSplitGuess[] | null;
+  /** Câu giải thích ngắn để hiện trên thẻ ("Giống các lần Ăn uống 45.000đ", "Có thể gồm 2 khoản"). */
+  hint: string;
+}
+/** POST /api/bank/sync: chỉ tài khoản bản thử (tài khoản thật cần ngân hàng thật). */
+export interface BankSyncResponse {
+  enabled: boolean;
+  /** Số ngân hàng đã liên kết; 0 thì web mời liên kết. */
+  banks: number;
+  added: BankEventView[];
+  /** Tiền về đã tự khớp với phần nợ trong chia tiền. */
+  matched: SplitMatchResult[];
+  pending_count: number;
+}
+/** GET /api/bank/events?status=pending */
+export interface BankEventsResponse {
+  events: BankEventView[];
+  pending_count: number;
+}
+/** POST /api/bank/events/:id/classify: một hoặc nhiều khoản; tổng phải bằng số tiền của dòng. */
+export interface BankClassifyRequest {
+  items: { amount: number; category: CategoryKey; description?: string }[];
+}
+export interface BankClassifyResponse {
+  event: BankEventView;
+  transaction_ids: string[];
+  pending_count: number;
+}
+/** POST /api/bank/events/:id/skip */
+export interface BankSkipRequest {
+  reason: 'own_transfer' | 'not_spending' | 'duplicate';
+}
+
 export interface LinkedBank {
   id: string;
   bankCode: string;

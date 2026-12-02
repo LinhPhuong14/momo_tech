@@ -195,3 +195,27 @@ export const memoryNotes = pgTable(
   },
   (t) => [uniqueIndex('memory_note_user_text').on(t.userId, t.text)],
 );
+
+/** Khoản từ ngân hàng liên kết chưa phân loại (xem data/bankFeedTypes.ts). */
+export const bankEvents = pgTable(
+  'bank_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    bankLinkId: uuid('bank_link_id').notNull().references(() => bankLinks.id, { onDelete: 'cascade' }),
+    bankCode: varchar('bank_code', { length: 16 }).notNull(),
+    last4: varchar('last4', { length: 4 }).notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    direction: varchar('direction', { length: 3 }).notNull(),
+    windowFrom: timestamp('window_from', { withTimezone: true, mode: 'string' }).notNull(),
+    windowTo: timestamp('window_to', { withTimezone: true, mode: 'string' }).notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    senderName: varchar('sender_name', { length: 60 }),
+    memo: varchar('memo', { length: 120 }),
+    status: varchar('status', { length: 12 }).notNull().default('pending'),
+    txIds: jsonb('tx_ids').notNull().default(sql`'[]'::jsonb`),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true, mode: 'string' }),
+  },
+  (t) => [index('bank_event_user_status').on(t.userId, t.status), index('bank_event_link_window').on(t.bankLinkId, t.windowTo)],
+);
