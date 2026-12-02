@@ -112,9 +112,9 @@ describe('API chia tiền nhóm', () => {
     expect(paid.split.members.find((m: { name: string }) => m.name === 'Nam').qr).toBeNull();
 
     // Trả một phần qua luồng nhận tiền ở /transfers.
-    const sug = (await request(app).post('/api/transfers/suggest').set(H).send({ direction: 'in', counterparty: { name: 'TRAN THI MAI', bankCode: 'VCB', account: '1234' }, amount: 20_000 }).expect(200)).body;
+    const sug = (await request(app).post('/api/transfers/suggest').set(H).send({ direction: 'in', counterparty: { name: 'TRAN THI MAI', bankCode: 'VCB', account: '1903001234' }, amount: 20_000 }).expect(200)).body;
     expect(sug.suggestion.label).toBe('income_repay');
-    const tr = (await request(app).post('/api/transfers').set(H).send({ direction: 'in', counterparty: { name: 'TRAN THI MAI', bankCode: 'VCB', account: '1234' }, amount: 20_000, label: 'income_repay', note: `${split.code} MAI` }).expect(201)).body;
+    const tr = (await request(app).post('/api/transfers').set(H).send({ direction: 'in', counterparty: { name: 'TRAN THI MAI', bankCode: 'VCB', account: '1903001234' }, amount: 20_000, label: 'income_repay', note: `${split.code} MAI` }).expect(201)).body;
     expect(tr.splitMatch.decision).toBe('auto');
     expect(tr.splitMatch.status).toBe('partial');
 

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
+  ACCOUNT_MAX,
+  ACCOUNT_RE,
+  cleanAccount,
   formatVND,
   type BankInfo,
   type LabelSignalKind,
@@ -67,10 +70,10 @@ const CONF = {
 
 /** Khoản nhận mẫu để xem Ví xếp nhãn khoản thu. */
 const INCOMING = [
-  { title: 'Lương về', name: 'CONG TY TNHH SAO VIET', bankCode: 'ACB', account: '2468', amount: 15_000_000, note: 'Luong thang 11' },
-  { title: 'Bạn trả tiền cơm', name: 'TRAN THI MAI', bankCode: 'VCB', account: '1234', amount: 45_000, note: 'tra tien com' },
-  { title: 'Sàn hoàn tiền', name: 'SHOPEE', bankCode: 'VCB', account: '0000', amount: 129_000, note: '' },
-  { title: 'Mẹ lì xì', name: 'NGUYEN THI HOA', bankCode: 'VBA', account: '7788', amount: 500_000, note: 'li xi' },
+  { title: 'Lương về', name: 'CONG TY TNHH SAO VIET', bankCode: 'ACB', account: '0071002468', amount: 15_000_000, note: 'Luong thang 11' },
+  { title: 'Bạn trả tiền cơm', name: 'TRAN THI MAI', bankCode: 'VCB', account: '1903001234', amount: 45_000, note: 'tra tien com' },
+  { title: 'Sàn hoàn tiền', name: 'SHOPEE', bankCode: 'VCB', account: '0491000000', amount: 129_000, note: '' },
+  { title: 'Mẹ lì xì', name: 'NGUYEN THI HOA', bankCode: 'VBA', account: '1507007788', amount: 500_000, note: 'li xi' },
 ];
 
 const upperNoMark = (s: string) =>
@@ -89,6 +92,27 @@ interface Form {
   note: string;
   at: string;
 }
+const SAVED_ACCOUNTS = 'vi.transfer.accounts';
+const accountKey = (bankCode: string, last4: string, name: string) => `${bankCode}|${last4}|${name.toUpperCase()}`;
+/** Số tài khoản đủ chỉ lưu trên máy này (máy chủ chỉ giữ 4 số cuối), để chọn lại người nhận gần đây khỏi gõ lại. */
+function rememberAccount(bankCode: string, account: string, name: string) {
+  try {
+    const m = JSON.parse(localStorage.getItem(SAVED_ACCOUNTS) ?? '{}') as Record<string, string>;
+    m[accountKey(bankCode, account.slice(-4), name)] = cleanAccount(account);
+    localStorage.setItem(SAVED_ACCOUNTS, JSON.stringify(m));
+  } catch {
+    /* bộ nhớ trình duyệt đầy hoặc bị chặn: bỏ qua */
+  }
+}
+function rememberedAccount(bankCode: string, last4: string, name: string): string | null {
+  try {
+    const v = (JSON.parse(localStorage.getItem(SAVED_ACCOUNTS) ?? '{}') as Record<string, string>)[accountKey(bankCode, last4, name)];
+    return v && ACCOUNT_RE.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 const EMPTY: Form = { name: '', bankCode: 'VCB', account: '', amount: '', note: '', at: '' };
 
 export function Transfer() {
@@ -113,6 +137,9 @@ export function Transfer() {
   /** Khoản này trả cho cả nhóm: xong thì mở bước chia tiền. */
   const [forGroup, setForGroup] = useState(false);
   const reqId = useRef(0);
+  /** Chọn người nhận gần đây mà máy này chưa nhớ đủ số: nhắc nhập đủ, kèm 4 số cuối để đối chiếu. */
+  const [needTail, setNeedTail] = useState<string | null>(null);
+  const accountRef = useRef<HTMLInputElement>(null);
 
   const loadRecent = () => void api.transfersRecent().then(setRecent).catch(() => setRecent(null));
   useEffect(() => {
@@ -121,7 +148,7 @@ export function Transfer() {
   }, []);
 
   const amount = Number(f.amount || 0);
-  const ready = f.name.trim().length > 0 && /^\d{4,19}$/.test(f.account) && amount > 0;
+  const ready = f.name.trim().length > 0 && ACCOUNT_RE.test(f.account) && amount > 0;
   const body = useMemo(
     () => ({ direction: dir, counterparty: { name: f.name.trim(), bankCode: f.bankCode, account: f.account }, amount, note: f.note.trim(), ...(f.at ? { at: f.at } : {}) }),
     [dir, f, amount],
@@ -161,6 +188,7 @@ export function Transfer() {
   const switchDir = (d: TransferDirection) => {
     setDir(d);
     setF(EMPTY);
+    setNeedTail(null);
     setSug(null);
     setLabel(null);
     setError(null);
@@ -179,6 +207,7 @@ export function Transfer() {
         ...(confirmDuplicate ? { confirm_duplicate: true } : {}),
         ...(check ? { risk_checked: true } : {}),
       });
+      if (dir === 'out') rememberAccount(f.bankCode, f.account, f.name.trim());
       setDone(r);
       setStep('done');
       loadRecent();
@@ -195,6 +224,7 @@ export function Transfer() {
   const reset = () => {
     setStep('form');
     setF(EMPTY);
+    setNeedTail(null);
     setSug(null);
     setLabel(null);
     setDone(null);
@@ -380,7 +410,7 @@ export function Transfer() {
             <span className="font-semibold text-heading">Bản thử, không chuyển tiền thật.</span> Ví chỉ ghi lại khoản này vào sổ chi tiêu để bạn xem Ví gợi ý mục chi.
           </span>
         </p>
-        <div role="radiogroup" aria-label="Loại giao dịch" className="grid grid-cols-2 gap-1 rounded-well bg-well p-1">
+        <div role="radiogroup" aria-label="Chuyển đi hay nhận về" className="grid grid-cols-2 gap-1 rounded-well bg-well p-1">
           {(['out', 'in'] as const).map((d) => (
             <button
               key={d}
@@ -397,20 +427,26 @@ export function Transfer() {
         {dir === 'out' && recent && recent.recipients.length > 0 && (
           <section aria-labelledby="rcp-h">
             <h2 id="rcp-h" className="px-1 text-[13px] font-bold text-body">
-              Người nhận gần đây
+              Người nhận quen
             </h2>
             <div className="scroll-fade-x no-scrollbar -mx-4 mt-1.5 flex gap-2 overflow-x-auto px-4 pb-1">
               {recent.recipients.map((r) => (
                 <button
                   key={r.counterpartyKey}
-                  onClick={() => setF((x) => ({ ...x, name: r.name, bankCode: r.bankCode, account: r.last4 }))}
+                  onClick={() => {
+                    // Máy chủ chỉ giữ 4 số cuối; số đủ chỉ có khi chính máy này đã chuyển cho người đó
+                    const full = rememberedAccount(r.bankCode, r.last4, r.name);
+                    setF((x) => ({ ...x, name: r.name, bankCode: r.bankCode, account: full ?? '' }));
+                    setNeedTail(full ? null : r.last4);
+                    if (!full) setTimeout(() => accountRef.current?.focus(), 0);
+                  }}
                   className="press flex min-w-[148px] flex-col items-start rounded-panel bg-white px-3 py-2.5 text-left shadow-panel hover:border-primary/40"
                 >
                   <span className="max-w-[140px] truncate text-[13.5px] font-bold text-heading">{r.name}</span>
                   <span className="num whitespace-nowrap text-[12px] text-body">
                     {r.bankShort} ··{r.last4}
                   </span>
-                  <span className="mt-1 rounded-full bg-blush px-2 py-0.5 text-[11.5px] font-bold text-primary">{r.lastLabelText}</span>
+                  <span className="mt-1 rounded-full bg-blush px-2 py-0.5 text-[12px] font-bold text-primary">{r.lastLabelText}</span>
                 </button>
               ))}
             </div>
@@ -441,7 +477,10 @@ export function Transfer() {
               {INCOMING.map((x) => (
                 <button
                   key={x.title}
-                  onClick={() => setF({ name: x.name, bankCode: x.bankCode, account: x.account, amount: String(x.amount), note: x.note, at: '' })}
+                  onClick={() => {
+                    setF({ name: x.name, bankCode: x.bankCode, account: x.account, amount: String(x.amount), note: x.note, at: '' });
+                    setNeedTail(null);
+                  }}
                   className="press rounded-panel bg-white p-3 text-left shadow-panel hover:border-primary/40"
                 >
                   <span className="block text-[13.5px] font-bold text-heading">{x.title}</span>
@@ -471,11 +510,12 @@ export function Transfer() {
             <label className="block">
               <span className="text-[12.5px] font-semibold text-body">Số tài khoản</span>
               <input
+                ref={accountRef}
                 inputMode="numeric"
                 autoComplete="off"
                 value={f.account}
-                onChange={(e) => setF((x) => ({ ...x, account: e.target.value.replace(/\D/g, '').slice(0, 19) }))}
-                placeholder="4 đến 19 số"
+                onChange={(e) => setF((x) => ({ ...x, account: e.target.value.replace(/\D/g, '').slice(0, ACCOUNT_MAX) }))}
+                placeholder={needTail ? `Nhập đủ số, đuôi ${needTail}` : '8 đến 18 chữ số'}
                 className="num mt-1 min-h-[44px] w-full rounded-well border border-line bg-white px-3 text-[15px] text-heading focus:border-primary focus:outline-none"
               />
             </label>
@@ -504,7 +544,7 @@ export function Transfer() {
                   key={q}
                   type="button"
                   onClick={() => setF((x) => ({ ...x, amount: String(q) }))}
-                  className="num rounded-full bg-well px-2.5 py-1 text-[12.5px] font-semibold text-heading hover:bg-blush hover:text-primary"
+                  className="num min-h-[36px] rounded-full bg-well px-3 py-1 text-[13px] font-semibold text-heading hover:bg-blush hover:text-primary"
                 >
                   {formatVND(q)}
                 </button>
@@ -531,7 +571,7 @@ export function Transfer() {
                     role="radio"
                     aria-checked={f.at === t.at}
                     onClick={() => setF((x) => ({ ...x, at: t.at }))}
-                    className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${f.at === t.at ? 'bg-primary text-white' : 'bg-well text-heading hover:bg-blush hover:text-primary'}`}
+                    className={`min-h-[36px] rounded-full px-3 py-1 text-[13px] font-semibold ${f.at === t.at ? 'bg-primary text-white' : 'bg-well text-heading hover:bg-blush hover:text-primary'}`}
                   >
                     {t.label}
                   </button>
@@ -554,7 +594,7 @@ export function Transfer() {
         {recent && recent.recent.length > 0 && (
           <section aria-labelledby="hist-h">
             <h2 id="hist-h" className="px-1 text-[13px] font-bold text-body">
-              Chuyển, nhận gần đây
+              Chuyển, nhận mới nhất
             </h2>
             <ul className="mt-1.5 divide-y divide-line rounded-panel bg-white shadow-panel">
               {recent.recent.map((t) => (
@@ -606,7 +646,7 @@ function SuggestionCard({ sug, label, onPick, dir }: { sug: TransferSuggestRespo
         <h2 id="sug-h" className="text-[13px] font-bold text-body">
           Ví gợi ý nhãn
         </h2>
-        <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-bold ${conf.cls}`}>{conf.text}</span>
+        <span className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${conf.cls}`}>{conf.text}</span>
       </div>
       <p className="mt-1 text-[20px] font-extrabold text-heading">{s.labelText}</p>
       <ul className="mt-2 space-y-1.5">
@@ -620,7 +660,7 @@ function SuggestionCard({ sug, label, onPick, dir }: { sug: TransferSuggestRespo
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[12.5px] font-semibold text-body">{dir === 'out' ? 'Danh mục' : 'Nhãn khoản thu'}</p>
+      <p className="mt-3 text-[12.5px] font-semibold text-body">{dir === 'out' ? 'Mục chi' : 'Nhãn khoản thu'}</p>
       <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Chọn nhãn">
         {sug.options.map((o) => (
           <button
@@ -628,7 +668,7 @@ function SuggestionCard({ sug, label, onPick, dir }: { sug: TransferSuggestRespo
             role="radio"
             aria-checked={label === o.label}
             onClick={() => onPick(o.label)}
-            className={`rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+            className={`min-h-[36px] rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
               label === o.label ? 'bg-primary text-white' : o.label === s.label ? 'bg-blush text-primary' : 'bg-well text-heading hover:bg-blush hover:text-primary'
             }`}
           >

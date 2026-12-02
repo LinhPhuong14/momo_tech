@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { formatVND, type BankInfo, type BankLinkStartResponse, type BanksResponse, type LinkedBank } from '@app/shared';
+import { ACCOUNT_MAX, ACCOUNT_RE, formatVND, type BankInfo, type BankLinkStartResponse, type BanksResponse, type LinkedBank } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
@@ -146,7 +146,7 @@ export function Banks() {
             <button
               onClick={() => setHidden((h) => !h)}
               aria-pressed={hidden}
-              className="rounded-full px-2 py-1 text-[12.5px] font-semibold text-white/85 hover:bg-white/15"
+              className="-my-1 min-h-[36px] rounded-full px-3 py-1 text-[13px] font-semibold text-white/85 hover:bg-white/15"
             >
               {hidden ? 'Hiện số dư' : 'Ẩn số dư'}
             </button>
@@ -267,7 +267,7 @@ function LinkForm({ bank, defaultHolder, onBack, onStarted }: { bank: BankInfo; 
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = /^\d{6,19}$/.test(account) && holder.trim().length > 0 && agree;
+  const valid = ACCOUNT_RE.test(account) && holder.trim().length > 0 && agree;
   return (
     <div className="flex h-full flex-col">
       <PageHeader title={`Liên kết ${bank.shortName}`} onBack={onBack} />
@@ -300,8 +300,8 @@ function LinkForm({ bank, defaultHolder, onBack, onStarted }: { bank: BankInfo; 
             inputMode="numeric"
             autoComplete="off"
             value={account}
-            onChange={(e) => setAccount(e.target.value.replace(/\D/g, '').slice(0, 19))}
-            placeholder="6 đến 19 chữ số"
+            onChange={(e) => setAccount(e.target.value.replace(/\D/g, '').slice(0, ACCOUNT_MAX))}
+            placeholder="8 đến 18 chữ số"
             className="num mt-1 min-h-[48px] w-full rounded-well border border-line bg-white px-3 text-[16px] tracking-wide text-heading focus:border-primary focus:outline-none"
           />
         </label>

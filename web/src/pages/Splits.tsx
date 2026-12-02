@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import {
+  ACCOUNT_MAX,
+  ACCOUNT_RE,
   formatVND,
   type BankInfo,
   type SplitIncomingResponse,
@@ -318,7 +320,7 @@ function SplitDetail({ split, onBack, onChanged, onDeleted }: { split: SplitView
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="num text-[15px] font-extrabold text-heading">{formatVND(m.amount)}</p>
-                  <span className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold ${STATUS[m.status].cls}`}>
+                  <span className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[12px] font-bold ${STATUS[m.status].cls}`}>
                     {STATUS[m.status].text}
                     {m.status === 'partial' && ` ${formatVND(m.paid)}`}
                   </span>
@@ -565,7 +567,7 @@ function CreateSplit({
   const sum = rows.reduce((s, m) => s + (m.amount || 0), 0);
   const totalN = Number(total || 0);
   const ownShare = totalN - sum;
-  const valid = title.trim() && rows.length > 0 && rows.every((r) => r.name.trim() && r.amount > 0) && totalN >= sum && /^\d{6,19}$/.test(payee.account) && payee.name.trim();
+  const valid = title.trim() && rows.length > 0 && rows.every((r) => r.name.trim() && r.amount > 0) && totalN >= sum && ACCOUNT_RE.test(payee.account) && payee.name.trim();
 
   return (
     <div className="flex h-full flex-col">
@@ -739,8 +741,8 @@ function CreateSplit({
                   inputMode="numeric"
                   aria-label="Số tài khoản nhận"
                   value={payee.account}
-                  onChange={(e) => setPayee((p) => ({ ...p, account: e.target.value.replace(/\D/g, '').slice(0, 19) }))}
-                  placeholder="Số tài khoản"
+                  onChange={(e) => setPayee((p) => ({ ...p, account: e.target.value.replace(/\D/g, '').slice(0, ACCOUNT_MAX) }))}
+                  placeholder="Số tài khoản (8 đến 18 chữ số)"
                   className="num min-h-[44px] w-full min-w-0 rounded-well border border-line px-3 text-[15px] text-heading focus:border-primary focus:outline-none"
                 />
               </div>

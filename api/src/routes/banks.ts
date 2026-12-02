@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import type { BankLinkStartResponse, BanksResponse, LinkedBank } from '@app/shared';
+import { ACCOUNT_RE, ACCOUNT_RULE, cleanAccount, type BankLinkStartResponse, type BanksResponse, type LinkedBank } from '@app/shared';
 import type { Repo } from '../data/types';
 import { HttpError, userIdOf } from '../middleware/auth';
 import { BANKS, bankOf, confirmPending, holderMatches, MAX_LINKS, startPending, toLinked } from '../services/bankLink';
@@ -45,7 +45,7 @@ export function banksRouter(repo: Repo, auth: RequestHandler, secret: string): R
     const b = z
       .object({
         bankCode: z.string().max(16),
-        accountNumber: z.string().trim().regex(/^\d{6,19}$/, 'Số tài khoản gồm 6 đến 19 chữ số.'),
+        accountNumber: z.preprocess((v) => (typeof v === 'string' ? cleanAccount(v) : v), z.string().regex(ACCOUNT_RE, ACCOUNT_RULE)),
         holderName: z.string().trim().min(1, 'Nhập tên chủ tài khoản.').max(100),
       })
       .parse(req.body);

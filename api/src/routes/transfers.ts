@@ -2,7 +2,10 @@ import { Router, type RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import {
+  ACCOUNT_RE,
+  ACCOUNT_RULE,
   CATEGORY_LABELS,
+  cleanAccount,
   DEFAULT_CATEGORY_KEYS,
   INCOME_LABELS,
   isDefaultCategory,
@@ -47,14 +50,14 @@ export const DUPLICATE_WINDOW_MS = 60_000;
 /** Bỏ ký tự điều khiển / vô hình (NUL làm Postgres lỗi 500). */
 const clean = (v: unknown) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]/gu, '') : v);
 /** Số tài khoản dán từ tin nhắn ngân hàng thường có dấu cách, chấm, gạch: tự bỏ. */
-const cleanAccount = (v: unknown) => (typeof v === 'string' ? v.replace(/[\s.\-]/g, '') : v);
+const cleanAccountZ = (v: unknown) => (typeof v === 'string' ? cleanAccount(v) : v);
 const LabelZ = z.string().regex(/^(food|transport|shopping|entertainment|bills|other|custom_[a-z0-9_-]+|income_(salary|repay|refund|gift|other))$/);
 const Body = z.object({
   direction: z.enum(['out', 'in']),
   counterparty: z.object({
     name: z.preprocess(clean, z.string().trim().min(1, 'Nhập tên người nhận.').max(60)),
     bankCode: z.string().max(16),
-    account: z.preprocess(cleanAccount, z.string().regex(/^\d{4,19}$/, 'Số tài khoản gồm 4 đến 19 chữ số.')),
+    account: z.preprocess(cleanAccountZ, z.string().regex(ACCOUNT_RE, ACCOUNT_RULE)),
   }),
   amount: Money,
   note: z.preprocess(clean, z.string().trim().max(120)).optional().default(''),

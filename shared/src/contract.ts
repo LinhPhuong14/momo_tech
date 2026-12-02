@@ -1155,7 +1155,7 @@ export interface TransferCounterparty {
   /** Tên chủ tài khoản (viết hoa, không dấu như trên ngân hàng). */
   name: string;
   bankCode: string;
-  /** 4 đến 19 chữ số; máy chủ chỉ giữ 4 số cuối. */
+  /** 8 đến 18 chữ số (ACCOUNT_RE), dấu cách / chấm / gạch ngang được bỏ; máy chủ chỉ giữ 4 số cuối. */
   account: string;
 }
 export interface TransferSuggestRequest {

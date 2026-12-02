@@ -120,7 +120,7 @@ describe('API: /transfers/suggest, /transfers/check, /transfers', () => {
       await request(mk())
         .post('/api/transfers/suggest')
         .set(H)
-        .send({ direction: 'out', counterparty: { name: 'TRAN THI MAI', bankCode: 'VCB', account: '1234' }, amount: 45_000, at: '12:00' })
+        .send({ direction: 'out', counterparty: { name: 'TRAN THI MAI', bankCode: 'VCB', account: '1903001234' }, amount: 45_000, at: '12:00' })
         .expect(200)
     ).body;
     expect(r.risk).toEqual({ level: 'none', score: 0, reasons: [] });

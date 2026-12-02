@@ -45,6 +45,16 @@ export function transferMemo(s: string): string {
     .slice(0, 25);
 }
 
+/**
+ * Một quy tắc số tài khoản cho cả app (chuyển tiền, liên kết ngân hàng, chia tiền, mã QR): 8 đến 18 chữ số,
+ * bỏ dấu cách, dấu chấm, gạch ngang trước khi kiểm (Linh duyệt 02/12, QC bắt bẻ 01/12 NT-022).
+ */
+export const ACCOUNT_MIN = 8;
+export const ACCOUNT_MAX = 18;
+export const ACCOUNT_RE = /^\d{8,18}$/;
+export const ACCOUNT_RULE = 'Số tài khoản gồm 8 đến 18 chữ số.';
+export const cleanAccount = (s: string): string => s.replace(/[\s.\-]/g, '');
+
 export interface VietQrInput {
   bankCode: string;
   account: string;
@@ -55,7 +65,7 @@ export interface VietQrInput {
 /** null nếu ngân hàng chưa có BIN hoặc số tài khoản không hợp lệ. */
 export function vietQrPayload(i: VietQrInput): string | null {
   const bin = BANK_BIN[i.bankCode];
-  if (!bin || !/^\d{6,19}$/.test(i.account)) return null;
+  if (!bin || !ACCOUNT_RE.test(i.account)) return null;
   const beneficiary = tlv('00', bin) + tlv('01', i.account);
   const merchant = tlv('00', 'A000000727') + tlv('01', beneficiary) + tlv('02', 'QRIBFTTA');
   const memo = i.memo ? transferMemo(i.memo) : '';

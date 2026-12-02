@@ -2,6 +2,8 @@ import { randomInt } from 'node:crypto';
 import express, { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import {
+  ACCOUNT_RE,
+  cleanAccount,
   formatVND,
   transferMemo,
   vietQrPayload,
@@ -210,7 +212,7 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
         total: Money,
         payee: z.object({
           bankCode: z.string().max(16),
-          account: z.string().trim().regex(/^\d{6,19}$/, 'Số tài khoản nhận gồm 6 đến 19 chữ số.'),
+          account: z.preprocess((v) => (typeof v === 'string' ? cleanAccount(v) : v), z.string().regex(ACCOUNT_RE, 'Số tài khoản nhận gồm 8 đến 18 chữ số.')),
           name: z.string().trim().min(1).max(60),
         }),
         members: z.array(z.object({ name: z.string().trim().min(1).max(40), amount: Money, items: z.string().trim().max(160).optional() })).min(1, 'Thêm ít nhất một người.').max(40),

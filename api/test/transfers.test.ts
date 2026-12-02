@@ -144,6 +144,26 @@ describe('QC vòng 3: chặn ở lệnh chuyển', () => {
     expect(r.body.transfer.counterpartyKey).toMatch(/•••• 5678$/);
   });
 
+  it('một quy tắc số tài khoản: 8 đến 18 chữ số (7 và 19 bị từ chối, 8 và 18 được nhận)', async () => {
+    const app = mk();
+    for (const account of ['1234567', '1234567890123456789', '4567']) {
+      const r = await send(app, { counterparty: { name: 'Pham Van Tu', bankCode: 'MB', account } }).expect(400);
+      expect(r.body.error.message).toMatch(/8 đến 18 chữ số/);
+    }
+    await send(app, { counterparty: { name: 'Pham Van Tu', bankCode: 'MB', account: '12345678' }, amount: 21_000 }).expect(201);
+    await send(app, { counterparty: { name: 'Pham Van Tu', bankCode: 'MB', account: '123456789012345678' }, amount: 22_000 }).expect(201);
+  });
+
+  it('liên kết ngân hàng và chia tiền dùng cùng quy tắc, có làm sạch dấu cách / chấm / gạch ngang', async () => {
+    const app = mk();
+    await request(app).post('/api/banks/link/start').set(H).send({ bankCode: 'VCB', accountNumber: '1234567', holderName: 'MINH ANH' }).expect(400);
+    await request(app).post('/api/banks/link/start').set(H).send({ bankCode: 'VCB', accountNumber: '1234567890123456789', holderName: 'MINH ANH' }).expect(400);
+    await request(app).post('/api/banks/link/start').set(H).send({ bankCode: 'VCB', accountNumber: '0123 456.789', holderName: 'MINH ANH' }).expect(200);
+    const split = (payee: object) => request(app).post('/api/splits').set(H).send({ title: 'Lẩu', total: 200_000, payee, members: [{ name: 'Nam', amount: 100_000 }] });
+    await split({ bankCode: 'VCB', account: '1234567', name: 'MINH ANH' }).expect(400);
+    await split({ bankCode: 'VCB', account: '0123-4567-89', name: 'MINH ANH' }).expect(201);
+  });
+
   it('số toàn góc vẫn bị từ chối', async () => {
     await send(mk(), { counterparty: { name: 'Pham Van Tu', bankCode: 'MB', account: '１２３４５６７８' } }).expect(400);
   });

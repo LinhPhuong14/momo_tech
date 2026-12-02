@@ -283,6 +283,12 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
   **Lý do:** tính theo giá tối đa thì ba bữa rẻ nhất đã khoảng 111.000đ, tài khoản demo (64.000đ một ngày) sẽ không bao giờ có kế hoạch.
 - **Chưa làm:** kế hoạch tự nấu từ combo đi chợ ("thực đơn tự nấu 3 bữa" vẫn gợi ý một combo như cũ), món chay (catalog mẫu chưa có), đặt món cho đúng bữa người dùng nói ("sáng ăn phở" hiện chỉ đảm bảo có phở trong kế hoạch), kế hoạch nhiều ngày khác nhau từng ngày.
 
+## 2026-12-02 · Một quy tắc số tài khoản: 8 đến 18 chữ số
+
+- **Phương án:** chuyển tiền, liên kết ngân hàng, chia tiền nhóm và mã VietQR dùng chung một quy tắc 8 đến 18 chữ số (`ACCOUNT_RE` trong `shared/src/vietqr.ts`). Dấu cách, dấu chấm và gạch ngang được bỏ trước khi kiểm.
+  **Lý do:** trước đây chuyển tiền nhận 4 đến 19 số, còn liên kết ngân hàng nhận 6 đến 19. Người dùng gặp hai luật khác nhau cho cùng một loại thông tin.
+- **Hệ quả:** máy chủ vẫn chỉ giữ 4 số cuối. Chọn lại người nhận gần đây sẽ điền đủ số nếu chính máy đó đã chuyển cho người này; nếu không, ô số tài khoản để trống, kèm gợi ý 4 số cuối để đối chiếu.
+
 ## 2026-12-02 · Đạt huy hiệu chuỗi ngày là nhận một voucher
 
 - **Phương án:** mỗi huy hiệu chuỗi ngày kèm một voucher giảm giá khi trả bằng MoMo; mốc càng xa giá trị càng cao: tới 3 ngày giảm 10.000đ cho đơn từ 50.000đ, tới 7 ngày giảm 20.000đ (đơn từ 80.000đ), tới 14 ngày 30.000đ (từ 120.000đ), tới 30 ngày 50.000đ (từ 200.000đ), xa hơn 80.000đ (từ 300.000đ). Hạn dùng 30 ngày tính từ ngày đạt. Bảng mức nằm ở `shared/src/contract.ts` (`BADGE_VOUCHER_TIERS`) để web hiện trước phần thưởng của mốc chưa đạt; `GET /api/streak` trả thêm `vouchers`.
