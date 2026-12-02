@@ -151,3 +151,72 @@ describe('API /simulate (tài khoản demo1)', () => {
     await request(app).post('/api/simulate/explain').set(auth(token)).send(req('x'.repeat(301))).expect(400);
   });
 });
+
+describe('G5: ngày đã sang tháng sau', () => {
+  async function parse(text: string) {
+    const { app } = createApp({ cfg: loadConfig() });
+    const token = (await request(app).post('/api/demo/clone').send({ account: 'demo1' }).expect(201)).body.token as string;
+    const go = async (t: string) => (await request(app).post('/api/simulate/parse').set(auth(token)).send({ text: t }).expect(200)).body;
+    return { first: await go(text), go };
+  }
+  it('"mua tai nghe 2 triệu ngày 20" hỏi lại, hai lựa chọn đều ra đúng kết quả; không đổi ngày lặng lẽ', async () => {
+    const { first, go } = await parse('mua tai nghe 2 triệu ngày 20');
+    expect(first.intent).toBe('clarify');
+    expect(first.question).toMatch(/^Ngày 20\/\d\d đã sang tháng sau \(tháng này hết \d\d\/\d\d\)\./);
+    expect(first.options.map((o: { label: string }) => o.label)).toEqual([expect.stringMatching(/^Mua trước \d\d\/\d\d$/), 'Để tháng sau']);
+    const before = await go(first.options[0].text);
+    expect(before.intent).toBe('scenario');
+    expect(before.scenario.planned[0].amount).toBe(2_000_000);
+    const later = await go(first.options[1].text);
+    expect(later.intent).toBe('answer');
+    expect(later.answer).toMatch(/^Mua 2\.000\.000đ vào tháng sau \(từ \d\d\/\d\d\) thì dự báo tháng này không đổi\./);
+  });
+  it('ngày trong tháng, câu không có ngày, để dành hay đổi ngân sách "tháng sau" vẫn như cũ', async () => {
+    const { go } = await parse('mua giày 800k');
+    expect((await go('mua giày 800k')).scenario.planned[0]).toMatchObject({ amount: 800_000, category: 'shopping' });
+    expect((await go('Mua giày 800k')).intent).toBe('scenario');
+    expect((await go('để dành 1 triệu tháng sau')).scenario.savingsGoal).toBe(1_000_000);
+    expect((await go('tăng ngân sách ăn uống 300k')).understood).toEqual(['Ngân sách Ăn uống +300.000đ']);
+  });
+});
+
+describe('G7: "nếu mỗi ngày chỉ tiêu 100k"', () => {
+  it('là mức chi mỗi ngày, không phải khoản mua 100k', async () => {
+    const { app } = createApp({ cfg: loadConfig() });
+    const token = (await request(app).post('/api/demo/clone').send({ account: 'demo1' }).expect(201)).body.token as string;
+    const go = async (t: string) => (await request(app).post('/api/simulate/parse').set(auth(token)).send({ text: t }).expect(200)).body;
+    expect(await go('nếu mỗi ngày chỉ tiêu 100k thì cuối tháng còn bao nhiêu')).toMatchObject({ intent: 'daily', daily: 100_000, scenario: {} });
+    expect((await go('mỗi ngày nên chi bao nhiêu')).intent).toBe('question');
+    expect((await go('mỗi ngày tiêu thêm 50k')).intent).not.toBe('daily');
+  });
+});
+
+describe('G3, G4: lời nhận xét kịch bản', () => {
+  const cats = [
+    { label: 'Ăn uống', key: 'food', limit: 2_000_000, projected: 2_744_000 },
+    { label: 'Mua sắm', key: 'shopping', limit: 1_000_000, projected: 1_267_000 },
+    { label: 'Giải trí', key: 'entertainment', limit: 600_000, projected: 342_000 },
+    { label: 'Khác', key: 'other', limit: 300_000, projected: 120_000 },
+  ];
+  it('G3: số bớt ở mục còn dư + phần còn lại đúng bằng phần vượt cả tháng', async () => {
+    const { explainDraft } = await import('../src/llm/scenario');
+    const o = { projected: 5_788_000, endBalance: -688_000, overProb: 0.9 };
+    const d = explainDraft({ base: o, scenario: o, changes: [], categories: cats });
+    expect(d).toContain('Để cả tháng không vượt, bạn cần bớt 688.000đ: bớt 258.000đ ở Giải trí và 180.000đ ở Khác, còn 250.000đ nữa bớt ở Ăn uống.');
+    expect(258_000 + 180_000 + 250_000).toBe(688_000);
+    expect(d).not.toContain('thiếu');
+  });
+  it('G4: chỉ tăng ngân sách thì không nói "giữ lại được", không nói "khoản vừa thêm"', async () => {
+    const { explainDraft } = await import('../src/llm/scenario');
+    const d = explainDraft({ base: { projected: 5_788_000, endBalance: -688_000, overProb: 0.9 }, scenario: { projected: 5_788_000, endBalance: -388_000, overProb: 0.8 }, changes: ['Ngân sách Ăn uống +300.000đ'], categories: cats });
+    expect(d).toContain('Chi tiêu không đổi; ngân sách lớn hơn nên phần vượt ít hơn 300.000đ.');
+    expect(d).not.toContain('giữ lại');
+    expect(d).not.toContain('khoản vừa thêm');
+  });
+  it('G4: có khoản dự định thì phần còn lại gợi ý bớt chính khoản đó', async () => {
+    const { explainDraft } = await import('../src/llm/scenario');
+    const o = { projected: 7_788_000, endBalance: -2_688_000, overProb: 1 };
+    const d = explainDraft({ base: o, scenario: o, changes: ['Mua sắm 2.000.000đ ngày 09/12'], categories: cats });
+    expect(d).toMatch(/còn [\d.]+đ nữa bớt ở chính khoản vừa thêm\./);
+  });
+});

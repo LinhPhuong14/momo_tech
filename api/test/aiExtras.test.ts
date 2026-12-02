@@ -130,13 +130,14 @@ describe('Ví nhận xét kịch bản: cách bù khi một mục vượt (Linh 
   it('nói mục vượt và bớt ở đâu bao nhiêu, mục dư nhiều trước, không lấy từ hóa đơn', () => {
     const d = explainDraft({ base: { ...o, endBalance: 400_000 }, scenario: o, changes: ['Ăn uống +400.000đ'], categories: cats });
     expect(d).toContain('Ăn uống sẽ vượt 360.000đ.');
-    expect(d).toContain('Để không vượt, bạn tiêu bớt 200.000đ ở Giải trí và 150.000đ ở Mua sắm.');
-    expect(d).toContain('vẫn còn thiếu 10.000đ, nên bạn thử giảm chính khoản vừa thêm.');
+    // Cùng cơ sở với "vượt 260.000đ" (QC vòng 7, G3); đổi nhịp chi không phải "khoản vừa thêm" (G4)
+    expect(d).toContain('Để cả tháng không vượt, bạn cần bớt 260.000đ: bớt 200.000đ ở Giải trí và 60.000đ ở Mua sắm.');
+    expect(d).not.toContain('khoản vừa thêm');
     expect(d).not.toContain('Hóa đơn');
   });
   it('bù đủ thì không nói thiếu', () => {
     const d = explainDraft({ base: o, scenario: o, changes: ['Ăn uống +100.000đ'], categories: [{ ...cats[0]!, projected: 2_100_000 }, cats[1]!] });
-    expect(d).toContain('Để không vượt, bạn tiêu bớt 100.000đ ở Giải trí.');
+    expect(d).toContain('Để cả tháng không vượt, bạn cần bớt 260.000đ: bớt 200.000đ ở Giải trí, còn 60.000đ nữa bớt ở Ăn uống.');
     expect(d).not.toContain('thiếu');
   });
 });

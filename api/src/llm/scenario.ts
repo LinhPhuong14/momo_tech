@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { compensationPlan, formatVND, type CompensationPlan, type ScenarioExplainRequest, type SimScenario } from '@app/shared';
+import { compensationPlan, formatVND, totalCutPlan, type CompensationPlan, type ScenarioExplainRequest, type SimScenario, type TotalCutPlan } from '@app/shared';
 import { outputViolation } from '../agent/policy';
 import { percentsIn } from '../lib/percent';
 import type { ScenarioContext } from '../services/scenarioParse';
@@ -68,23 +68,40 @@ function detailLines(d: NonNullable<ScenarioExplainRequest['detail']>): string[]
 const list = (xs: { label: string; amount: number }[]) =>
   xs.map((x) => `${formatVND(x.amount)} ở ${x.label}`).reduce((a, b, i, all) => (i === 0 ? b : i === all.length - 1 ? `${a} và ${b}` : `${a}, ${b}`), '');
 
-/** Câu bù phần vượt: mục nào vượt bao nhiêu, bớt ở đâu bao nhiêu. */
-function compensationLines(plan: CompensationPlan, added: boolean): string[] {
-  const fallback = added ? 'nên bạn thử giảm chính khoản vừa thêm.' : `nên những ngày tới bạn tiêu ít lại ở ${plan.over[0]?.label ?? 'mục vượt'}.`;
-  if (plan.over.length === 0) return [];
-  const out = [`${plan.over.map((o) => `${o.label} sẽ vượt ${formatVND(o.amount)}`).join(', ')}.`];
-  if (plan.cuts.length > 0) {
-    out.push(`Để không vượt, bạn tiêu bớt ${list(plan.cuts)}.`);
-    if (plan.shortfall > 0) out.push(`Bớt như vậy vẫn còn thiếu ${formatVND(plan.shortfall)}, ${fallback}`);
-  } else out.push(`Các mục khác không còn dư để bù, ${fallback}`);
+/**
+ * Câu bù phần vượt: mục nào vượt bao nhiêu, bớt ở đâu bao nhiêu. Cả tháng vượt thì mọi số cùng một cơ sở với "vượt X"
+ * (totalCutPlan: bớt ở mục còn dư + phần còn lại = X, QC vòng 7 G3). `added`: kịch bản có thêm khoản dự định, chỉ khi đó mới
+ * nói "khoản vừa thêm" (G4).
+ */
+function compensationLines(plan: CompensationPlan, total: TotalCutPlan | null, added: boolean): string[] {
+  if (plan.over.length === 0 && !total) return [];
+  const out = plan.over.length > 0 ? [`${plan.over.map((o) => `${o.label} sẽ vượt ${formatVND(o.amount)}`).join(', ')}.`] : [];
+  if (total) {
+    const where = added ? 'ở chính khoản vừa thêm' : total.restAt ? `ở ${total.restAt}` : 'ở các mục đang chi nhiều';
+    if (total.cuts.length === 0) out.push(`Để cả tháng không vượt, bạn cần bớt ${formatVND(total.need)}, nên bớt ${where}.`);
+    else if (total.rest === 0) out.push(`Để cả tháng không vượt, bạn cần bớt ${formatVND(total.need)}: bớt ${list(total.cuts)}.`);
+    else out.push(`Để cả tháng không vượt, bạn cần bớt ${formatVND(total.need)}: bớt ${list(total.cuts)}, còn ${formatVND(total.rest)} nữa bớt ${where}.`);
+    return out;
+  }
+  // Cả tháng vẫn trong ngân sách, chỉ vài mục vượt: dùng phần dư của mục khác để bù
+  if (plan.cuts.length > 0 && plan.shortfall === 0) out.push(`Cả tháng vẫn trong ngân sách; để từng mục không vượt, bạn chuyển bớt ${list(plan.cuts)}.`);
   return out;
 }
 
 /** Danh sách mục để tính cách bù: categories của kịch bản, không có thì lấy từ detail. */
+const catsOf = (r: ScenarioExplainRequest) => r.categories ?? r.detail?.categories ?? [];
 const planOf = (r: ScenarioExplainRequest): CompensationPlan | null => {
-  const cats = r.categories ?? r.detail?.categories;
-  return cats && cats.length > 0 ? compensationPlan(cats) : null;
+  const cats = catsOf(r);
+  return cats.length > 0 ? compensationPlan(cats) : null;
 };
+const totalOf = (r: ScenarioExplainRequest): TotalCutPlan | null => {
+  const cats = catsOf(r);
+  return cats.length > 0 ? totalCutPlan(cats, r.scenario.endBalance) : null;
+};
+/** Mô tả khoản dự định ("Mua sắm 2.000.000đ ngày 09/12"): kịch bản có thêm khoản chi. */
+const addsItem = (c: string) => /\d\.?\d*đ ngày \d\d\/\d\d/.test(c);
+/** Chỉ đổi ngân sách ("Ngân sách Ăn uống +300.000đ"; bản web cũ ghi "Hạn mức"), chi tiêu không đổi. */
+const budgetOnly = (cs: string[]) => cs.length > 0 && cs.every((c) => /^(Ngân sách|Hạn mức) /.test(c));
 
 /**
  * Câu nhận xét kịch bản, viết cho người không rành tài chính (Linh 02/12: "học sinh 15 tuổi đọc cũng hiểu"): câu ngắn, có số,
@@ -99,14 +116,20 @@ export function explainDraft(r: ScenarioExplainRequest): string {
   if (b !== null) {
     parts.push(b >= 0 ? `Như vậy bạn vẫn còn dư ${formatVND(b)} so với ngân sách.` : `Như vậy bạn tiêu quá ngân sách ${formatVND(-b)}.`);
     const diff = b0 !== null && r.changes.length ? b - b0 : 0;
-    if (diff > 0) parts.push(`So với tiêu như bây giờ, bạn giữ lại được thêm ${formatVND(diff)}.`);
-    else if (diff < 0) parts.push(`So với tiêu như bây giờ, bạn tiêu nhiều hơn ${formatVND(-diff)}.`);
+    // Chỉ đổi ngân sách: chi tiêu không đổi, chỉ phần vượt/dư đổi theo (QC vòng 7 S14: từng nói "giữ lại được thêm 300.000đ")
+    if (diff !== 0 && budgetOnly(r.changes)) parts.push(`Chi tiêu không đổi; ngân sách ${diff > 0 ? 'lớn hơn' : 'nhỏ hơn'} nên ${b < 0 ? `phần vượt ${diff > 0 ? 'ít hơn' : 'nhiều hơn'}` : `phần dư ${diff > 0 ? 'nhiều hơn' : 'ít hơn'}`} ${formatVND(Math.abs(diff))}.`);
+    else if (diff !== 0) {
+      // So chi tiêu với chi tiêu (không lẫn phần ngân sách đổi cùng lúc, QC vòng 7 G4)
+      const spend = r.scenario.projected - r.base.projected;
+      if (spend < 0) parts.push(`So với tiêu như bây giờ, bạn giữ lại được thêm ${formatVND(-spend)}.`);
+      else if (spend > 0) parts.push(`So với tiêu như bây giờ, bạn tiêu nhiều hơn ${formatVND(spend)}.`);
+    }
   }
   const g = r.scenario.goal;
   if (g) parts.push(g.cutPerDay > 0 ? `Muốn để dành ${formatVND(g.target)}, mỗi ngày bạn cần tiêu ít hơn ${formatVND(g.cutPerDay)}.` : `Giữ như vậy là đủ để dành ${formatVND(g.target)}.`);
   if (r.detail) parts.push(...detailLines(r.detail));
   const plan = planOf(r);
-  if (plan) parts.push(...compensationLines(plan, r.changes.length > 0));
+  if (plan) parts.push(...compensationLines(plan, totalOf(r), r.changes.some(addsItem)));
   return parts.join(' ');
 }
 
@@ -114,12 +137,15 @@ function amountsOf(r: ScenarioExplainRequest): number[] {
   const o = [r.base, r.scenario];
   const xs = o.flatMap((x) => [x.projected, x.endBalance ?? 0, Math.abs(x.endBalance ?? 0), x.goal?.target ?? 0, x.goal?.cutPerDay ?? 0]);
   if (r.base.endBalance !== null && r.scenario.endBalance !== null) xs.push(Math.abs(r.scenario.endBalance - r.base.endBalance));
+  xs.push(Math.abs(r.scenario.projected - r.base.projected));
   if (r.detail) {
     xs.push(r.detail.spent_so_far, r.detail.days_left);
     for (const c of r.detail.categories) xs.push(c.projected, c.limit ?? 0, Math.abs(c.projected - (c.limit ?? 0)));
   }
   const plan = planOf(r);
   if (plan) xs.push(...plan.over.map((o) => o.amount), ...plan.cuts.map((c) => c.amount), plan.shortfall);
+  const total = totalOf(r);
+  if (total) xs.push(total.need, total.rest, ...total.cuts.map((c) => c.amount));
   // Số tiền nằm trong mô tả thay đổi (khoản sắp chi, hạn mức, để dành).
   for (const c of r.changes) for (const m of c.matchAll(/(\d{1,3}(?:\.\d{3})+)đ/g)) xs.push(Number(m[1]!.replace(/\./g, '')));
   return xs.filter((x) => x > 0);

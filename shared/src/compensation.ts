@@ -73,3 +73,36 @@ export function compensationPlan(categories: CompensationCategory[], opts: Compe
   }
   return { over, cuts, shortfall: Math.max(0, need) };
 }
+
+export interface TotalCutPlan {
+  /** Phần cả tháng vượt ngân sách (làm tròn lên 1.000đ): tổng cần bớt. */
+  need: number;
+  /** Bớt ở các mục còn dư, cộng lại không quá `need`. */
+  cuts: { label: string; key?: string; amount: number }[];
+  /** need − tổng cuts: phần còn phải bớt ở chính mục vượt (hoặc khoản vừa thêm). */
+  rest: number;
+  /** Mục vượt nhiều nhất, nơi nên bớt phần `rest`; null nếu không mục nào vượt. */
+  restAt: string | null;
+}
+
+/**
+ * Cách bù tính trên cùng một cơ sở với "cả tháng vượt X" (QC 02/12 vòng 7, G3): trước đây câu nói "vượt 688.000đ" rồi
+ * "bớt 450.000đ vẫn còn thiếu 555.000đ" vì phần thiếu lấy tổng phần vượt từng mục, khác với phần vượt của cả tháng.
+ * Ở đây cần bớt đúng `need`; các mục còn dư góp trước, phần còn lại (`rest`) bớt ở mục vượt nhiều nhất, nên cuts + rest = need.
+ * Cả tháng không vượt (endBalance ≥ 0 hoặc chưa đặt ngân sách) thì null.
+ */
+export function totalCutPlan(categories: CompensationCategory[], endBalance: number | null): TotalCutPlan | null {
+  if (endBalance === null || endBalance >= 0) return null;
+  const need = ceil1k(-endBalance);
+  const rows = categories.filter((c) => c.limit !== null && c.limit > 0);
+  const top = rows.filter((c) => c.projected > c.limit!).sort((a, b) => b.projected - b.limit! - (a.projected - a.limit!))[0];
+  const cuts: TotalCutPlan['cuts'] = [];
+  let left = need;
+  for (const d of compensationDonors(rows)) {
+    if (left <= 0) break;
+    const take = Math.min(d.room, left);
+    cuts.push({ label: d.label, ...(d.key ? { key: d.key } : {}), amount: take });
+    left -= take;
+  }
+  return { need, cuts, rest: Math.max(0, left), restAt: top?.label ?? null };
+}

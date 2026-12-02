@@ -193,8 +193,8 @@ describe('mô phỏng: giải thích chi tiết (Linh 02/12)', () => {
     expect(r.text).toContain('Từ đầu tháng tới nay bạn đã tiêu 4.900.000đ, còn 12 ngày nữa hết tháng.');
     expect(r.text).toContain('Ăn uống sẽ vượt 600.000đ.');
     expect(r.text).toContain('Giải trí tiêu 300.000đ trong 500.000đ');
-    expect(r.text).toContain('Để không vượt, bạn tiêu bớt 200.000đ ở Giải trí.');
-    expect(r.text).toContain('nên những ngày tới bạn tiêu ít lại ở Ăn uống.');
+    // Cách bù cùng cơ sở với "vượt 700.000đ" (QC vòng 7, G3)
+    expect(r.text).toContain('Để cả tháng không vượt, bạn cần bớt 700.000đ: bớt 200.000đ ở Giải trí, còn 500.000đ nữa bớt ở Ăn uống.');
   });
 });
 

@@ -83,6 +83,42 @@ function dateIn(n: string, c: ScenarioContext): string | null {
   return null;
 }
 
+/**
+ * Ngày người dùng nêu rõ ("ngày 20", "20/12") mà nằm sau ngày cuối tháng ngân sách, trong tháng kế (tới `nextEnd`): trả ngày
+ * đó (QC 02/12 vòng 7, G5: "mua tai nghe 2 triệu ngày 20" từng bị đổi lặng lẽ thành 09/12). Ngày trong tháng này hoặc không
+ * nêu ngày thì null.
+ */
+export function dateAfterPeriod(text: string, c: ScenarioContext, nextEnd: string): string | null {
+  const n = normalizeVN(text);
+  const dm = n.match(/\b(\d{1,2})\s*[/-]\s*(\d{1,2})\b/);
+  const dOnly = n.match(/\bngay\s+(\d{1,2})\b/);
+  if (!dm && !dOnly) return null;
+  if (dateIn(n, c)) return null;
+  for (let d = addDays(c.end, 1); d <= nextEnd; d = addDays(d, 1)) {
+    const day = Number(d.slice(8, 10));
+    if (dm ? day === Number(dm[1]) && Number(d.slice(5, 7)) === Number(dm[2]) : day === Number(dOnly![1])) return d;
+  }
+  return null;
+}
+
+/** Số tiền trong câu (đã bỏ ngày, phần trăm). */
+export const moneyInText = (text: string) => moneyIn(wordPercents(normalizeVN(text)));
+/** Câu nói chi vào tháng sau ("mua tai nghe 2 triệu tháng sau"). */
+export const saysNextMonth = (text: string) => /\b(thang sau|ky sau|thang toi|sang thang)\b/.test(normalizeVN(text));
+/** Câu bớt chi, để dành hay đổi ngân sách: không phải một khoản mua. */
+export const saysCut = (text: string) => /\b(giam|bot|cat|it hon|tiet kiem|han che|de danh|giu lai|ngan sach|han muc|tang|nang|tra gop)\b/.test(normalizeVN(text));
+
+/**
+ * "Nếu mỗi ngày chỉ tiêu 100k thì cuối tháng còn bao nhiêu" (QC vòng 7, G7): mức chi mỗi ngày người dùng tự đặt, không phải
+ * một khoản mua thêm 100k. "Mỗi ngày tiêu thêm 50k", "mỗi ngày nên chi bao nhiêu" thì null.
+ */
+export function dailyCapIn(text: string): number | null {
+  const n = normalizeVN(text);
+  if (!/\b(moi ngay|1 ngay|mot ngay|hang ngay)\b/.test(n) || !/\b(chi|tieu|xai)\b/.test(n) || /\b(them|nen)\b/.test(n)) return null;
+  const v = moneyIn(n.replace(/\b(moi|1|mot|hang) ngay\b/g, ' '));
+  return v && v >= 1000 && v <= 50_000_000 ? v : null;
+}
+
 /** Bỏ ngày, phần trăm, số lượng ngày rồi mới tìm tiền ("ngày 15" không phải 15.000đ). */
 function moneyIn(n: string): number | null {
   const cleaned = stripPercents(n)
@@ -281,7 +317,7 @@ export function describeScenario(s: SimScenario, c: ScenarioContext): string[] {
   if (s.noSpendDays) out.push(`${s.noSpendDays} ngày không chi mỗi tuần`);
   for (const p of s.planned ?? []) out.push(`${label(p.category)} ${formatVND(p.amount)} ngày ${p.date.slice(8, 10)}/${p.date.slice(5, 7)}`);
   if (s.savingsGoal) out.push(`Để dành ${formatVND(s.savingsGoal)}`);
-  for (const [k, v] of Object.entries(s.limitDelta ?? {})) if (v) out.push(`Hạn mức ${label(k)} ${v > 0 ? '+' : '−'}${formatVND(Math.abs(v))}`);
+  for (const [k, v] of Object.entries(s.limitDelta ?? {})) if (v) out.push(`Ngân sách ${label(k)} ${v > 0 ? '+' : '−'}${formatVND(Math.abs(v))}`);
   return out;
 }
 

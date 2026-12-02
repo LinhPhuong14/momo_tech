@@ -39,14 +39,48 @@ export function simInstallment(
       understood: [`Kỳ trả góp ${name} ${formatVND(first.amount)} ngày ${ddmm(first.due)} (kỳ 1/${ask.months})`],
     };
   }
-  const flex = opts.nextBudgets.filter((b) => !isFixedCost(b.key) && b.limit !== null).reduce((s, b) => s + b.limit!, 0);
-  const next =
-    flex > 0
-      ? first.amount <= flex
-        ? ` Tháng sau phần chi linh hoạt còn ${formatVND(flex - first.amount)} (${formatVND(flex)} trừ kỳ đầu). Chọn Tháng sau ở trên để xem dự báo có kỳ này.`
-        : ` Kỳ đầu lớn hơn cả phần chi linh hoạt tháng sau (${formatVND(flex)}), nên chọn nhiều tháng hơn.`
-      : '';
+  const next = nextMonthLeft(first.amount, opts.nextBudgets, 'kỳ đầu');
   return {
     answer: `Trả góp ${name} ${formatVND(ask.total)} trong ${ask.months} tháng: ${per}, kỳ đầu ngày ${ddmm(first.due)} (tháng sau), nên dự báo tháng này không đổi.${next}`,
+  };
+}
+
+/** Phần chi linh hoạt tháng sau còn bao nhiêu sau một khoản (câu bắt đầu bằng dấu cách); chưa có ngân sách thì rỗng. */
+function nextMonthLeft(amount: number, budgets: { key: string; limit: number | null }[], what: string): string {
+  const flex = budgets.filter((b) => !isFixedCost(b.key) && b.limit !== null).reduce((s, b) => s + b.limit!, 0);
+  if (flex <= 0) return '';
+  return amount <= flex
+    ? ` Tháng sau phần chi linh hoạt còn ${formatVND(flex - amount)} (${formatVND(flex)} trừ ${what}).`
+    : ` ${what[0]!.toUpperCase()}${what.slice(1)} lớn hơn cả phần chi linh hoạt tháng sau (${formatVND(flex)}).`;
+}
+
+/**
+ * Khoản mua rơi vào tháng sau trên màn Mô phỏng (chỉ xem tháng này, QC vòng 7 G5):
+ * - "mua tai nghe 2 triệu ngày 20" khi tháng này hết 14/12 → hỏi lại: mua trước ngày cuối tháng, hay để tháng sau;
+ * - "mua tai nghe 2 triệu tháng sau" (lựa chọn thứ hai) → trả lời: dự báo tháng này không đổi, tháng sau còn bao nhiêu.
+ */
+export type SimLater = { clarify: { question: string; options: { label: string; text: string }[] } } | { answer: string };
+const DATE_WORDS = /(ngày|ngay)\s*\d{1,2}(\s*[/-]\s*\d{1,2})?|\b\d{1,2}\s*[/-]\s*\d{1,2}\b/i;
+
+export function simLater(
+  text: string,
+  opts: { late: string | null; nextMonth: boolean; amount: number | null; cut: boolean; end: string; nextStart: string; nextBudgets: { key: string; limit: number | null }[] },
+): SimLater | null {
+  if (opts.cut || !opts.amount) return null;
+  if (opts.late) {
+    const last = ddmm(opts.end);
+    return {
+      clarify: {
+        question: `Ngày ${ddmm(opts.late)} đã sang tháng sau (tháng này hết ${last}). Bạn muốn tính như mua trước ${last}, hay để tháng sau?`,
+        options: [
+          { label: `Mua trước ${last}`, text: text.replace(DATE_WORDS, `ngày ${Number(opts.end.slice(8, 10))}`) },
+          { label: 'Để tháng sau', text: text.replace(DATE_WORDS, 'tháng sau') },
+        ],
+      },
+    };
+  }
+  if (!opts.nextMonth) return null;
+  return {
+    answer: `Mua ${formatVND(opts.amount)} vào tháng sau (từ ${ddmm(opts.nextStart)}) thì dự báo tháng này không đổi.${nextMonthLeft(opts.amount, opts.nextBudgets, 'khoản này')}`,
   };
 }

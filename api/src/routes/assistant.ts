@@ -5,6 +5,7 @@ import {
   CATEGORY_LABELS,
   DEFAULT_CATEGORY_KEYS,
   isDefaultCategory,
+  formatVND,
   isFixedCost,
   type BudgetProposalResponse,
   type CategorizeResponse,
@@ -30,9 +31,9 @@ import { forecastCategories, paceAlert, periodState, pickInsight } from '../serv
 import { buildBudgetProposal } from '../services/budgetProposal';
 import { simulateSpend } from '../services/simulate';
 import { buildSimModel, projectBudgets, HISTORY_DAYS as SIM_HISTORY_DAYS, simulatePeriod } from '../services/spendSim';
-import { describeScenario, isEmptyScenario, isSimQuestion, itemShareFrom, mentionsChange, parseScenarioRules, sanitizeScenario, scenarioClarify, type ScenarioContext } from '../services/scenarioParse';
+import { dailyCapIn, dateAfterPeriod, describeScenario, isEmptyScenario, isSimQuestion, moneyInText, saysCut, saysNextMonth, itemShareFrom, mentionsChange, parseScenarioRules, sanitizeScenario, scenarioClarify, type ScenarioContext } from '../services/scenarioParse';
 import { explainScenario, parseScenarioLlm } from '../llm/scenario';
-import { simInstallment } from '../services/simInstallment';
+import { simInstallment, simLater } from '../services/simInstallment';
 import { matchVouchers } from '../services/vouchers';
 import { computeStreak, lookbackDays, lookbackMonths, streakHistory, type StreakInput } from '../services/streak';
 import { periodInfo } from '../services/period';
@@ -224,6 +225,23 @@ export function buildAssistantRouter(d: AssistantDeps, auth: RequestHandler): Ro
     const inst = simInstallment(b.text, { today, cycle, target: b.target, nextBudgets: nextOwn.length > 0 ? nextOwn : budgets });
     if (inst && 'answer' in inst) return res.json({ scenario: {}, understood: [], source: 'rule', intent: 'answer', answer: inst.answer } satisfies ScenarioParseResponse);
     if (inst) return res.json({ scenario: sanitizeScenario(inst.scenario, sc), understood: inst.understood, source: 'rule', intent: 'scenario' } satisfies ScenarioParseResponse);
+    // Ngày nêu rõ đã sang tháng sau, hay nói "tháng sau": hỏi lại / trả lời, không đổi ngày lặng lẽ (QC vòng 7, G5)
+    const later =
+      b.target === 'current'
+        ? simLater(b.text, {
+            late: dateAfterPeriod(b.text, sc, cycle.end(nextKey)),
+            nextMonth: saysNextMonth(b.text),
+            amount: moneyInText(b.text),
+            cut: saysCut(b.text),
+            end: sc.end,
+            nextStart: cycle.start(nextKey),
+            nextBudgets: nextOwn.length > 0 ? nextOwn : budgets,
+          })
+        : null;
+    if (later && 'clarify' in later) return res.json({ scenario: {}, understood: [], source: 'rule', intent: 'clarify', ...later.clarify } satisfies ScenarioParseResponse);
+    if (later) return res.json({ scenario: {}, understood: [], source: 'rule', intent: 'answer', answer: later.answer } satisfies ScenarioParseResponse);
+    const daily = dailyCapIn(b.text);
+    if (daily) return res.json({ scenario: {}, understood: [`Mỗi ngày chi ${formatVND(daily)}`], source: 'rule', intent: 'daily', daily } satisfies ScenarioParseResponse);
     if (isSimQuestion(b.text)) return res.json(question);
     // "Giảm ngân sách ăn uống 20%": chi ít hơn hay hạ hạn mức? Hỏi lại kèm hai lựa chọn (Linh 02/12)
     const clarify = scenarioClarify(b.text, sc);

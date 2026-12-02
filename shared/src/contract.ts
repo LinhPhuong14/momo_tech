@@ -1847,7 +1847,12 @@ export interface ScenarioParseResponse {
    * 'question': câu hỏi giải thích ("giải thích chi tiết", "sao lại vượt"), không phải kịch bản: scenario rỗng, web giải thích
    * kết quả đang xem thay vì tạo kịch bản mới (Linh 02/12). Thiếu = 'scenario' (bản cũ).
    */
-  intent?: 'scenario' | 'question' | 'clarify' | 'answer';
+  intent?: 'scenario' | 'question' | 'clarify' | 'answer' | 'daily';
+  /**
+   * intent 'daily': người dùng đặt mức chi mỗi ngày ("nếu mỗi ngày chỉ tiêu 100k thì cuối tháng còn bao nhiêu"). Web tính:
+   * đã chi + daily × số ngày còn lại, so với ngân sách linh hoạt (QC 02/12 vòng 7, G7).
+   */
+  daily?: number;
   /** intent 'answer': Ví trả lời bằng lời, không đổi kịch bản (vd trả góp khi đang xem tháng này: kỳ đầu rơi vào tháng sau). */
   answer?: string;
   /** intent 'clarify': câu hỏi lại ("chi ít hơn 20% hay hạ hạn mức 20%?") và các lựa chọn; bấm lựa chọn thì gửi lại `text`. */

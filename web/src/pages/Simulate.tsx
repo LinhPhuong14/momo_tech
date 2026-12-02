@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { compensationPlan, formatPercent, formatVND, runSim, type SimModel, type SimPlanned, type SimResult, type SimScenario, type SpendSimDay } from '@app/shared';
+import { compensationPlan, formatPercent, formatVND, runSim, totalCutPlan, type SimModel, type SimPlanned, type SimResult, type SimScenario, type SpendSimDay } from '@app/shared';
 import { api, ApiRequestError } from '../api';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
@@ -102,7 +102,7 @@ function changesOf(s: Scen, label: (k: string) => string): string[] {
   if (s.noSpendDays) out.push(`${s.noSpendDays} ngày không chi mỗi tuần`);
   for (const p of s.planned) out.push(`${label(p.category)} ${formatVND(p.amount)} ngày ${ddmm(p.date)}`);
   if (s.savingsGoal) out.push(`Để dành ${formatVND(s.savingsGoal)}`);
-  for (const [k, v] of Object.entries(s.limitDelta)) if (v) out.push(`Hạn mức ${label(k)} ${v > 0 ? '+' : '−'}${formatVND(Math.abs(v))}`);
+  for (const [k, v] of Object.entries(s.limitDelta)) if (v) out.push(`Ngân sách ${label(k)} ${v > 0 ? '+' : '−'}${formatVND(Math.abs(v))}`);
   return out;
 }
 const outcome = (r: SimResult) => ({ projected: r.projected, endBalance: r.endBalance, overProb: r.overProb, goal: r.goal });
@@ -132,6 +132,8 @@ type Msg =
       allowance?: { first: number | null; firstLabel: string; weekday: number | null; weekend: number | null; days: SpendSimDay[] };
       /** Nút lưu hạn mức mới. */
       applyLimits?: boolean;
+      /** Ví hỏi lại kèm lựa chọn (vd ngày đã sang tháng sau): bấm thì gửi `text` như một câu mới. */
+      options?: { label: string; text: string }[];
     }
   | { id: number; role: 'event'; text: string; delta: number | null };
 
@@ -296,11 +298,30 @@ export function Simulate() {
     });
   }
 
+  /**
+   * "Nếu mỗi ngày chỉ tiêu 100k thì cuối tháng còn bao nhiêu" (QC vòng 7, G7): đã chi + mức mỗi ngày × số ngày còn lại, so với
+   * ngân sách linh hoạt. Không dùng nhịp chi dự báo, vì người dùng tự đặt mức.
+   */
+  function dailyAnswer(daily: number): string {
+    if (!model || !base) return '';
+    const days = model.period.daysLeft;
+    const spent = base.spentSoFar;
+    const rest = daily * days;
+    const total = spent + rest;
+    const calc = `${days} ngày × ${formatVND(daily)} = ${formatVND(rest)}, cộng ${formatVND(spent)} đã chi là ${formatVND(total)}`;
+    if (base.flexibleBudget === null) return `Cả tháng bạn chi ${formatVND(total)}: ${calc}. Bạn chưa đặt ngân sách nên mình chưa so được.`;
+    const left = base.flexibleBudget - total;
+    const head = left >= 0 ? `Còn ${formatVND(left)}: ${calc}, trong ngân sách ${formatVND(base.flexibleBudget)}.` : `Vẫn vượt ${formatVND(-left)}: ${calc}, quá ngân sách ${formatVND(base.flexibleBudget)}.`;
+    const d = base.projected - total;
+    return d > 0 ? `${head} So với nhịp chi hiện tại, bạn chi ít hơn ${formatVND(d)}.` : head;
+  }
+
   /** Nhờ Ví bằng lời: câu → kịch bản, gộp vào kịch bản hiện tại. */
   async function askVi(text: string) {
     const q = text.trim();
     if (!q || asking || !model) return;
-    if (/(mỗi|moi) (ngày|ngay).*(chi|tiêu|tieu)|nên chi bao nhiêu|nen chi bao nhieu/i.test(q)) {
+    // Hỏi mức nên chi mỗi ngày (không kèm số); "mỗi ngày chỉ tiêu 100k thì…" là câu tính thử, để API đọc (QC vòng 7, G7)
+    if ((/(mỗi|moi) (ngày|ngay).*(chi|tiêu|tieu)|nên chi bao nhiêu|nen chi bao nhieu/i.test(q)) && !/\d/.test(q)) {
       setAsk('');
       allowance(q);
       return;
@@ -320,6 +341,15 @@ export function Simulate() {
       // Ví trả lời bằng lời, kịch bản giữ nguyên (vd trả góp khi đang xem tháng này: kỳ đầu ở tháng sau)
       if (r.intent === 'answer' && r.answer) {
         push({ id: nextId(), role: 'user', text: q }, { id: nextId(), role: 'vi', text: r.answer });
+        return;
+      }
+      // Hỏi lại kèm lựa chọn ("ngày 20 đã sang tháng sau…", "chi ít hơn hay giảm ngân sách?")
+      if (r.intent === 'clarify' && r.question) {
+        push({ id: nextId(), role: 'user', text: q }, { id: nextId(), role: 'vi', text: r.question, options: r.options ?? [] });
+        return;
+      }
+      if (r.intent === 'daily' && r.daily) {
+        push({ id: nextId(), role: 'user', text: q }, { id: nextId(), role: 'vi', text: dailyAnswer(r.daily) });
         return;
       }
       const sc = r.scenario;
@@ -673,6 +703,20 @@ export function Simulate() {
                       <DailyBars days={m.allowance.days} />
                     </div>
                   )}
+                  {m.options && m.options.length > 0 && (
+                    <span className="mt-2 flex flex-wrap gap-1.5">
+                      {m.options.map((o) => (
+                        <button
+                          key={o.label}
+                          onClick={() => void askVi(o.text)}
+                          disabled={asking}
+                          className="press min-h-[36px] rounded-full border border-primary/30 bg-white px-3 text-[13px] font-semibold text-primary hover:bg-primary/5 disabled:opacity-50"
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </span>
+                  )}
                   {m.applyLimits && limitChanged && (
                     <button onClick={() => void applyLimits()} disabled={applying} className="press mt-2 min-h-[40px] w-full rounded-well bg-primary text-[13.5px] font-semibold text-white hover:bg-accent disabled:opacity-50">
                       {applying ? 'Đang lưu…' : 'Lưu ngân sách này cho tháng'}
@@ -793,16 +837,20 @@ function Compare({ before, after, raised = [], daysLeft = 0 }: { before: Snap; a
  */
 function cutPlan(after: Snap, raised: string[], daysLeft: number): string | null {
   if (!after.cats) return null;
-  const p = compensationPlan(after.cats);
-  if (p.over.length === 0) return null;
-  const overText = p.over.map((o) => `${o.label.toLocaleLowerCase('vi')} vượt ${formatVND(o.amount)}`).join(', ');
-  if (p.cuts.length === 0) return `Mục ${overText}. Các mục khác không còn dư để bù, bạn nên giảm bớt chính thay đổi vừa rồi.`;
-  const list = p.cuts.map((c) => `${c.label.toLocaleLowerCase('vi')} ${formatVND(c.amount)}`).join(', ');
-  const total = p.cuts.reduce((t, c) => t + c.amount, 0);
-  const perDay = daysLeft > 0 ? ` Tức là mỗi ngày bớt ${formatVND(Math.ceil(total / daysLeft / 1000) * 1000)}.` : '';
-  const short = p.shortfall > 0 ? ` Vẫn còn thiếu ${formatVND(p.shortfall)}.` : '';
   void raised;
-  return `Mục ${overText}. Để bù, từ giờ tới cuối tháng bạn bớt ${list}.${perDay}${short}`;
+  const p = compensationPlan(after.cats);
+  const overText = p.over.map((o) => `${o.label.toLocaleLowerCase('vi')} vượt ${formatVND(o.amount)}`).join(', ');
+  const lower = (t: string) => t.toLocaleLowerCase('vi');
+  // Cả tháng vượt: cần bớt đúng phần vượt đó; mục còn dư góp trước, phần còn lại ở mục vượt nhiều nhất (QC vòng 7, G3)
+  const t = totalCutPlan(after.cats, after.savings);
+  if (t) {
+    const perDay = daysLeft > 0 ? ` Tức là mỗi ngày bớt ${formatVND(Math.ceil(t.need / daysLeft / 1000) * 1000)}.` : '';
+    const parts = [...t.cuts.map((c) => `${lower(c.label)} ${formatVND(c.amount)}`), ...(t.rest > 0 ? [`${t.restAt ? lower(t.restAt) : 'các mục khác'} ${formatVND(t.rest)}`] : [])];
+    return `${overText ? `Mục ${overText}. ` : ''}Để cả tháng không vượt, bớt ${formatVND(t.need)}: ${parts.join(', ')}.${perDay}`;
+  }
+  if (p.over.length === 0 || p.cuts.length === 0 || p.shortfall > 0) return p.over.length > 0 ? `Mục ${overText}.` : null;
+  const list = p.cuts.map((c) => `${lower(c.label)} ${formatVND(c.amount)}`).join(', ');
+  return `Mục ${overText}. Cả tháng vẫn trong ngân sách; để từng mục không vượt, chuyển bớt ${list}.`;
 }
 
 /** Biểu đồ nhỏ trong thẻ kết quả thu gọn: đường cộng dồn (đã chi xám, dự báo tím) và vạch ngân sách. */
