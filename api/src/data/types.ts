@@ -189,6 +189,8 @@ export interface SplitRow {
   payeeAccount: string;
   payeeName: string;
   transactionId: string | null;
+  /** Hạn trả (YYYY-MM-DD); null = không đặt (nhắc sau 1 ngày như trước). */
+  dueDate: string | null;
   createdAt: string; // ISO
 }
 export interface SplitMemberRow {
@@ -200,13 +202,16 @@ export interface SplitMemberRow {
   paid: number;
   paidAt: string | null;
   note: string | null;
+  /** Không dùng MoMo (chỉ chuyển khoản ngân hàng): hiện nhãn "(ngoài MoMo)". null = chưa đặt. */
+  external: boolean | null;
 }
 export interface SplitRepo {
-  createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: Pick<SplitMemberRow, 'name' | 'amount' | 'items'>[]): Promise<SplitRow>;
+  createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: (Pick<SplitMemberRow, 'name' | 'amount' | 'items'> & { external?: boolean | null })[]): Promise<SplitRow>;
+  updateSplit(userId: string, id: string, patch: Partial<Pick<SplitRow, 'dueDate'>>): Promise<boolean>;
   /** Mới nhất trước. */
   listSplits(userId: string): Promise<{ split: SplitRow; members: SplitMemberRow[] }[]>;
   getSplit(userId: string, id: string): Promise<{ split: SplitRow; members: SplitMemberRow[] } | null>;
-  updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note'>>): Promise<boolean>;
+  updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note' | 'external'>>): Promise<boolean>;
   deleteSplit(userId: string, id: string): Promise<boolean>;
 }
 export interface Repo extends SplitRepo {}

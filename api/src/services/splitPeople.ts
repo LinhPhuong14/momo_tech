@@ -17,13 +17,14 @@ export function splitPeople(splits: SplitView[]): { people: SplitPerson[]; maybe
     for (const m of s.members) {
       if (PLACEHOLDER.test(m.name.trim())) continue;
       const k = keyOf(m.name);
-      const cur = by.get(k) ?? { name: m.name.trim(), count: 0, last_at: s.createdAt, owed: 0 };
+      const cur = by.get(k) ?? { name: m.name.trim(), count: 0, last_at: s.createdAt, owed: 0, external: m.external };
       cur.count += 1;
       cur.owed += Math.max(0, m.amount - m.paid);
       // Tên hiển thị theo cách gõ của lần gần nhất
       if (s.createdAt >= cur.last_at) {
         cur.last_at = s.createdAt;
         cur.name = m.name.trim();
+        cur.external = m.external;
       }
       by.set(k, cur);
     }
@@ -62,6 +63,7 @@ const STATUS_ASK =
   /\b(ai (chua|con chua|van chua) (tra|chuyen|gui|tra tien|tra no)|ai (con )?no (minh|toi|em|tien)|con ai (chua tra|chua chuyen|no)|(da|duoc) tra (het |du )?chua|thu (lai )?(tien|no) (duoc|chua|bao nhieu)|con (bao nhieu|ai) chua thu|nhac (moi nguoi|ca nhom|nhom|ho|may dua|tui no|[a-z]+) (tra|chuyen)|ai da tra)\b/;
 
 export const isSplitStatusAsk = (message: string) => STATUS_ASK.test(normalizeVN(message));
+const unpaidOf = (s: SplitView) => s.members.filter((m) => m.status !== 'paid');
 const firstNameOf = (name: string) => name.trim().split(/\s+/).pop() ?? name;
 const isRemindAsk = (message: string) => /\bnhac\b/.test(normalizeVN(message));
 
@@ -91,7 +93,16 @@ export function splitStatusReply(splits: SplitView[], message: string): { reply:
   const remind = isRemindAsk(message);
   for (const s of picked.slice(0, 3)) {
     const unpaid = s.members.filter((m) => m.status !== 'paid');
-    const when = shortDate(todayVN(new Date(s.createdAt)));
+    const created = shortDate(todayVN(new Date(s.createdAt)));
+    const due =
+      s.due_in_days === null || !s.due_date
+        ? ''
+        : s.due_in_days > 0
+          ? `, hạn ${shortDate(s.due_date)}`
+          : s.due_in_days === 0
+            ? ', hạn hôm nay'
+            : `, quá hạn ${-s.due_in_days} ngày`;
+    const when = `${created}${unpaidOf(s).length ? due : ''}`;
     if (unpaid.length === 0) {
       lines.push(`Khoản "${s.title}" (${when}) mọi người đã trả đủ ${formatVND(s.collected)}.`);
       amounts.push(s.collected);
@@ -100,7 +111,8 @@ export function splitStatusReply(splits: SplitView[], message: string): { reply:
     const who = unpaid.map((m) => {
       const owed = m.amount - m.paid;
       amounts.push(owed, m.paid);
-      return m.status === 'partial' ? `${m.name} còn ${formatVND(owed)} (đã trả ${formatVND(m.paid)})` : `${m.name} ${formatVND(owed)}`;
+      const who = `${m.name}${m.external ? ' (ngoài MoMo)' : ''}`;
+      return m.status === 'partial' ? `${who} còn ${formatVND(owed)} (đã trả ${formatVND(m.paid)})` : `${who} ${formatVND(owed)}`;
     });
     amounts.push(s.outstanding, s.collected);
     lines.push(`Khoản "${s.title}" (${when}) còn ${unpaid.length} người chưa trả xong, tổng ${formatVND(s.outstanding)}: ${who.join(', ')}.`);

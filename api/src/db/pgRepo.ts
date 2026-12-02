@@ -312,10 +312,10 @@ export class PgRepo implements Repo {
     return rows.length > 0;
   }
 
-  async createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: Pick<SplitMemberRow, 'name' | 'amount' | 'items'>[]): Promise<SplitRow> {
+  async createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: (Pick<SplitMemberRow, 'name' | 'amount' | 'items'> & { external?: boolean | null })[]): Promise<SplitRow> {
     return this.db.transaction(async (tx) => {
       const [r] = await tx.insert(s.splits).values(row).returning();
-      if (members.length > 0) await tx.insert(s.splitMembers).values(members.map((m) => ({ splitId: r!.id, name: m.name, amount: m.amount, items: m.items })));
+      if (members.length > 0) await tx.insert(s.splitMembers).values(members.map((m) => ({ splitId: r!.id, name: m.name, amount: m.amount, items: m.items, external: m.external ?? null })));
       return toSplit(r!);
     });
   }
@@ -337,7 +337,12 @@ export class PgRepo implements Repo {
     return { split: toSplit(r), members: members.map(toSplitMember) };
   }
 
-  async updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note'>>): Promise<boolean> {
+  async updateSplit(userId: string, id: string, patch: Partial<Pick<SplitRow, 'dueDate'>>): Promise<boolean> {
+    const rows = await this.db.update(s.splits).set(patch).where(and(eq(s.splits.userId, userId), eq(s.splits.id, id))).returning({ id: s.splits.id });
+    return rows.length > 0;
+  }
+
+  async updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note' | 'external'>>): Promise<boolean> {
     const own = await this.db.select({ id: s.splits.id }).from(s.splits).where(and(eq(s.splits.userId, userId), eq(s.splits.id, splitId)));
     if (own.length === 0) return false;
     const rows = await this.db
@@ -459,11 +464,12 @@ function toSplit(r: typeof s.splits.$inferSelect): SplitRow {
     payeeAccount: r.payeeAccount,
     payeeName: r.payeeName,
     transactionId: r.transactionId,
+    dueDate: r.dueDate ?? null,
     createdAt: new Date(r.createdAt).toISOString(),
   };
 
 }
 
 function toSplitMember(r: typeof s.splitMembers.$inferSelect): SplitMemberRow {
-  return { id: r.id, splitId: r.splitId, name: r.name, amount: r.amount, items: r.items, paid: r.paid, paidAt: r.paidAt ? new Date(r.paidAt).toISOString() : null, note: r.note };
+  return { id: r.id, splitId: r.splitId, name: r.name, amount: r.amount, items: r.items, paid: r.paid, paidAt: r.paidAt ? new Date(r.paidAt).toISOString() : null, note: r.note, external: r.external ?? null };
 }

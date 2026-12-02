@@ -873,6 +873,13 @@ export interface SplitPerson {
   last_at: string;
   /** Họ còn nợ bạn bao nhiêu, cộng mọi khoản chưa trả xong. */
   owed: number;
+  /** Không dùng MoMo (đặt một lần, áp cho các lần chia sau). */
+  external: boolean;
+}
+/** POST /api/splits/people/external: đặt một lần người này có dùng MoMo không; áp cho mọi khoản chia của người đó. */
+export interface SplitPersonExternalRequest {
+  name: string;
+  external: boolean;
 }
 export interface SplitPeopleResponse {
   people: SplitPerson[];
@@ -1757,6 +1764,8 @@ export interface SplitMemberView {
   /** Nội dung chuyển khoản nên dùng và chuỗi VietQR (null nếu ngân hàng chưa hỗ trợ QR). */
   memo: string;
   qr: string | null;
+  /** Không dùng MoMo: nhắc bằng tin nhắn/chuyển khoản; web hiện nhãn "(ngoài MoMo)" sau tên. */
+  external: boolean;
 }
 export interface SplitView {
   id: string;
@@ -1767,6 +1776,10 @@ export interface SplitView {
   ownShare: number;
   payee: { bankCode: string; bankShort: string; accountMask: string; name: string };
   createdAt: string;
+  /** Hạn trả (YYYY-MM-DD), null = không đặt. Đặt khi tạo (dueDate) hoặc PATCH /api/splits/:id. */
+  due_date: string | null;
+  /** Số ngày tới hạn (âm = đã quá hạn); null khi không đặt hạn. */
+  due_in_days: number | null;
   members: SplitMemberView[];
   collected: number;
   outstanding: number;
@@ -1779,7 +1792,13 @@ export interface SplitReminder {
   owed: number;
   /** Số ngày từ lúc tạo khoản chia. */
   days: number;
+  /** Có hạn trả: quá hạn khi hôm nay sau hạn; không có hạn: sau 1 ngày kể từ lúc tạo. */
   overdue: boolean;
+  due_date: string | null;
+  /** Còn 1 ngày nữa tới hạn (hoặc hôm nay là hạn) và chưa trả xong. */
+  due_soon: boolean;
+  /** momo: người dùng MoMo (nhắc trong app, bản thử chỉ mô phỏng); message: người ngoài MoMo, sao chép câu nhắc gửi qua tin nhắn. */
+  channel: 'momo' | 'message';
   /** Câu nhắc soạn sẵn để gửi cho người đó. */
   message: string;
 }

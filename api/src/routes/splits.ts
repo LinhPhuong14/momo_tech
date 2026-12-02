@@ -21,7 +21,7 @@ import {
 import type { Config } from '../config';
 import type { Repo, SplitMemberRow, SplitRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
-import { todayVN } from '../lib/time';
+import { shortDate, todayVN } from '../lib/time';
 import { HttpError, userIdOf } from '../middleware/auth';
 import { idempotent } from '../middleware/idempotency';
 import { bankOf } from '../services/bankLink';
@@ -45,7 +45,25 @@ const newCode = () => 'C' + Array.from({ length: 4 }, () => CODE_CHARS[randomInt
 const firstName = (name: string) => transferMemo(name).split(' ').filter(Boolean).pop() ?? '';
 const memoOf = (code: string, name: string) => transferMemo(`${code} ${firstName(name)}`);
 const statusOf = (m: SplitMemberRow): SplitMemberStatus => (m.paid >= m.amount - PAID_TOLERANCE + 1 ? 'paid' : m.paid > 0 ? 'partial' : 'unpaid');
+/** Số ngày từ `from` tới `to` (YYYY-MM-DD), âm khi `to` trước `from`. */
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+const MAX_DUE_DAYS = 60;
 const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
+
+function assertDue(due: string): void {
+  const days = daysBetween(todayVN(), due);
+  if (days < 0 || days > MAX_DUE_DAYS) throw new HttpError(400, 'invalid_due_date', `Hạn trả từ hôm nay tới ${MAX_DUE_DAYS} ngày tới.`);
+}
+
+/** Người đã đánh dấu có/không dùng MoMo ở lần chia gần nhất (danh sách mới nhất trước). */
+function externalByName(all: { members: SplitMemberRow[] }[]): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const { members } of all) for (const m of members) {
+    const k = m.name.toLocaleLowerCase('vi').replace(/\s+/g, ' ');
+    if (m.external !== null && !out.has(k)) out.set(k, m.external);
+  }
+  return out;
+}
 
 export function splitView(split: SplitRow, members: SplitMemberRow[]): SplitView {
   const bank = bankOf(split.payeeBank);
@@ -63,6 +81,7 @@ export function splitView(split: SplitRow, members: SplitMemberRow[]): SplitView
       note: m.note,
       memo,
       qr: owed > 0 ? vietQrPayload({ bankCode: split.payeeBank, account: split.payeeAccount, amount: owed, memo }) : null,
+      external: m.external === true,
     };
   });
   const sum = members.reduce((s, m) => s + m.amount, 0);
@@ -75,6 +94,8 @@ export function splitView(split: SplitRow, members: SplitMemberRow[]): SplitView
     ownShare: Math.max(0, split.total - sum),
     payee: { bankCode: split.payeeBank, bankShort: bank?.shortName ?? split.payeeBank, accountMask: `•••• ${split.payeeAccount.slice(-4)}`, name: split.payeeName },
     createdAt: split.createdAt,
+    due_date: split.dueDate,
+    due_in_days: split.dueDate ? daysBetween(todayVN(), split.dueDate) : null,
     members: membersView,
     collected,
     outstanding: Math.max(0, sum - collected),
@@ -123,13 +144,16 @@ export async function applyIncoming(repo: Repo, userId: string, inc: { senderNam
 }
 
 function remindersOf(splits: { split: SplitRow; members: SplitMemberRow[] }[]): SplitReminder[] {
-  return splits.flatMap(({ split, members }) => {
+  const today = todayVN();
+  const out = splits.flatMap(({ split, members }) => {
     const bank = bankOf(split.payeeBank);
+    const dueIn = split.dueDate ? daysBetween(today, split.dueDate) : null;
     return members
       .filter((m) => statusOf(m) !== 'paid')
       .map((m) => {
         const owed = m.amount - m.paid;
         const days = daysSince(split.createdAt);
+        const when = dueIn === null ? '' : dueIn > 0 ? ` Hạn trả ${shortDate(split.dueDate!)} nhé.` : dueIn === 0 ? ' Hôm nay là hạn trả rồi nhé.' : ` Đã quá hạn ${shortDate(split.dueDate!)} được ${-dueIn} ngày rồi.`;
         return {
           splitId: split.id,
           title: split.title,
@@ -137,11 +161,16 @@ function remindersOf(splits: { split: SplitRow; members: SplitMemberRow[] }[]): 
           name: m.name,
           owed,
           days,
-          overdue: days >= OVERDUE_DAYS,
-          message: `${m.name} ơi, phần ${m.items ? `${m.items} ` : ''}trong "${split.title}" của bạn còn ${formatVND(owed)}. Chuyển giúp mình vào ${bank?.shortName ?? split.payeeBank} ${split.payeeAccount} (${split.payeeName}), nội dung "${memoOf(split.code, m.name)}" hoặc quét mã QR mình gửi nhé. Cảm ơn!`,
+          overdue: dueIn === null ? days >= OVERDUE_DAYS : dueIn < 0,
+          due_date: split.dueDate,
+          due_soon: dueIn !== null && dueIn >= 0 && dueIn <= 1,
+          channel: m.external ? ('message' as const) : ('momo' as const),
+          message: `${m.name} ơi, phần ${m.items ? `${m.items} ` : ''}trong "${split.title}" của bạn còn ${formatVND(owed)}. Chuyển giúp mình vào ${bank?.shortName ?? split.payeeBank} ${split.payeeAccount} (${split.payeeName}), nội dung "${memoOf(split.code, m.name)}" hoặc quét mã QR mình gửi nhé.${when} Cảm ơn!`,
         };
       });
   });
+  // Quá hạn trước, rồi sắp tới hạn
+  return out.sort((a, b) => Number(b.overdue) - Number(a.overdue) || Number(b.due_soon) - Number(a.due_soon));
 }
 
 export interface SplitsDeps {
@@ -218,11 +247,20 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
           account: z.preprocess((v) => (typeof v === 'string' ? cleanAccount(v) : v), z.string().regex(ACCOUNT_RE, 'Số tài khoản nhận gồm 8 đến 18 chữ số.')),
           name: z.string().trim().min(1).max(60),
         }),
-        members: z.array(z.object({ name: z.string().trim().min(1).max(40), amount: Money, items: z.string().trim().max(160).optional() })).min(1, 'Thêm ít nhất một người.').max(40),
+        members: z
+          .array(z.object({ name: z.string().trim().min(1).max(40), amount: Money, items: z.string().trim().max(160).optional(), external: z.boolean().optional() }))
+          .min(1, 'Thêm ít nhất một người.')
+          .max(40),
         transactionId: z.uuid().optional(),
+        dueDate: z.iso.date().optional(),
       })
       .parse(req.body);
     if (!bankOf(b.payee.bankCode)) throw new HttpError(400, 'unknown_bank', 'Ngân hàng chưa hỗ trợ.');
+    // Tránh trùng tên trong một khoản chia (khó biết ai đã trả)
+    const keys = b.members.map((m) => m.name.toLocaleLowerCase('vi').replace(/\s+/g, ' '));
+    const dup = keys.find((k, i) => keys.indexOf(k) !== i);
+    if (dup) throw new HttpError(400, 'duplicate_member', `Có hai người cùng tên "${b.members[keys.indexOf(dup)]!.name}", thêm chữ để phân biệt (vd "Nam A", "Nam B").`);
+    if (b.dueDate) assertDue(b.dueDate);
     const sum = b.members.reduce((s, m) => s + m.amount, 0);
     if (sum > b.total) throw new HttpError(400, 'over_total', `Phần các thành viên (${formatVND(sum)}) lớn hơn tổng đã trả (${formatVND(b.total)}).`);
     // Chia từ một khoản chi đã ghi (#14): khoản đó còn lại đúng phần của bạn, phần người khác thành khoản cần thu
@@ -235,6 +273,7 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
         throw new HttpError(400, 'own_share_zero', `Phần các thành viên (${formatVND(sum)}) phải nhỏ hơn khoản bạn đã ghi (${formatVND(tx.amount)}), vì phần của bạn vẫn là khoản chi của bạn.`);
       }
     }
+    const known = externalByName(await d.repo.listSplits(userId));
     const split = await d.repo.createSplit(
       {
         userId,
@@ -245,12 +284,43 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
         payeeAccount: b.payee.account,
         payeeName: transferMemo(b.payee.name),
         transactionId: b.transactionId ?? null,
+        dueDate: b.dueDate ?? null,
       },
-      b.members.map((m) => ({ name: m.name, amount: m.amount, items: m.items || null })),
+      // Chưa nói có dùng MoMo không: lấy theo lần chia gần nhất với người đó (đặt một lần)
+      b.members.map((m) => ({ name: m.name, amount: m.amount, items: m.items || null, external: m.external ?? known.get(m.name.toLocaleLowerCase('vi').replace(/\s+/g, ' ')) ?? null })),
     );
     if (tx) await d.repo.updateTransaction(userId, tx.id, { amount: tx.amount - sum });
     const got = (await d.repo.getSplit(userId, split.id))!;
     res.status(201).json(splitView(got.split, got.members));
+  });
+
+  // Đổi hạn trả (null = bỏ hạn)
+  r.patch('/splits/:id', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ dueDate: z.iso.date().nullable() }).parse(req.body);
+    if (b.dueDate) assertDue(b.dueDate);
+    if (!(await d.repo.updateSplit(userId, String(req.params.id), { dueDate: b.dueDate }))) throw new HttpError(404, 'not_found', 'Không tìm thấy');
+    const got = (await d.repo.getSplit(userId, String(req.params.id)))!;
+    res.json(splitView(got.split, got.members));
+  });
+
+  // "(ngoài MoMo)": đặt một lần cho một người, áp cho mọi khoản chia có tên đó
+  r.post('/splits/people/external', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const b = z.object({ name: z.string().trim().min(1).max(40), external: z.boolean() }).parse(req.body);
+    const key = b.name.toLocaleLowerCase('vi').replace(/\s+/g, ' ');
+    let n = 0;
+    for (const { split, members } of await d.repo.listSplits(userId)) {
+      for (const m of members) {
+        if (m.name.toLocaleLowerCase('vi').replace(/\s+/g, ' ') !== key) continue;
+        await d.repo.updateSplitMember(userId, split.id, m.id, { external: b.external });
+        n += 1;
+      }
+    }
+    if (n === 0) throw new HttpError(404, 'not_found', 'Chưa có khoản chia nào với người này.');
+    const all = await d.repo.listSplits(userId);
+    const body: SplitPeopleResponse = splitPeople(all.map((x) => splitView(x.split, x.members)));
+    res.json(body);
   });
 
   // Bản nháp chia một khoản chi đã ghi (nút "Khoản chung", chat "chia khoản vừa ghi 4 người"): chia đều, gợi ý người hay chia

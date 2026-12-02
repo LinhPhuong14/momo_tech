@@ -131,6 +131,8 @@ export const splits = pgTable(
     payeeAccount: varchar('payee_account', { length: 19 }).notNull(),
     payeeName: varchar('payee_name', { length: 60 }).notNull(),
     transactionId: uuid('transaction_id'),
+    /** Hạn trả (#14); null = không đặt. */
+    dueDate: date('due_date', { mode: 'string' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   },
   (t) => [index('split_user').on(t.userId)],
@@ -147,6 +149,8 @@ export const splitMembers = pgTable(
     paid: bigint('paid', { mode: 'number' }).notNull().default(0),
     paidAt: timestamp('paid_at', { withTimezone: true, mode: 'string' }),
     note: varchar('note', { length: 300 }),
+    /** Không dùng MoMo, nhãn "(ngoài MoMo)" (#14); null = chưa đặt. */
+    external: boolean('external'),
   },
   (t) => [index('split_member_split').on(t.splitId)],
 );

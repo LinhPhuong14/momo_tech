@@ -268,10 +268,10 @@ export class MemoryRepo implements Repo {
     return this.bankLinks.length < before;
   }
 
-  async createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: Pick<SplitMemberRow, 'name' | 'amount' | 'items'>[]) {
+  async createSplit(row: Omit<SplitRow, 'id' | 'createdAt'>, members: (Pick<SplitMemberRow, 'name' | 'amount' | 'items'> & { external?: boolean | null })[]) {
     const split: SplitRow = { ...row, id: randomUUID(), createdAt: new Date().toISOString() };
     this.splits.push(split);
-    for (const m of members) this.splitMembers.push({ id: randomUUID(), splitId: split.id, name: m.name, amount: m.amount, items: m.items, paid: 0, paidAt: null, note: null });
+    for (const m of members) this.splitMembers.push({ id: randomUUID(), splitId: split.id, name: m.name, amount: m.amount, items: m.items, paid: 0, paidAt: null, note: null, external: m.external ?? null });
     return { ...split };
   }
 
@@ -287,7 +287,14 @@ export class MemoryRepo implements Repo {
     return split ? { split: { ...split }, members: this.splitMembers.filter((m) => m.splitId === id).map((m) => ({ ...m })) } : null;
   }
 
-  async updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note'>>) {
+  async updateSplit(userId: string, id: string, patch: Partial<Pick<SplitRow, 'dueDate'>>) {
+    const split = this.splits.find((x) => x.userId === userId && x.id === id);
+    if (!split) return false;
+    Object.assign(split, patch);
+    return true;
+  }
+
+  async updateSplitMember(userId: string, splitId: string, memberId: string, patch: Partial<Pick<SplitMemberRow, 'paid' | 'paidAt' | 'note' | 'external'>>) {
     if (!this.splits.some((x) => x.userId === userId && x.id === splitId)) return false;
     const m = this.splitMembers.find((x) => x.splitId === splitId && x.id === memberId);
     if (!m) return false;
