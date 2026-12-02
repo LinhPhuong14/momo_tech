@@ -334,7 +334,8 @@ const DEFAULT_VIEWS: CategoryBudgetView[] = DEFAULT_CATEGORY_KEYS.map((key) => (
 /** Theo hành trình 6 bước (UAT 30/11): Tình trạng → Mô phỏng → Thử thách tuần (gồm mua sắm vừa túi; báo cáo từng ngày ở /reports) → Trợ lý. */
 const TABS = [
   { href: '/dashboard', icon: 'home', label: 'Tổng quan' },
-  { href: '/simulate', icon: 'trend', label: 'Mô phỏng' },
+  // Linh 02/12: tab Ngân hàng (giao dịch ngoài MoMo, bản thử) thay Mô phỏng; Mô phỏng mở từ hàng Tiện ích và Hành trình
+  { href: '/bank-inbox', icon: 'bank', label: 'Ngân hàng' },
   { href: '/streak', icon: 'flame', label: 'Thử thách' },
   { href: '/chat', icon: 'chat', label: 'Trợ lý' },
 ] as const;

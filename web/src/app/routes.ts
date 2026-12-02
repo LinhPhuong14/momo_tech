@@ -26,7 +26,7 @@ export const APP_ROUTES: Record<string, AppRoute> = {
   '/group': { title: FEATURES.groupStreak ? 'Chuỗi chung' : 'Thử thách', chrome: 'bare' },
   '/simulate': { title: 'Mô phỏng', chrome: 'tabs' },
   '/reports': { title: 'Báo cáo từng ngày', chrome: 'bare' },
-  '/bank-inbox': { title: 'Khoản từ ngân hàng', chrome: 'bare' },
+  '/bank-inbox': { title: 'Ngân hàng', chrome: 'tabs' },
   '/banks': { title: 'Liên kết ngân hàng', chrome: 'bare' },
   '/transfer': { title: 'Chuyển tiền', chrome: 'bare' },
   '/splits': { title: 'Chia tiền nhóm', chrome: 'bare' },

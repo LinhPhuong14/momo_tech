@@ -216,7 +216,7 @@ function Tools() {
     { icon: 'tag', label: 'Gợi ý chi tiêu', tone: 'bg-goldsoft text-goldink', href: '/suggestions' },
     { icon: 'transfer', label: 'Chuyển tiền', tone: 'bg-mintsoft text-mintink', href: '/transfer' },
     { icon: 'users', label: 'Chia tiền', tone: 'bg-blush text-primary', href: '/splits' },
-    { icon: 'bank', label: 'Ngân hàng', tone: 'bg-goldsoft text-goldink', href: '/banks' },
+    { icon: 'trend', label: 'Mô phỏng', tone: 'bg-goldsoft text-goldink', href: '/simulate' },
     { icon: 'star', label: 'Tháng sau', tone: 'bg-mintsoft text-mintink', href: '/budget/setup?next=1' },
     { icon: 'upload', label: 'Nhập file', tone: 'bg-well text-heading', href: '/settings?csv=1' },
   ];

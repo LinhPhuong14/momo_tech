@@ -95,41 +95,31 @@ export function addDay(d: string): string {
   return x.toISOString().slice(0, 10);
 }
 
-const dayPos = (d: string, start: string, total: number) => Math.min(1, Math.max(0, (Date.parse(d) - Date.parse(start)) / 86_400_000 / total));
 
 /** Một dải nhỏ theo trục ngày của kỳ: phần kỳ đã qua, mốc dự kiến chạm 90% và 100% hạn mức. */
-function ForecastRow({ f, start, end, dayIndex }: { f: CategoryForecast; start: string; end: string; dayIndex: number }) {
-  const total = (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1;
-  const used = Math.min(1, dayIndex / total);
+function ForecastRow({ f }: { f: CategoryForecast; start: string; end: string; dayIndex: number }) {
+  // Nói bằng lời và chỉ một thanh "đã tiêu bao nhiêu phần ngân sách" (Linh 02/12: bỏ vạch 90%/100% khó hiểu)
   const over = f.overBy > 0;
   const text = f.spent > f.limit
-    ? `Đã vượt ${formatVND(f.spent - f.limit)}`
+    ? `Đã tiêu quá ${formatVND(f.spent - f.limit)}`
     : over && f.date100
-      ? `Dự kiến hết tiền vào ${ddmm(f.date100)}`
+      ? `Cứ tiêu thế này sẽ hết tiền vào ngày ${ddmm(f.date100)}`
       : f.date90
-        ? `Dùng tới 90% vào ${ddmm(f.date90)}`
-        : 'Đủ tới cuối tháng';
+        ? `Sắp hết: ngày ${ddmm(f.date90)} chỉ còn 1/10 số tiền`
+        : 'Đủ tiền tới cuối tháng';
+  const used = f.limit > 0 ? Math.min(1, f.spent / f.limit) : 1;
   return (
     <li>
-      <div className="flex items-baseline justify-between gap-2 text-[13px]">
+      <div className="flex items-baseline justify-between gap-2 text-[13.5px]">
         <span className="font-semibold text-heading">{f.label}</span>
-        <span className={`num font-semibold ${over ? 'text-dangerink' : 'text-cautionink'}`}>{text}</span>
+        <span className="num text-[12.5px] text-body">
+          đã tiêu {formatVND(f.spent)} / {formatVND(f.limit)}
+        </span>
       </div>
-      <div className="relative mt-1 h-1.5 rounded-full bg-well" aria-hidden>
-        <div className="h-full rounded-full bg-body/30" style={{ width: `${used * 100}%` }} />
-        {f.date90 && <Tick at={dayPos(f.date90, start, total)} label="90%" />}
-        {f.date100 && <Tick at={dayPos(f.date100, start, total)} label="100%" strong />}
+      <div className="mt-1 h-2 rounded-full bg-well" aria-hidden>
+        <div className={`h-full rounded-full ${over ? 'bg-danger' : 'bg-caution'}`} style={{ width: `${used * 100}%` }} />
       </div>
+      <p className={`num mt-0.5 text-[13px] font-semibold ${over ? 'text-dangerink' : 'text-cautionink'}`}>{text}</p>
     </li>
-  );
-}
-
-function Tick({ at, label, strong = false }: { at: number; label: string; strong?: boolean }) {
-  return (
-    <span
-      title={`Dự kiến chạm ${label}`}
-      className={`absolute -top-1 h-3.5 w-0.5 rounded-full ${strong ? 'bg-danger' : 'bg-caution'}`}
-      style={{ left: `calc(${at * 100}% - 1px)` }}
-    />
   );
 }

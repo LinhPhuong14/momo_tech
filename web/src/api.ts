@@ -286,6 +286,8 @@ export const api = {
     call<SuggestionsResponse>(`/suggestions?category=${encodeURIComponent(category)}&budget=${budget}`),
   streak: () => call<StreakResponse>('/streak'),
   streakHistory: (days = 30) => call<StreakHistoryResponse>(`/streak/history?days=${days}`),
+  /** Lịch một tháng ngân sách (khoá tháng như DashboardResponse.month), kèm tháng trước / sau để chuyển. */
+  streakMonth: (month: string) => call<StreakHistoryResponse>(`/streak/history?month=${encodeURIComponent(month)}`),
   streakTodayTip: () => call<StreakTodayTip>('/streak/today-tip'),
   dailyReports: (days = 30) => call<DailyReportsResponse>(`/reports/daily?days=${days}`),
   setStreakGoal: (daily_goal: number | null) =>

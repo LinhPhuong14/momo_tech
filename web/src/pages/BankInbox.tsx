@@ -45,6 +45,26 @@ export function BankInbox() {
     void load();
   }, [load]);
 
+  // Tab "Ngân hàng" (Linh 02/12): trang giả lập giao dịch bên ngoài nằm trên thanh dưới, có nút lấy khoản mới ngay
+  const [banks, setBanks] = useState<number | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const sync = useCallback(async (manual: boolean) => {
+    setSyncing(true);
+    try {
+      const r = await api.bankSync();
+      setBanks(r.banks);
+      if (manual) toast(r.added.length > 0 ? `Có ${r.added.length} khoản mới từ ngân hàng` : 'Chưa có khoản mới. Máy chủ chỉ lấy khoản mới 30 giây một lần, thử lại sau nhé.', r.added.length > 0 ? 'ok' : 'info');
+      await load();
+    } catch (e) {
+      if (manual) toast((e as Error).message, 'warn');
+    } finally {
+      setSyncing(false);
+    }
+  }, [load, toast]);
+  useEffect(() => {
+    void sync(false);
+  }, [sync]);
+
   const done = (id: string, msg: string) => {
     setEvents((xs) => (xs ? xs.filter((x) => x.id !== id) : xs));
     toast(msg, 'ok');
@@ -53,9 +73,32 @@ export function BankInbox() {
 
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Khoản từ ngân hàng" back="/dashboard" />
+      <PageHeader title="Ngân hàng" large />
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-10 pt-3">
-        {!events ? (
+        {banks === 0 ? (
+          <div className="rounded-panel bg-white p-5 shadow-panel">
+            <p className="text-[16px] font-bold">Chưa liên kết ngân hàng nào</p>
+            <p className="mt-1 text-[14px] leading-snug text-body">Liên kết một tài khoản (bản thử) để Ví nhận các khoản chi ngoài MoMo, ví dụ quẹt thẻ hay chuyển khoản từ ngân hàng.</p>
+            <Link href="/banks" className="press mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[15px] font-bold text-white shadow-cta hover:bg-accent">
+              <Icon name="bank" size={18} /> Liên kết ngân hàng
+            </Link>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void sync(true)}
+              disabled={syncing || banks === null}
+              className="press inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-well bg-primary text-[15px] font-bold text-white shadow-cta hover:bg-accent disabled:opacity-60"
+            >
+              <Icon name="refresh" size={18} /> {syncing ? 'Đang lấy khoản mới…' : 'Lấy khoản mới từ ngân hàng'}
+            </button>
+            <Link href="/banks" aria-label="Quản lý ngân hàng đã liên kết" className="press grid h-11 w-11 shrink-0 place-items-center rounded-well bg-white text-heading shadow-panel hover:bg-blush">
+              <Icon name="bank" size={20} />
+            </Link>
+          </div>
+        )}
+        {banks === 0 ? null : !events ? (
           <LoadState error={error} onRetry={() => void load()} what="khoản từ ngân hàng" />
         ) : events.length === 0 ? (
           <div className="flex flex-col items-center rounded-panel bg-white p-6 text-center shadow-panel">

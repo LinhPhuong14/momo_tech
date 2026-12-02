@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatPercent, formatVND, runSim, type SimModel, type SimPlanned, type SimResult, type SimScenario, type SpendSimDay } from '@app/shared';
+import { compensationPlan, formatPercent, formatVND, runSim, type SimModel, type SimPlanned, type SimResult, type SimScenario, type SpendSimDay } from '@app/shared';
 import { api, ApiRequestError } from '../api';
 import { useApp } from '../app/AppContext';
 import { Icon } from '../components/Icon';
@@ -25,8 +25,6 @@ const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const isWeekend = (wd: number) => wd === 0 || wd === 6;
 const LIVE_MS = 15_000;
 const LIVE_KEY = 'vi.simLive';
-/** Khả năng (0..1) ra phần trăm: chưa chắc chắn thì không làm tròn thành 100% hay 0% (0,996 → "99%"). */
-const chance = (p: number) => (p >= 1 ? '100%' : p <= 0 ? '0%' : `${Math.min(99, Math.max(1, Math.round(p * 100)))}%`);
 function short(v: number): string {
   const a = Math.abs(v);
   const sign = v < 0 ? '−' : '';
@@ -85,8 +83,10 @@ interface Snap {
   projected: number;
   savings: number | null;
   keep: number | null;
+  /** Mục chi linh hoạt sau kịch bản: để gợi ý bớt mục nào khi vượt. */
+  cats?: { key: string; label: string; limit: number | null; projected: number; priority?: 1 | 2 | 3 }[];
 }
-const snapOf = (r: SimResult): Snap => ({ projected: r.projected, savings: r.savingsAmount, keep: r.keepWithinProb });
+const snapOf = (r: SimResult): Snap => ({ projected: r.projected, savings: r.savingsAmount, keep: r.keepWithinProb, cats: r.categories.map((c) => ({ key: c.key, label: c.label, limit: c.limit, projected: c.projected, priority: c.priority })) });
 
 type Msg =
   | { id: number; role: 'user'; text: string }
@@ -96,7 +96,7 @@ type Msg =
       text: string;
       chips?: string[];
       /** Thẻ trước/sau một thay đổi kịch bản. */
-      compare?: { before: Snap; after: Snap };
+      compare?: { before: Snap; after: Snap; raised?: string[]; daysLeft?: number };
       /** Đang chờ lời nhận xét. */
       pending?: boolean;
       /** Thẻ "mỗi ngày nên chi". */
@@ -204,13 +204,14 @@ export function Simulate() {
     if (!isEmpty(next)) setChartOpen(true);
     const id = nextId();
     const limitsChanged = Object.values(next.limitDelta).some((v) => v !== 0);
-    push({ id: nextId(), role: 'user', text: said }, { id, role: 'vi', text: '', chips: understood, compare: { before: snapOf(res), after: snapOf(after) }, pending: true, applyLimits: limitsChanged });
+    const raised = Object.entries(next.catScale).filter(([, v]) => v > 1).map(([k]) => k);
+    push({ id: nextId(), role: 'user', text: said }, { id, role: 'vi', text: '', chips: understood, compare: { before: snapOf(res), after: snapOf(after), raised, daysLeft: model.future.length }, pending: true, applyLimits: limitsChanged });
     if (isEmpty(next)) {
       patch(id, { pending: false, text: 'Đã về nhịp chi hiện tại của bạn.' });
       return;
     }
     api
-      .simulateExplain({ base: outcome(base), scenario: outcome(after), changes: changesOf(next, label) })
+      .simulateExplain({ base: outcome(base), scenario: outcome(after), changes: changesOf(next, label), categories: after.categories.map((c) => ({ key: c.key, label: c.label, limit: c.limit, projected: c.projected, priority: c.priority })) })
       .then((r) => patch(id, { pending: false, text: r.text }))
       .catch(() => patch(id, { pending: false, text: summaryLine(snapOf(res), snapOf(after)) }));
   }
@@ -477,7 +478,6 @@ export function Simulate() {
                 Cuối tháng chi {words(res.projected)}
                 {res.flexibleBudget !== null && `, ngân sách ${words(res.flexibleBudget)}${model && fixedBudgetOf(model) > 0 ? ' (không tính hóa đơn cố định)' : ''}`}
               </span>
-              {res.keepWithinProb !== null && <span className="block text-[12px] text-body">Khả năng đủ ngân sách: {chance(res.keepWithinProb)}</span>}
             </span>
             <Spark series={series} budget={budgetLine} />
             <Icon name="chevron-down" size={16} className={`shrink-0 text-body transition-transform ${chartOpen ? 'rotate-180' : ''}`} />
@@ -595,7 +595,7 @@ export function Simulate() {
               <li key={m.id} className="flex items-end gap-2">
                 <Vi mood="calm" size={28} labelled={false} />
                 <div className="min-w-0 max-w-[88%] rounded-2xl rounded-bl-md bg-white px-3 py-2.5 shadow-panel">
-                  {m.compare && <Compare before={m.compare.before} after={m.compare.after} />}
+                  {m.compare && <Compare {...m.compare} />}
                   {m.pending ? (
                     <p className="shimmer-text mt-1 text-[13.5px] font-semibold">Ví đang tính…</p>
                   ) : (
@@ -706,31 +706,50 @@ export function Simulate() {
 /** Câu dự phòng khi chưa có lời nhận xét. */
 function summaryLine(b: Snap, a: Snap): string {
   const d = a.projected - b.projected;
-  const head = d === 0 ? 'Dự kiến cuối tháng không đổi.' : `Dự kiến cuối tháng ${d < 0 ? 'giảm' : 'tăng'} ${formatVND(Math.abs(d))}, còn ${formatVND(a.projected)}.`;
-  return a.savings === null ? head : `${head} ${a.savings >= 0 ? `Dự kiến dư ${formatVND(a.savings)}.` : `Cần bớt ${formatVND(-a.savings)} để vừa ngân sách.`}`;
+  const head = d === 0 ? `Cuối tháng bạn vẫn chi ${formatVND(a.projected)}.` : `Cuối tháng bạn sẽ chi ${formatVND(a.projected)}, ${d < 0 ? 'ít hơn' : 'nhiều hơn'} lúc nãy ${formatVND(Math.abs(d))}.`;
+  return a.savings === null ? head : `${head} ${a.savings >= 0 ? `Bạn còn dư ${formatVND(a.savings)}.` : `Bạn cần bớt ${formatVND(-a.savings)} nữa để không tiêu quá ngân sách.`}`;
 }
 
 /** Thẻ trước → sau trong tin nhắn của Ví. */
-function Compare({ before, after }: { before: Snap; after: Snap }) {
+function Compare({ before, after, raised = [], daysLeft = 0 }: { before: Snap; after: Snap; raised?: string[]; daysLeft?: number }) {
+  // Nói bằng lời, không gạch số cũ (Linh 02/12: phải dễ hiểu như nói với một bạn 15 tuổi)
   const d = after.projected - before.projected;
-  const row = (k: string, b: string, a: string, good: boolean | null) => (
-    <div className="flex items-baseline justify-between gap-3">
-      <span className="text-[12px] text-body">{k}</span>
-      <span className="num text-[13px]">
-        <span className="text-body line-through decoration-body/40">{b}</span>{' '}
-        <span className={`font-bold ${good === null ? 'text-heading' : good ? 'text-successink' : 'text-cautionink'}`}>{a}</span>
-      </span>
-    </div>
+  const lines: string[] = [];
+  lines.push(
+    d === 0
+      ? `Cuối tháng bạn vẫn chi ${formatVND(after.projected)}, không đổi.`
+      : `Cuối tháng bạn sẽ chi ${formatVND(after.projected)}, ${d < 0 ? 'ít hơn' : 'nhiều hơn'} lúc nãy ${formatVND(Math.abs(d))}.`,
   );
+  if (after.savings !== null) lines.push(after.savings >= 0 ? `Như vậy bạn còn dư ${formatVND(after.savings)}.` : `Như vậy bạn vẫn tiêu quá ngân sách ${formatVND(-after.savings)}.`);
+  const plan = cutPlan(after, raised, daysLeft);
   return (
-    <div className="space-y-0.5 rounded-well bg-well px-2.5 py-2">
-      {row('Dự kiến chi', formatVND(before.projected), formatVND(after.projected), d === 0 ? null : d < 0)}
-      {after.savings !== null &&
-        before.savings !== null &&
-        row(after.savings >= 0 ? 'Còn dư cuối tháng' : 'Vượt ngân sách', formatVND(Math.abs(before.savings)), formatVND(Math.abs(after.savings)), after.savings === before.savings ? null : after.savings > before.savings)}
-      {after.keep !== null && before.keep !== null && chance(after.keep) !== chance(before.keep) && row('Khả năng đủ ngân sách', chance(before.keep), chance(after.keep), after.keep > before.keep)}
+    <div className="rounded-well bg-well px-3 py-2.5 text-[14px] leading-snug text-heading">
+      {lines.map((l) => (
+        <p key={l} className="num">
+          {l}
+        </p>
+      ))}
+      {plan && <p className="num mt-1.5 font-semibold text-primary">{plan}</p>}
     </div>
   );
+}
+
+/**
+ * Có mục bị vượt thì gợi ý bớt ở các mục còn dư (vai trò trợ lý chi tiêu). Dùng chung compensationPlan với lời giải thích
+ * của trợ lý để hai nơi cùng số.
+ */
+function cutPlan(after: Snap, raised: string[], daysLeft: number): string | null {
+  if (!after.cats) return null;
+  const p = compensationPlan(after.cats);
+  if (p.over.length === 0) return null;
+  const overText = p.over.map((o) => `${o.label.toLocaleLowerCase('vi')} vượt ${formatVND(o.amount)}`).join(', ');
+  if (p.cuts.length === 0) return `Mục ${overText}. Các mục khác không còn dư để bù, bạn nên giảm bớt chính thay đổi vừa rồi.`;
+  const list = p.cuts.map((c) => `${c.label.toLocaleLowerCase('vi')} ${formatVND(c.amount)}`).join(', ');
+  const total = p.cuts.reduce((t, c) => t + c.amount, 0);
+  const perDay = daysLeft > 0 ? ` Tức là mỗi ngày bớt ${formatVND(Math.ceil(total / daysLeft / 1000) * 1000)}.` : '';
+  const short = p.shortfall > 0 ? ` Vẫn còn thiếu ${formatVND(p.shortfall)}.` : '';
+  void raised;
+  return `Mục ${overText}. Để bù, từ giờ tới cuối tháng bạn bớt ${list}.${perDay}${short}`;
 }
 
 /** Biểu đồ nhỏ trong thẻ kết quả thu gọn: đường cộng dồn (đã chi xám, dự báo tím) và vạch ngân sách. */

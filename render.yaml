@@ -36,7 +36,7 @@ services:
       - key: WEB_SEARCH_API_KEY
         sync: false
       - key: RECEIPT_VISION
-        value: 'false' # true = đọc ảnh hoá đơn bằng model smart (cần model nhận ảnh)
+        value: 'true' # true = đọc ảnh hoá đơn bằng model smart (cần model nhận ảnh)
       - key: JWT_SECRET
         generateValue: true
       - key: CORS_ORIGIN

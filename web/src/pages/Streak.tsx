@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { formatVND, isFixedCost, type StreakDay, type StreakProfile, type StreakResponse, type TransactionView, type WeekPlanResponse, type BadgeVoucher, badgeVoucherReward, BADGE_VOUCHER_DAYS } from '@app/shared';
+import { formatVND, isFixedCost, type StreakDay, type StreakHistoryResponse, type StreakProfile, type StreakResponse, type TransactionView, type WeekPlanResponse, type BadgeVoucher, badgeVoucherReward, BADGE_VOUCHER_DAYS } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { parseAmount } from '../components/BudgetForm';
@@ -26,8 +26,10 @@ const dm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
  * thẻ cách giữ chuỗi hôm nay (hỏi thêm trợ lý trong bảng trượt), mức chi hôm nay (sửa được) kèm gợi ý vừa phần còn lại, heatmap 30 ngày, thang mốc cá nhân hoá.
  * Báo cáo hôm qua và danh sách 7 ngày qua đã bỏ (Linh góp ý 02/12).
  */
+const ddmmOf = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
 export function Streak() {
-  const { streak, error, refresh, mood } = useApp();
+  const { streak, error, refresh, mood, dash } = useApp();
   const week = useWeekPlan();
   // Đến bằng liên kết có neo (vd /streak#shop-h): cuộn tới đúng phần khi dữ liệu đã có
   useEffect(() => {
@@ -35,6 +37,9 @@ export function Streak() {
     if (week.plan && id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [week.plan]);
   const [history, setHistory] = useState<StreakDay[] | null>(null);
+  // Chuyển giữa các tháng ngân sách cho lịch (Linh 02/12); null = tháng này
+  const [calMonth, setCalMonth] = useState<string | null>(null);
+  const [period, setPeriod] = useState<StreakHistoryResponse['period'] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const pick = (date: string) => setSelected((cur) => (cur === date ? null : date));
@@ -43,11 +48,14 @@ export function Streak() {
   const loadHistory = useCallback(async () => {
     setHistoryError(null);
     try {
-      setHistory((await api.streakHistory(30)).days);
+      const month = calMonth ?? dash?.month;
+      const r = month ? await api.streakMonth(month) : await api.streakHistory(30);
+      setHistory(r.days);
+      setPeriod(r.period ?? null);
     } catch (e) {
       setHistoryError((e as Error).message);
     }
-  }, []);
+  }, [calMonth, dash?.month]);
   // Thêm khoản chi bằng nút + ngay trên màn này → streak đổi → tải lại heatmap
   useEffect(() => {
     monthCache.clear(); // khoản chi mới làm danh sách theo ngày cũ đi
@@ -72,14 +80,29 @@ export function Streak() {
           )}
           {FEATURES.groupStreak && <GroupCard invite />}
           <section className="scroll-mt-4 rounded-panel bg-white p-5 shadow-panel" aria-labelledby="heat-h">
-            <div className="flex items-center justify-between gap-2">
-              <h2 id="heat-h" className="text-[15px] font-bold">
-                30 ngày gần nhất
+            {/* Lịch theo tháng ngân sách, có nút chuyển tháng; chạm một ngày để xem các khoản của ngày đó (Linh 02/12) */}
+            <div className="-mx-2 flex items-center justify-between gap-1">
+              <button
+                type="button"
+                onClick={() => period?.prev && (setSelected(null), setCalMonth(period.prev))}
+                disabled={!period?.prev}
+                aria-label="Tháng trước"
+                className="grid h-11 w-11 place-items-center rounded-full text-heading hover:bg-well disabled:opacity-30"
+              >
+                <Icon name="chevron-left" size={20} />
+              </button>
+              <h2 id="heat-h" className="num text-[15px] font-bold">
+                {period ? `Tháng ${ddmmOf(period.start)} – ${ddmmOf(period.end)}` : '30 ngày gần nhất'}
               </h2>
-              {/* Gộp lối vào báo cáo từng ngày vào lịch 30 ngày, không còn thẻ riêng (QC UX 02/12, U6) */}
-              <Link href="/reports" className="-mr-2 inline-flex min-h-[44px] items-center gap-0.5 rounded-full px-2 text-[14px] font-semibold text-primary hover:bg-blush">
-                Báo cáo từng ngày <Icon name="chevron-right" size={16} />
-              </Link>
+              <button
+                type="button"
+                onClick={() => period?.next && (setSelected(null), setCalMonth(period.next === dash?.month ? null : period.next))}
+                disabled={!period?.next}
+                aria-label="Tháng sau"
+                className="grid h-11 w-11 place-items-center rounded-full text-heading hover:bg-well disabled:opacity-30"
+              >
+                <Icon name="chevron-right" size={20} />
+              </button>
             </div>
             {history && <p className="mt-0.5 text-[13px] text-body">Chạm vào một ngày để xem các khoản đã chi.</p>}
             {history ? (
@@ -287,7 +310,8 @@ const CELL: Record<StreakDay['status'], string> = {
 };
 
 function Heatmap({ days, selected, onSelect }: { days: StreakDay[]; selected: string | null; onSelect: (date: string) => void }) {
-  const today = days.at(-1)?.date;
+  // Tháng cũ (Linh 02/12: chuyển tháng) không có hôm nay; tháng này thì ngày cuối danh sách là hôm nay
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   const lead = (weekday(days[0]!.date) + 6) % 7; // thứ hai đứng đầu hàng
   return (
     <>
