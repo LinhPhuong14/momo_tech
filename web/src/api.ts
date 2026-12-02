@@ -1,4 +1,6 @@
 import type {
+  CreateInstallmentRequest,
+  InstallmentView,
   SplitPeopleResponse,
   BankClassifyRequest,
   BankClassifyResponse,
@@ -352,6 +354,8 @@ export const api = {
   /** Tài khoản demo: một khoản chi "vừa xảy ra" lúc này. */
   timelineTick: () => call<TimelineTickResponse>('/timeline/tick', post({})),
   splits: () => call<SplitsResponse>('/splits'),
+  /** Lưu lịch trả góp (bản nháp từ chat, #14). */
+  installmentCreate: (b: CreateInstallmentRequest) => money<InstallmentView>('/installments', b),
   /** Người hay chia tiền cùng (#14): gợi ý tên khi tạo khoản chia. */
   splitPeople: () => call<SplitPeopleResponse>('/splits/people'),
   splitParse: (text: string) => call<SplitParseResponse>('/splits/parse', post({ text })),

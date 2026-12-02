@@ -12,6 +12,8 @@ import {
   type RecommendationCard,
   type TxChangeEdit,
   type SplitDraft,
+  type InstallmentDraft,
+  type BankEventView,
   type TxChangeProposal,
   type WeeklyChallenge,
   voiceCommand,
@@ -22,6 +24,8 @@ import { ChallengeChatCard } from '../components/ChallengeCard';
 import { RecCarousel } from '../components/RecCards';
 import { MemoryChangeCard } from '../components/MemoryChangeCard';
 import { SplitDraftCard } from '../components/SplitDraftCard';
+import { InstallmentDraftCard } from '../components/InstallmentDraftCard';
+import { ChatBankCards } from './BankInbox';
 import { TxChangeCard } from '../components/TxChangeCard';
 import { Vi } from '../components/Vi';
 import { Icon } from '../components/Icon';
@@ -71,6 +75,10 @@ interface Msg {
   challenge?: WeeklyChallenge | null;
   /** Bản nháp chia tiền nhóm: mở màn Chia tiền nhóm điền sẵn. */
   split?: SplitDraft | null;
+  /** Bản nháp trả góp: thẻ có nút Lưu (QC vòng 6 W1). */
+  installment?: InstallmentDraft | null;
+  /** Khoản ngân hàng chưa phân loại trả về trong chat (QC vòng 6 W2). */
+  bank?: BankEventView[] | null;
   /** Câu hỏi tiếp theo gợi ý: nút dưới tin trả lời mới nhất, bấm là gửi. */
   suggestions?: string[];
 }
@@ -284,6 +292,8 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         ...(r.memory_change ? { memo: r.memory_change, memoState: 'pending' as const, memoNote: null } : {}),
         ...(r.challenge ? { challenge: r.challenge } : {}),
         ...(r.split_draft ? { split: r.split_draft } : {}),
+        ...(r.installment_draft ? { installment: r.installment_draft } : {}),
+        ...(r.bank_events?.length ? { bank: r.bank_events } : {}),
         ...(r.suggestions?.length ? { suggestions: r.suggestions } : {}),
       });
       if (send) {
@@ -484,6 +494,10 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     ) : null;
 
   const challengeCard = (m: Msg) => (m.challenge ? <ChallengeChatCard challenge={m.challenge} onChanged={onBudgetChanged} /> : null);
+  const installmentCard = (m: Msg) => (m.installment ? <InstallmentDraftCard draft={m.installment} /> : null);
+  // Thẻ dùng useApp bên trong nên chỉ dựng khi có khoản (bản /demo không có AppShell và không nhận bank_events)
+  const bankCards = (m: Msg) =>
+    m.bank?.length ? <ChatBankCards events={m.bank} onResolved={(id) => setMsgs((ms) => ms.map((x) => (x === m ? { ...x, bank: x.bank!.filter((b) => b.id !== id) } : x)))} /> : null;
   const splitCard = (m: Msg) => (m.split ? <SplitDraftCard draft={m.split} onOpen={onOpenSplit ? (d) => onOpenSplit(d) : undefined} /> : null);
 
   const proposalCard = (m: Msg) =>
@@ -582,6 +596,8 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
           })()}
           {lastBot?.challenge && <div className="flex justify-center px-3 pb-2">{challengeCard(lastBot)}</div>}
           {lastBot?.split && <div className="flex justify-center px-3 pb-2">{splitCard(lastBot)}</div>}
+          {lastBot?.installment && <div className="flex justify-center px-3 pb-2">{installmentCard(lastBot)}</div>}
+          {lastBot?.bank?.length ? <div className="flex justify-center px-3 pb-2">{bankCards(lastBot)}</div> : null}
           {(listen.error || (!canSpeakVi && listen.supported)) && (
             <p role="status" className="mx-4 mb-3 rounded-well bg-well px-3 py-2 text-center text-[12.5px] text-body">
               {listen.error ?? 'Máy này chưa có giọng đọc tiếng Việt, Ví sẽ trả lời bằng chữ.'}
@@ -636,6 +652,8 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             {memoCard(m)}
             {challengeCard(m)}
             {splitCard(m)}
+            {installmentCard(m)}
+            {bankCards(m)}
             {/* Câu hỏi tiếp theo thành nút (Linh 02/12): chỉ dưới tin trả lời mới nhất, bấm là gửi */}
             {m.role === 'bot' && !m.live && i === msgs.length - 1 && m.suggestions && m.suggestions.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Hỏi tiếp">

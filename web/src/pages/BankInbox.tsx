@@ -127,7 +127,7 @@ export function BankInbox() {
 
 type Row = { amount: string; category: CategoryKey };
 
-function EventCard({ e, onDone }: { e: BankEventView; onDone: (id: string, msg: string) => void }) {
+export function EventCard({ e, onDone }: { e: BankEventView; onDone: (id: string, msg: string) => void }) {
   const { dash, toast } = useApp();
   const cats = (dash?.categories ?? []).map((c) => ({ key: c.key, label: c.label }));
   const [mode, setMode] = useState<'idle' | 'edit' | 'skip'>('idle');
@@ -318,5 +318,28 @@ function EventCard({ e, onDone }: { e: BankEventView; onDone: (id: string, msg: 
         </form>
       )}
     </article>
+  );
+}
+
+/** Khoản ngân hàng trả về trong chat ("phân loại giúp mình mấy khoản ngân hàng", QC vòng 6 W2): cùng thẻ với /bank-inbox. */
+export function ChatBankCards({ events, onResolved }: { events: BankEventView[]; onResolved: (id: string) => void }) {
+  const { toast, refresh } = useApp();
+  return (
+    <div className="mt-2 w-full max-w-[92%] space-y-2">
+      {events.map((e) => (
+        <EventCard
+          key={e.id}
+          e={e}
+          onDone={(id, msg) => {
+            toast(msg, 'ok');
+            void refresh();
+            onResolved(id);
+          }}
+        />
+      ))}
+      <Link href="/bank-inbox" className="inline-flex min-h-[44px] items-center gap-1 px-1 text-[13.5px] font-semibold text-primary hover:underline">
+        Mở tất cả khoản từ ngân hàng <Icon name="chevron-right" size={14} />
+      </Link>
+    </div>
   );
 }
