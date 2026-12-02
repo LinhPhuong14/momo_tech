@@ -463,23 +463,21 @@ export function Simulate() {
   )[0];
   const scaled = (k: string, f: number) => (s: Scen) => ({ ...s, catScale: { ...s.catScale, [k]: Math.max(0, Math.round((s.catScale[k] ?? 1) * f * 1000) / 1000) } });
   const fresh = !msgs.some((m) => m.role === 'user');
+  const cut = flexCats.find((c) => c.key === 'food') ?? top;
   const quick: { label: string; run: () => void }[] = [
     { label: 'Mỗi ngày nên chi bao nhiêu?', run: () => allowance('Mỗi ngày nên chi bao nhiêu?') },
-    ...(top && futureDays > 0
-      ? [
-          { label: `Bớt ${top.label.toLocaleLowerCase('vi')} 10%`, run: () => change(`Bớt ${top.label.toLocaleLowerCase('vi')} 10%`, scaled(top.key, 0.9)) },
-          { label: `Tăng ${top.label.toLocaleLowerCase('vi')} 10%`, run: () => change(`Tăng ${top.label.toLocaleLowerCase('vi')} 10%`, scaled(top.key, 1.1)) },
-        ]
+    // Gợi ý theo các câu đã ra kịch bản đúng ở QC Mô phỏng 02/12; bỏ "ngày 20" vì ngày ngoài tháng bị đổi lặng lẽ
+    ...(cut && futureDays > 0
+      ? [{ label: `Bớt ${cut.label.toLocaleLowerCase('vi')} 20%`, run: () => change(`Bớt ${cut.label.toLocaleLowerCase('vi')} 20%`, scaled(cut.key, 0.8)) }]
       : []),
     ...(futureDays > 0
       ? [
+          { label: 'Mua giày 800k', run: () => void askVi('Mua giày 800k') },
+          { label: 'Mỗi tuần 2 ngày không chi', run: () => change('Mỗi tuần 2 ngày không chi', (s) => ({ ...s, noSpendDays: 2 })) },
           { label: 'Cuối tuần nhẹ tay', run: () => change('Cuối tuần nhẹ tay', (s) => ({ ...s, weekendScale: 0.7 })) },
-          { label: '1 ngày không chi mỗi tuần', run: () => change('1 ngày không chi mỗi tuần', (s) => ({ ...s, noSpendDays: 1 })) },
-          { label: 'Tiết kiệm 10% mọi khoản', run: () => change('Tiết kiệm 10% mọi khoản', (s) => ({ ...s, catScale: Object.fromEntries(flexCats.map((c) => [c.key, 0.9])) })) },
           { label: 'Để dành 1 triệu', run: () => change('Để dành 1 triệu', (s) => ({ ...s, savingsGoal: 1_000_000 })) },
         ]
       : []),
-    { label: 'Mua tai nghe 2 triệu ngày 20', run: () => void askVi('Mua tai nghe 2 triệu ngày 20') },
   ];
 
   // Các thay đổi đang áp dụng, mỗi cái bỏ được riêng (bỏ cũng là một lượt trong hội thoại).

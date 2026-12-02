@@ -1055,11 +1055,12 @@ export interface BudgetChangeActionResponse {
 }
 
 export const CHAT_MAX_TURNS = 20;
+/** Gợi ý đầu chat: chỉ các câu đã đạt QC trợ lý 02/12 (dẫn người thử vào luồng chạy tốt). */
 export const QUICK_REPLIES = [
+  'Giải thích vì sao tháng này mình sắp vượt',
+  'Không muốn cắt giải trí, còn cách nào khác để dư ra 300k',
+  'Mua iphone 30 triệu trả góp 3 tháng có ổn không',
   'Gợi ý ăn gì hôm nay?',
-  'Mua sắm 200k?',
-  'Ngân sách tháng này?',
-  'Chi nhiều nhất ở đâu?',
 ] as const;
 
 // ───────── Thử thách tuần ─────────
