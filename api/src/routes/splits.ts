@@ -10,6 +10,7 @@ import {
   type SplitIncomingResponse,
   type SplitMatchResult,
   type SplitMemberStatus,
+  type SplitDraft,
   type SplitParseResponse,
   type SplitPeopleResponse,
   type SplitReminder,
@@ -27,7 +28,7 @@ import { bankOf } from '../services/bankLink';
 import { MAX_RECEIPT_BYTES, RECEIPT_IMAGE } from '../services/capture';
 import { matchIncoming, type OpenDebt } from '../services/splitMatch';
 import { parseOrderText } from '../services/splitParse';
-import { splitPeople } from '../services/splitPeople';
+import { draftForTransaction, splitPeople } from '../services/splitPeople';
 import { writeReminder } from '../llm/remind';
 
 /**
@@ -224,7 +225,16 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
     if (!bankOf(b.payee.bankCode)) throw new HttpError(400, 'unknown_bank', 'Ngân hàng chưa hỗ trợ.');
     const sum = b.members.reduce((s, m) => s + m.amount, 0);
     if (sum > b.total) throw new HttpError(400, 'over_total', `Phần các thành viên (${formatVND(sum)}) lớn hơn tổng đã trả (${formatVND(b.total)}).`);
-    if (b.transactionId && !(await d.repo.getTransaction(userId, b.transactionId))) throw new HttpError(404, 'not_found', 'Không tìm thấy giao dịch');
+    // Chia từ một khoản chi đã ghi (#14): khoản đó còn lại đúng phần của bạn, phần người khác thành khoản cần thu
+    const tx = b.transactionId ? await d.repo.getTransaction(userId, b.transactionId) : null;
+    if (b.transactionId) {
+      if (!tx) throw new HttpError(404, 'not_found', 'Không tìm thấy giao dịch');
+      if (tx.isIncome) throw new HttpError(400, 'not_expense', 'Chỉ chia được khoản chi.');
+      if ((await d.repo.listSplits(userId)).some((x) => x.split.transactionId === tx.id)) throw new HttpError(409, 'already_split', 'Khoản chi này đã được chia rồi.');
+      if (tx.amount - sum < 1000) {
+        throw new HttpError(400, 'own_share_zero', `Phần các thành viên (${formatVND(sum)}) phải nhỏ hơn khoản bạn đã ghi (${formatVND(tx.amount)}), vì phần của bạn vẫn là khoản chi của bạn.`);
+      }
+    }
     const split = await d.repo.createSplit(
       {
         userId,
@@ -238,8 +248,21 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
       },
       b.members.map((m) => ({ name: m.name, amount: m.amount, items: m.items || null })),
     );
+    if (tx) await d.repo.updateTransaction(userId, tx.id, { amount: tx.amount - sum });
     const got = (await d.repo.getSplit(userId, split.id))!;
     res.status(201).json(splitView(got.split, got.members));
+  });
+
+  // Bản nháp chia một khoản chi đã ghi (nút "Khoản chung", chat "chia khoản vừa ghi 4 người"): chia đều, gợi ý người hay chia
+  r.get('/transactions/:id/split-draft', auth, async (req, res) => {
+    const userId = userIdOf(res);
+    const q = z.object({ people: z.coerce.number().int().min(2).max(40).optional() }).parse(req.query);
+    const tx = await d.repo.getTransaction(userId, String(req.params.id));
+    if (!tx || tx.isIncome) throw new HttpError(404, 'not_found', 'Không tìm thấy khoản chi');
+    const all = await d.repo.listSplits(userId);
+    if (all.some((x) => x.split.transactionId === tx.id)) throw new HttpError(409, 'already_split', 'Khoản chi này đã được chia rồi.');
+    const body: SplitDraft = draftForTransaction(tx, q.people ?? 2, [], all.map((x) => splitView(x.split, x.members)));
+    res.json(body);
   });
 
   // Người hay chia cùng (#14): gợi ý tên khi tạo khoản chia, gần đây và nhiều lần nhất trước
@@ -289,7 +312,15 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
   });
 
   r.delete('/splits/:id', auth, async (req, res) => {
-    if (!(await d.repo.deleteSplit(userIdOf(res), String(req.params.id)))) throw new HttpError(404, 'not_found', 'Không tìm thấy');
+    const userId = userIdOf(res);
+    const got = await d.repo.getSplit(userId, String(req.params.id));
+    if (!got || !(await d.repo.deleteSplit(userId, got.split.id))) throw new HttpError(404, 'not_found', 'Không tìm thấy');
+    // Chia từ khoản chi đã ghi: trả khoản đó về số đã ghi ban đầu
+    if (got.split.transactionId) {
+      const tx = await d.repo.getTransaction(userId, got.split.transactionId);
+      const others = got.members.reduce((s, m) => s + m.amount, 0);
+      if (tx) await d.repo.updateTransaction(userId, tx.id, { amount: tx.amount + others });
+    }
     res.status(204).end();
   });
 

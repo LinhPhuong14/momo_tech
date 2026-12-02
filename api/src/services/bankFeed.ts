@@ -1,7 +1,8 @@
 import { CATEGORY_LABELS, formatVND, isDefaultCategory, isFixedCost, type BankEventSplitGuess, type BankEventView, type CategoryKey } from '@app/shared';
 import type { BankEventRow } from '../data/bankFeedTypes';
-import type { BankLinkRow, BudgetRow, TransactionRow } from '../data/types';
-import { todayVN } from '../lib/time';
+import type { BankLinkRow, BudgetRow, Repo, TransactionRow } from '../data/types';
+import { normalizeVN } from '../lib/text';
+import { addDays, cycleOf, shortDate, todayVN } from '../lib/time';
 import { bankOf } from './bankLink';
 import { rngOf } from './timeline';
 
@@ -130,5 +131,34 @@ export function bankEventView(e: BankEventRow, history: TransactionRow[], budget
     guess: g.guess,
     maybe_parts: g.parts,
     hint: g.hint,
+  };
+}
+
+// ───────── Trợ lý: "phân loại giúp mình mấy khoản ngân hàng" (#14, P-A2) ─────────
+
+const INBOX_ASK =
+  /\b(phan loai|xep|ghi)\b.{0,30}\b(khoan|giao dich|tien)\b.{0,20}\b(ngan hang|bank|chua phan loai|chua ro|so du)\b|\b(khoan|giao dich)\b.{0,15}\b(ngan hang|chua phan loai)\b|\bso du\b.{0,20}\b(giam|tru|bi tru|mat)\b/;
+export const isBankInboxAsk = (message: string) => INBOX_ASK.test(normalizeVN(message));
+/** Số khoản tối đa hiện trong chat; còn lại xem ở màn Khoản ngân hàng. */
+const INBOX_MAX = 5;
+
+/** Liệt kê khoản ngân hàng chưa phân loại kèm gợi ý mục chi từ lịch sử. Không ghi gì: thẻ trên web có nút ghi từng khoản. */
+export async function bankInboxReply(repo: Repo, userId: string, today: string): Promise<{ reply: string; events: BankEventView[] }> {
+  const links = await repo.listBankLinks(userId);
+  if (links.length === 0) return { reply: 'Bạn chưa liên kết ngân hàng nào. Liên kết ở Cài đặt, mục Liên kết ngân hàng; khi số dư giảm, Ví sẽ đưa khoản đó vào đây để bạn phân loại.', events: [] };
+  const pending = (await repo.bankFeed.listBankEvents(userId, 'pending')).filter((e) => e.direction === 'out');
+  if (pending.length === 0) return { reply: 'Không còn khoản ngân hàng nào chưa phân loại. Lần đồng bộ sau có khoản mới thì Ví báo ở Tổng quan.', events: [] };
+  const [history, payday] = await Promise.all([repo.listTransactions(userId, addDays(today, -60), today), repo.getPayday(userId)]);
+  const budgets = await repo.listBudgets(userId, cycleOf(payday).of(today));
+  const views = pending.slice(0, INBOX_MAX).map((e) => bankEventView(e, history, budgets));
+  const total = pending.reduce((s, e) => s + e.amount, 0);
+  const lines = views.map((v) => {
+    const what = v.maybe_parts ? `có thể gồm ${v.maybe_parts.map((p) => `${p.label} ${formatVND(p.amount)}`).join(' và ')}` : v.guess ? `có thể là ${v.guess.label}` : 'chưa đoán được';
+    return `${formatVND(v.amount)} ngày ${shortDate(v.date)} ở ${v.bankShort} •••• ${v.last4}: ${what}.`;
+  });
+  const more = pending.length > INBOX_MAX ? ` Còn ${pending.length - INBOX_MAX} khoản nữa ở màn Khoản ngân hàng.` : '';
+  return {
+    reply: `Bạn có ${pending.length} khoản chưa phân loại, tổng ${formatVND(total)}. ${lines.join(' ')}${more} Bấm "Ghi vào" trên từng thẻ nếu gợi ý đúng, hoặc chọn mục khác; chuyển khoản giữa tài khoản của bạn thì bấm "Không phải khoản chi".`,
+    events: views,
   };
 }

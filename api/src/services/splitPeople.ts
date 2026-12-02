@@ -1,4 +1,6 @@
-import { formatVND, type SplitPerson, type SplitView } from '@app/shared';
+import { formatVND, type SplitDraft, type SplitPerson, type SplitView } from '@app/shared';
+import type { TransactionRow } from '../data/types';
+import { splitDraftOf } from '../chat/everyday';
 import { normalizeVN } from '../lib/text';
 import { shortDate, todayVN } from '../lib/time';
 
@@ -111,4 +113,51 @@ export function splitStatusReply(splits: SplitView[], message: string): { reply:
   if (picked.length > 3) lines.push(`Còn ${picked.length - 3} khoản khác, bạn xem đủ ở Chia tiền nhóm.`);
   const tail = remind ? ' Bạn sao chép từng câu gửi qua Zalo hay Messenger; mỗi người có mã QR riêng ở Chia tiền nhóm.' : ' Ví tự đánh dấu khi tiền về đúng nội dung chuyển khoản.';
   return { reply: `${lines.join(' ')}${tail}`, amounts };
+}
+
+// ───────── Chia một khoản chi đã ghi (#14) ─────────
+
+/** Bản nháp chia đều khoản chi `tx` cho `people` người (gồm bạn); tên chưa có thì gợi ý người hay chia cùng. */
+export function draftForTransaction(tx: Pick<TransactionRow, 'id' | 'amount' | 'description' | 'merchant'>, people: number, names: string[], splits: SplitView[]): SplitDraft {
+  const title = (tx.description?.trim() || tx.merchant?.trim() || 'Chia tiền nhóm').slice(0, 40);
+  const draft = splitDraftOf({ total: tx.amount, people, title, names: names.slice(0, people - 1) });
+  const named = new Set(draft.members.map((m) => m.name.toLocaleLowerCase('vi')));
+  const suggested = draft.members.some((m) => /^Người \d+$/.test(m.name)) ? suggestedPeople(splits, 8).filter((n) => !named.has(n.toLocaleLowerCase('vi'))) : [];
+  return { ...draft, transaction_id: tx.id, ...(suggested.length ? { suggested_people: suggested } : {}) };
+}
+
+/**
+ * "chia khoản lẩu vừa ghi 4 người", "chia khoản này với Nam và Hùng", "bill hôm qua chia 3": câu nhờ chia một khoản đã ghi.
+ * Cần chữ "chia" và một trong: nhắc tới khoản đã ghi (vừa ghi, khoản này/đó, hôm qua, tối qua…) hoặc không có số tiền.
+ */
+const LOGGED_REF = /\b(vua ghi|vua luu|vua roi|vua nay|luc nay|khoan (nay|do|kia|vua)|bill (nay|do|vua|hom qua)|hoa don (nay|do|vua)|hom qua|toi qua|trua nay|toi nay|sang nay)\b/;
+export interface SplitLoggedAsk {
+  people: number | null;
+  names: string[];
+  /** Chữ để tìm khoản chi ("lau", "karaoke"); rỗng thì lấy khoản vừa ghi gần nhất. */
+  words: string[];
+  amount: number | null;
+}
+const SPLIT_FILLER = new Set(['chia', 'khoan', 'bill', 'hoa', 'don', 'vua', 'ghi', 'luu', 'roi', 'nay', 'do', 'kia', 'hom', 'qua', 'toi', 'trua', 'sang', 'luc', 'tien', 'cho', 'voi', 'deu', 'ra', 'giup', 'gium', 'minh', 'nhe', 'nha', 'di', 'nguoi', 'dua', 'ban', 'dau', 'va', 'cung', 'ca', 'nhom', 'moi', 'lam', 'phan']);
+
+export function splitLoggedAsk(message: string, hasAmount: boolean, names: string[], people: number | null, amount: number | null): SplitLoggedAsk | null {
+  const n = normalizeVN(message);
+  if (!/\bchia\b/.test(n)) return null;
+  if (!LOGGED_REF.test(n) && hasAmount) return null;
+  const nameWords = new Set(names.flatMap((x) => normalizeVN(x).split(/\s+/)));
+  const words = n
+    .replace(/\d+/g, ' ')
+    .replace(/[^a-z ]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !SPLIT_FILLER.has(w) && !nameWords.has(w));
+  return { people, names, words, amount };
+}
+
+/** Khoản chi khớp nhất trong 7 ngày: trùng chữ mô tả, rồi trùng số tiền, không thì khoản ghi gần nhất. */
+export function pickLoggedTx<T extends Pick<TransactionRow, 'id' | 'amount' | 'description' | 'merchant' | 'date' | 'isIncome' | 'category' | 'createdAt'>>(txns: T[], ask: SplitLoggedAsk): T | null {
+  const spends = txns.filter((t) => !t.isIncome && t.category !== 'bills').sort((a, b) => ((b.createdAt ?? b.date) > (a.createdAt ?? a.date) ? 1 : -1));
+  const text = (t: T) => normalizeVN(`${t.description ?? ''} ${t.merchant ?? ''}`).split(/\s+/);
+  const byWords = ask.words.length ? spends.filter((t) => ask.words.some((w) => text(t).includes(w))) : [];
+  const byAmount = ask.amount ? (byWords.length ? byWords : spends).filter((t) => t.amount === ask.amount) : [];
+  return byAmount[0] ?? byWords[0] ?? (ask.words.length === 0 && !ask.amount ? (spends[0] ?? null) : null);
 }

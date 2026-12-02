@@ -183,7 +183,7 @@ const isName = (x: string) =>
   /^[\p{L}][\p{L} ]{0,30}$/u.test(x) && x.split(/\s+/).length <= 3 && (/^\p{Lu}/u.test(x) ? !CAP_NOT_NAME.test(x) : !NOT_NAME.test(x.toLowerCase()));
 
 /** "chia 1tr2 tiền lẩu với Nam, Hùng và Lan" → ["Nam", "Hùng", "Lan"]. Chỉ nhận tên 1–3 chữ, không số. */
-function splitNames(message: string): string[] {
+export function splitNames(message: string): string[] {
   const m = /(?:^|\s)(?:với|voi|cùng|cung)\s+(.+)$/iu.exec(message);
   if (!m) return [];
   const parts = m[1]!
@@ -193,6 +193,12 @@ function splitNames(message: string): string[] {
     .filter(Boolean);
   const names = parts.filter(isName);
   return names.length === parts.length ? names.slice(0, 39) : [];
+}
+
+/** Số người trong câu chia tiền ("4 người"); không nêu thì null. */
+export function splitPeopleOf(message: string): number | null {
+  const p = PEOPLE.exec(normalizeVN(message));
+  return p ? Number(p[1]) : null;
 }
 
 /** Tên khoản chia: phần còn lại sau khi bỏ lệnh, số tiền, số người và danh sách tên. */

@@ -690,6 +690,8 @@ export interface ChatResponse {
   split_draft?: SplitDraft | null;
   /** "Vừa mua … trả góp 6 tháng": bản nháp lịch trả góp để bấm Lưu (POST /api/installments). */
   installment_draft?: InstallmentDraft | null;
+  /** "Phân loại giúp mình mấy khoản ngân hàng": tối đa 5 khoản chưa phân loại kèm gợi ý; thẻ gọi POST /api/bank/events/:id/classify hoặc /skip. */
+  bank_events?: BankEventView[];
   /**
    * Câu hỏi tiếp theo gợi ý (tối đa 3): web hiện thành nút dưới tin trả lời mới nhất, bấm là gửi đúng câu đó.
    * Thay cho câu "Hỏi Ví ... để ..." cuối câu trả lời (Linh 02/12).
@@ -709,6 +711,11 @@ export interface SplitDraft {
   own_share: number;
   /** Người hay chia cùng gần đây (mới nhất, nhiều lần nhất trước) để chọn thay cho "Người 2"… (#14). */
   suggested_people?: string[];
+  /**
+   * Chia một khoản chi đã ghi: gửi kèm POST /api/splits (transactionId). Khi tạo, khoản chi đó còn lại đúng phần của bạn;
+   * xoá khoản chia thì trả về số cũ. 409 already_split, 400 own_share_zero.
+   */
+  transaction_id?: string;
 }
 
 // ───────── Trả góp / mua trước trả sau, mô phỏng (#14 mục 3) ─────────

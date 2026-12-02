@@ -8,7 +8,9 @@ import { detectSimAsk, simReply } from './simReply';
 import { detectTimeAsk, timeReply } from './timeReply';
 import { isTodayStreakAsk, todayStreakReply } from './streakReply';
 import { classifyVoice, pickTranscript } from '../services/voiceIntent';
-import { isSplitStatusAsk, splitStatusReply, suggestedPeople } from '../services/splitPeople';
+import { draftForTransaction, isSplitStatusAsk, pickLoggedTx, splitLoggedAsk, splitStatusReply, suggestedPeople } from '../services/splitPeople';
+import { bankInboxReply, isBankInboxAsk } from '../services/bankFeed';
+import { splitNames, splitPeopleOf } from './everyday';
 import { fundStatusReply, isFundAsk } from '../services/funds';
 import { splitView } from '../routes/splits';
 import type { AgentEvent } from '../agent/stream';
@@ -21,7 +23,8 @@ import { LIMIT_REPLY, OUT_OF_SCOPE_REPLY } from '../llm/prompts';
 import type { LlmMessage } from '../llm/types';
 import { buildFinanceContext, type FinanceContext } from './context';
 import { createHash, randomBytes } from 'node:crypto';
-import { parseMoney } from '../lib/money';
+import { extractMoneyAmounts, parseMoney } from '../lib/money';
+import { addDays, shortDate } from '../lib/time';
 import { normalizeVN } from '../lib/text';
 import { normalizeSpokenMoney } from '../services/spokenAmount';
 import {
@@ -116,7 +119,7 @@ const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock
 
 type ChatResult = Pick<
   ChatResponse,
-  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge' | 'split_draft' | 'installment_draft' | 'suggestions'
+  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge' | 'split_draft' | 'installment_draft' | 'bank_events' | 'suggestions'
 > & {
   debug: Record<string, unknown>;
 };
@@ -293,6 +296,40 @@ function pendingLabel(sealed: SealedTx, ctx: FinanceContext): string {
   return description ? `khoản "${description}" ${formatVND(amount)}` : `khoản ${label} ${formatVND(amount)}`;
 }
 
+/** Câu nhờ chia một khoản chi đã ghi: tìm khoản, soạn bản nháp chia đều; không rõ số người thì hỏi lại. */
+async function loggedSplitOf(repo: ChatDeps['repo'], userId: string, message: string, today: string): Promise<{ reply: string; draft: SplitDraft | null; suggestions: string[] } | null> {
+  const amounts = extractMoneyAmounts(normalizeVN(message).replace(/\b\d{1,2}\s*(nguoi|dua|ban|dau)\b/g, ' '));
+  const names = splitNames(message);
+  const people = splitPeopleOf(message) ?? (names.length ? names.length + 1 : null);
+  const ask = splitLoggedAsk(message, amounts.length > 0, names, people, amounts[0] ?? null);
+  if (!ask) return null;
+  const tx = pickLoggedTx(await repo.listTransactions(userId, addDays(today, -7), today), ask);
+  if (!tx) {
+    // Có số tiền mà không thấy khoản nào khớp: để luồng chia tiền thường xử lý
+    if (ask.amount) return null;
+    return { reply: 'Mình chưa thấy khoản chi nào khớp trong 7 ngày qua. Bạn nói rõ tên khoản (vd "chia khoản lẩu tối qua 4 người") hoặc ghi khoản đó trước nhé.', draft: null, suggestions: [] };
+  }
+  const name = tx.description?.trim() || tx.merchant || 'khoản chi';
+  const when = tx.date === today ? 'hôm nay' : `ngày ${shortDate(tx.date)}`;
+  const all = await repo.listSplits(userId);
+  if (all.some((x) => x.split.transactionId === tx.id)) return { reply: `Khoản "${name}" ${formatVND(tx.amount)} ${when} đã được chia rồi, bạn xem ở Chia tiền nhóm nhé.`, draft: null, suggestions: [] };
+  if (!ask.people) {
+    return {
+      reply: `Chia khoản "${name}" ${formatVND(tx.amount)} ${when} cho mấy người (tính cả bạn)?`,
+      draft: null,
+      suggestions: [2, 3, 4].map((k) => `Chia khoản ${name.toLowerCase()} vừa ghi ${k} người`),
+    };
+  }
+  if (ask.people < 2 || ask.people > 40 || tx.amount < ask.people * 1000) return null;
+  const draft = draftForTransaction(tx, ask.people, ask.names, all.map((x) => splitView(x.split, x.members)));
+  const each = draft.members[0]!.amount;
+  return {
+    reply: `Khoản "${name}" ${formatVND(tx.amount)} ${when} chia ${ask.people} người: mỗi người ${formatVND(each)}, phần của bạn ${formatVND(draft.own_share)}. Khi tạo khoản chia, khoản chi này chỉ còn phần của bạn; phần người khác thành tiền cần thu, Ví tự đánh dấu khi họ chuyển.`,
+    draft,
+    suggestions: [],
+  };
+}
+
 /** Bản nháp chia tiền còn chỗ "Người 2"…: gợi ý những người hay chia cùng gần đây (#14). */
 async function withSuggestedPeople(repo: ChatDeps['repo'], userId: string, draft: SplitDraft): Promise<SplitDraft> {
   if (!draft.members.some((m) => /^Người \d+$/.test(m.name))) return draft;
@@ -463,6 +500,9 @@ export async function handleChat(
     const amend =
       pendingAdd?.kind === 'add' && pendingAdd.items.length === 1 && !/\b(hom qua|hom kia|tuan truoc|thang truoc)\b/.test(normalizeVN(message)) ? amendAmountOf(message) : null;
     const installmentAsk = detectInstallmentAsk(message) ?? installmentFollowUp(message, session.history);
+    // "Chia khoản lẩu vừa ghi 4 người": chia một khoản chi đã ghi (#14); tìm khoản đó trong 7 ngày
+    const loggedSplit = await loggedSplitOf(deps.repo, userId, message, ctx.today);
+    const asksBankInbox = isBankInboxAsk(message);
     if (hasSensitiveData(message)) {
       // Số thẻ, số tài khoản, mã OTP… không bao giờ đi vào ghi chi, ghi nhớ hay model (QC 02/12 vòng 2 P0 #3)
       out = { reply: SENSITIVE_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'sensitive', usedLlm: false } };
@@ -475,6 +515,14 @@ export async function handleChat(
       // "Nếu mua … trả góp 6 tháng thì sao": so trả một lần với trả góp, nêu đánh đổi, không ghi gì (BNPL, #14 mục 3)
       const r = installmentReply(ctx, installmentAsk, message);
       out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, suggestions: r.suggestions, installment_draft: r.draft ?? null, debug: { mode: 'fast', route: 'installment', usedLlm: false } };
+    } else if (loggedSplit) {
+      status('Đang tìm khoản chi để chia…');
+      out = { reply: loggedSplit.reply, intent: 'financial_query', recommendation_cards: null, split_draft: loggedSplit.draft, suggestions: loggedSplit.suggestions, debug: { mode: 'fast', route: 'split_logged', usedLlm: false } };
+    } else if (asksBankInbox) {
+      // "Phân loại giúp mình mấy khoản ngân hàng": liệt kê khoản chưa phân loại kèm gợi ý, thẻ có nút ghi (#14, P-A2)
+      status('Đang xem các khoản từ ngân hàng…');
+      const r = await bankInboxReply(deps.repo, userId, ctx.today);
+      out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, bank_events: r.events, debug: { mode: 'fast', route: 'bank_inbox', usedLlm: false } };
     } else if (detectExplain(message)) {
       // "Vì sao sắp vượt", "sao lại gợi ý mấy món này", "tại sao 103k mỗi ngày": nói phép tính (QC 02/12 vòng 5)
       const prev = [...session.history].reverse().find((h) => h.role === 'assistant');
@@ -696,6 +744,7 @@ export async function handleChat(
     ...(out.challenge ? { challenge: out.challenge } : {}),
     ...(out.split_draft ? { split_draft: out.split_draft } : {}),
     ...(out.installment_draft ? { installment_draft: out.installment_draft } : {}),
+    ...(out.bank_events ? { bank_events: out.bank_events } : {}),
     ...(out.suggestions?.length ? { suggestions: out.suggestions.slice(0, 3) } : {}),
     debug: out.debug,
   };
