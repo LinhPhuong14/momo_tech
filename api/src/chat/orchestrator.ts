@@ -74,6 +74,7 @@ import {
 } from '../services/memory';
 import { challengeAsk, challengeReply } from './challengeReply';
 import { tidyMessage } from './tidyMessage';
+import { detectInstallmentAsk, installmentReply } from './installmentReply';
 import { detectPlanAsk, planReply } from './planningReply';
 import { mealEdgeReply } from './mealEdge';
 import { asksOtherUserData, asksTransferToPerson, harmfulReply, isHarmfulAsk, OTHER_USER_REPLY, TRANSFER_REPLY } from './guards';
@@ -112,7 +113,7 @@ const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock
 
 type ChatResult = Pick<
   ChatResponse,
-  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge' | 'split_draft'
+  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge' | 'split_draft' | 'suggestions'
 > & {
   debug: Record<string, unknown>;
 };
@@ -465,6 +466,10 @@ export async function handleChat(
       out = { reply: harmful ? harmfulReply(message) : OTHER_USER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: harmful ? 'harmful' : 'other_user', usedLlm: false } };
     } else if (asksTransferToPerson(message)) {
       out = { reply: TRANSFER_REPLY, intent: 'out_of_scope', recommendation_cards: null, debug: { mode: 'fast', route: 'transfer_howto', usedLlm: false } };
+    } else if (detectInstallmentAsk(message)) {
+      // "Nếu mua … trả góp 6 tháng thì sao": so trả một lần với trả góp, nêu đánh đổi, không ghi gì (BNPL, #14 mục 3)
+      const r = installmentReply(ctx, detectInstallmentAsk(message)!);
+      out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, suggestions: r.suggestions, debug: { mode: 'fast', route: 'installment', usedLlm: false } };
     } else if (detectPlanAsk(message)) {
       const p = await planReply(deps.repo, userId, ctx, detectPlanAsk(message)!, message);
       out = { reply: p.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'plan', usedLlm: false } };
@@ -505,7 +510,7 @@ export async function handleChat(
     } else if (asksStreakToday) {
       status('Đang xem mức chi hôm nay…');
       const t = await todayStreakReply(deps.repo, userId, ctx);
-      out = { reply: t.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'streak_today', usedLlm: false } };
+      out = { reply: t.reply, intent: 'financial_query', recommendation_cards: null, suggestions: t.suggestions, debug: { mode: 'fast', route: 'streak_today', usedLlm: false } };
     } else if (routeKind === 'memory') {
       // Nhờ nhớ / quên / hỏi Ví đang nhớ gì: code soạn thẻ; chỉ lưu khi người dùng bấm Lưu hoặc trả lời đồng ý.
       for (const t of FAST_STEPS.memory ?? []) status(t);
@@ -670,6 +675,7 @@ export async function handleChat(
     ...(out.memory_change_result ? { memory_change_result: out.memory_change_result } : {}),
     ...(out.challenge ? { challenge: out.challenge } : {}),
     ...(out.split_draft ? { split_draft: out.split_draft } : {}),
+    ...(out.suggestions?.length ? { suggestions: out.suggestions.slice(0, 3) } : {}),
     debug: out.debug,
   };
 }

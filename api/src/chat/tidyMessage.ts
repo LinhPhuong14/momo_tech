@@ -62,6 +62,27 @@ function myShare(m: string): string {
   return /^(?:ăn|uống|nhậu|chi|trả)?\s*(?:hết|mất)?\s*\d/iu.test(out) ? out.replace(/^(\D*?)(\d)/u, '$1phần mình $2') : out;
 }
 
+const GIVER = String.raw`(?:mẹ|má|bố|ba|ba mẹ|bố mẹ|ông|bà|cô|chú|dì|cậu|anh|chị|bạn|sếp|công ty|người yêu|vợ|chồng)`;
+/** "mẹ cho mình 200k" ở đầu câu, còn sau đó là khoản tự chi: bỏ vế tiền nhận để chỉ ghi phần chi. */
+const INCOME_HEAD = new RegExp(String.raw`^${GIVER}(?:\s+\S+)?\s+(?:vừa\s+|mới\s+|đã\s+)?(?:cho|tặng|gửi|chuyển|lì xì|biếu)\s+(?:mình|tôi|em|tớ)\s+${MONEY}\s*[,;.]?\s*(?:(?:và|rồi|xong|thì|nên|sau đó)\s+)?`, 'iu');
+/** Lệnh ghi kèm câu hỏi ở đuôi ("ghi cơm trưa 40k rồi cho mình xem còn bao nhiêu"): bỏ đuôi hỏi, thẻ ghi đã nói phần còn lại. */
+const ASK_TAIL = /\s*[,;]?\s*(?:rồi|xong|xong rồi|sau đó|với lại|và)\s+(?:cho\s+(?:mình|tôi|em)\s+)?(?:xem|biết|coi|hỏi|kiểm tra|tính|báo)\b.*$/iu;
+const RECORD_HEAD = /^(?:(?:hãy|bạn|ví|giúp mình|cho mình)\s+)*(?:ghi|lưu|nhập)\b/iu;
+
+/**
+ * Câu ghép (QC 02/12 vòng 4, kiểm lại): "mẹ cho mình 200k mình mua sách hết 150k" trước đây bị coi là tiền nhận và mất
+ * khoản chi 150k; "ghi giúp mình 40k cơm trưa rồi cho mình xem còn bao nhiêu" chỉ trả số dư, không ra thẻ.
+ */
+function spendPartOnly(m: string): string {
+  const head = INCOME_HEAD.exec(m);
+  if (head && head[0].length < m.length && extractMoneyAmounts(normalizeVN(m.slice(head[0].length))).length > 0) m = m.slice(head[0].length);
+  if (RECORD_HEAD.test(m) && ASK_TAIL.test(m)) {
+    const cut = m.replace(ASK_TAIL, '');
+    if (extractMoneyAmounts(normalizeVN(cut)).length > 0) m = cut;
+  }
+  return m.trim();
+}
+
 export function tidyMessage(message: string): string {
   let m = message.trim();
   m = m.replace(FILLER, '');
@@ -72,6 +93,7 @@ export function tidyMessage(message: string): string {
     return dm ? `ngày ${dm}` : all;
   });
   m = myShare(m);
+  m = spendPartOnly(m);
 
   const fix = m.match(SELF_FIX);
   if (fix) m = `${fix[1]}${fix[3]}${fix[4] ? ` ${fix[4]}` : ''}`.replace(/[\s,]+$/u, '').trim();

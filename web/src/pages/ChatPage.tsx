@@ -71,6 +71,8 @@ interface Msg {
   challenge?: WeeklyChallenge | null;
   /** Bản nháp chia tiền nhóm: mở màn Chia tiền nhóm điền sẵn. */
   split?: SplitDraft | null;
+  /** Câu hỏi tiếp theo gợi ý: nút dưới tin trả lời mới nhất, bấm là gửi. */
+  suggestions?: string[];
 }
 
 const isOpen = (m: Msg) => !!m.proposal && (m.proposalState === 'pending' || m.proposalState === 'applying');
@@ -282,6 +284,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         ...(r.memory_change ? { memo: r.memory_change, memoState: 'pending' as const, memoNote: null } : {}),
         ...(r.challenge ? { challenge: r.challenge } : {}),
         ...(r.split_draft ? { split: r.split_draft } : {}),
+        ...(r.suggestions?.length ? { suggestions: r.suggestions } : {}),
       });
       if (send) {
         r = await send(t, sessionId, pendingId);
@@ -633,6 +636,23 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             {memoCard(m)}
             {challengeCard(m)}
             {splitCard(m)}
+            {/* Câu hỏi tiếp theo thành nút (Linh 02/12): chỉ dưới tin trả lời mới nhất, bấm là gửi */}
+            {m.role === 'bot' && !m.live && i === msgs.length - 1 && m.suggestions && m.suggestions.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Hỏi tiếp">
+                {m.suggestions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => submit(q)}
+                    disabled={busy || full}
+                    className="press inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-primary/30 bg-white px-3 text-left text-[13.5px] font-semibold text-primary hover:bg-blush disabled:opacity-40"
+                  >
+                    <Icon name="chat" size={14} duo={false} />
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
             </div>
           </div>
         ))}

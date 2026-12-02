@@ -686,6 +686,11 @@ export interface ChatResponse {
   challenge?: WeeklyChallenge | null;
   /** Có khi người dùng nhờ chia tiền nhóm ("chia tiền lẩu 4 người 1tr2"): bản nháp để mở màn Chia tiền nhóm điền sẵn. */
   split_draft?: SplitDraft | null;
+  /**
+   * Câu hỏi tiếp theo gợi ý (tối đa 3): web hiện thành nút dưới tin trả lời mới nhất, bấm là gửi đúng câu đó.
+   * Thay cho câu "Hỏi Ví ... để ..." cuối câu trả lời (Linh 02/12).
+   */
+  suggestions?: string[];
 }
 
 /**
@@ -1491,6 +1496,8 @@ export interface StreakTodayTip {
   headline: string;
   /** 1–2 việc làm ngay. */
   tips: string[];
+  /** Câu hỏi tiếp theo gợi ý cho trợ lý (chat hiện thành nút), vd "Ăn tối 120k ăn gì?". */
+  suggestions: string[];
   /** Số ngày liền đã giữ trước hôm nay. */
   streak_days: number;
   tomorrow_goal: number | null;

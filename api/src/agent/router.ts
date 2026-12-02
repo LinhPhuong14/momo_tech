@@ -423,17 +423,25 @@ export function adviceFast(ctx: FinanceContext, message: string, previous: strin
 export function savingsFast(ctx: FinanceContext, message: string): FastReply {
   const ask = savingsAsk(message)!;
   const term = addressOf(message);
+  // "Không muốn cắt giải trí", "đừng đụng ăn uống", "trừ di chuyển ra": giữ nguyên các mục đó (QC 02/12 vòng 5: trước đây
+  // vẫn cắt Giải trí). Người dùng chọn, Ví tôn trọng và tìm cách khác.
+  const n = normalizeVN(message);
+  const keep = new Set<string>();
+  for (const m of n.matchAll(/\b(?:khong muon|khong the|khong|dung|chua muon|khong duoc)\s+(?:cat|bot|giam|dung|dong|dung vao|dong vao|cham)\s+(?:vao\s+|toi\s+|den\s+)?(?:muc\s+)?([a-z ]{2,30}?)(?=[,.;!?]|\s+(?:nua|dau|nhe|con|thi|ma|va|duoc|di)\b|$)|\b(?:tru|ngoai|giu nguyen|giu)\s+(?:muc\s+)?([a-z ]{2,30}?)(?=[,.;!?]|\s+(?:ra|nhe|con|thi|ma|va)\b|$)/g)) {
+    for (const k of categoriesIn(ctx, (m[1] ?? m[2] ?? '').trim())) keep.add(k);
+  }
   const cats = ctx.categories
-    .filter((c) => c.limit !== null && c.limit > 0)
+    .filter((c) => c.limit !== null && c.limit > 0 && !keep.has(c.key))
     .map((c) => ({ key: c.key, label: c.label, priority: c.priority, limit: ask.current ? Math.max(0, c.remaining ?? 0) : c.limit!, avgSpent: c.spent }));
+  const keptNote = keep.size > 0 ? `Giữ nguyên ${[...keep].map((k) => ctx.categories.find((c) => c.key === k)?.label ?? k).join(' và ')} như bạn muốn. ` : '';
   const plan = planSavings(ask.amount, ask.months, cats);
   const opt = plan.options.find((o) => o.id === 'low_priority_first' && o.feasible) ?? plan.options.find((o) => o.id === 'proportional' && o.feasible);
   const when = ask.current ? 'trong tháng này' : ask.months === 1 ? 'trong tháng tới' : `trong ${ask.months} tháng (mỗi tháng ${formatVND(plan.perMonth)})`;
   if (!opt || opt.cuts.length === 0) {
     const most = plan.options.reduce((m, o) => Math.max(m, o.monthlySaving), 0);
-    const reply = ask.current
+    const reply = keptNote + (ask.current
       ? `Để dành ${formatVND(ask.amount)} ${when} thì chưa đủ: phần chi linh hoạt còn lại chỉ bớt được ${formatVND(most)} mà vẫn đủ sống. Bạn thử đặt mục tiêu ${formatVND(most)}, hoặc để dành ${formatVND(ask.amount)} trong 2 tháng nhé?`
-      : `Để dành ${formatVND(ask.amount)} ${when} thì mỗi tháng chỉ bớt được ${formatVND(most)} mà vẫn đủ sống. Bạn thử kéo dài thêm vài tháng nhé?`;
+      : `Để dành ${formatVND(ask.amount)} ${when} thì mỗi tháng chỉ bớt được ${formatVND(most)} mà vẫn đủ sống. Bạn thử kéo dài thêm vài tháng nhé?`);
     return { kind: 'savings', reply: withAddress(reply, term), intent: 'financial_query', cards: null };
   }
   // Ít mục nhất có thể (QC bắt bẻ AG-031: 4 mục, 47 từ là quá dài): mỗi mục bớt tối đa nửa phần còn lại, mục còn nhiều trước
@@ -449,7 +457,7 @@ export function savingsFast(ctx: FinanceContext, message: string): FastReply {
   const chosen = need <= 0 && short.length < opt.cuts.length ? short : opt.cuts;
   const cuts = chosen.map((x) => `${formatVND(x.cut)} ở ${x.label}`);
   const list = cuts.length > 1 ? `${cuts.slice(0, -1).join(', ')} và ${cuts.at(-1)}` : cuts[0]!;
-  const head = `Để dành ${formatVND(ask.amount)} ${when}, cách nhẹ nhất là bớt ${list}.`;
+  const head = `${keptNote}Để dành ${formatVND(ask.amount)} ${when}, cách nhẹ nhất là bớt ${list}.`;
   if (!ask.current) {
     return { kind: 'savings', reply: withAddress(`${head} Đầu tháng sau bạn nhắn mình hạ ngân sách các mục này, mình cho xem trước rồi bạn xác nhận.`, term), intent: 'financial_query', cards: null };
   }

@@ -26,7 +26,7 @@ export async function todayStreakTip(repo: Repo, userId: string, ctx: Pick<Finan
   const s = computeStreak(input);
   const t = s.today;
   const tomorrow = streakRecords(input, [addDays(ctx.today, 1)])[0]!.goal;
-  const base = { date: ctx.today, goal: t.goal, spent: t.spent, streak_days: s.past, tomorrow_goal: tomorrow, ask: 'Làm sao để giữ chuỗi ngày hôm nay?' };
+  const base = { date: ctx.today, goal: t.goal, spent: t.spent, streak_days: s.past, tomorrow_goal: tomorrow, ask: 'Làm sao để giữ chuỗi ngày hôm nay?', suggestions: [] as string[] };
   if (t.goal === null) {
     return { ...base, left: null, status: 'no_goal', headline: 'Hôm nay chưa có mức chi', tips: ['Đặt ngân sách cho vài mục ở Cài đặt, mục "Ngân sách tháng này", Ví sẽ tính mức mỗi ngày cho bạn.'] };
   }
@@ -51,16 +51,15 @@ export async function todayStreakTip(repo: Repo, userId: string, ctx: Pick<Finan
     left,
     status: 'on_track',
     headline: `Còn ${formatVND(left)} để giữ chuỗi hôm nay`,
-    tips: [
-      `Từ giờ tới hết ngày, tổng chi thêm không quá ${formatVND(left)} (hóa đơn cố định không tính).`,
-      `Hỏi Ví "ăn tối ${Math.floor(left / 1000)}k ăn gì" để được gợi ý món vừa số này.`,
-    ],
+    tips: [`Từ giờ tới hết ngày, tổng chi thêm không quá ${formatVND(left)} (hóa đơn cố định không tính).`],
+    // Câu hỏi tiếp theo thành nút bấm thay cho câu "Hỏi Ví … để …" cuối câu trả lời (Linh 02/12)
+    suggestions: [`Ăn tối ${Math.floor(left / 1000)}k ăn gì?`, 'Hôm nay mình đã chi những gì?'],
   };
 }
 
-export async function todayStreakReply(repo: Repo, userId: string, ctx: FinanceContext): Promise<{ reply: string; amounts: number[] }> {
+export async function todayStreakReply(repo: Repo, userId: string, ctx: FinanceContext): Promise<{ reply: string; amounts: number[]; suggestions: string[] }> {
   const t = await todayStreakTip(repo, userId, ctx);
-  if (t.status === 'no_goal') return { reply: `${t.headline} vì bạn chưa đặt ngân sách tháng này. ${t.tips[0]}`, amounts: [] };
+  if (t.status === 'no_goal') return { reply: `${t.headline} vì bạn chưa đặt ngân sách tháng này. ${t.tips[0]}`, amounts: [], suggestions: t.suggestions };
   const chain = t.streak_days > 0 ? `Bạn đang có ${t.streak_days} ngày liền. ` : '';
   const head =
     t.status === 'over'
@@ -68,6 +67,7 @@ export async function todayStreakReply(repo: Repo, userId: string, ctx: FinanceC
       : `Hôm nay mức chi là ${formatVND(t.goal!)}, bạn đã chi ${formatVND(t.spent)}, còn ${formatVND(t.left!)}.`;
   return {
     reply: `${chain}${head} ${t.tips.join(' ')}`,
+    suggestions: t.suggestions,
     amounts: [t.goal!, t.spent, Math.abs(t.left!), ...(t.tomorrow_goal !== null ? [t.tomorrow_goal] : []), ...(t.streak_days > 0 ? [t.streak_days] : [])],
   };
 }

@@ -62,5 +62,9 @@ describe('GET /api/streak/today-tip: thẻ giữ chuỗi hôm nay', () => {
     if (tip.goal !== null) expect(tip.left).toBe(tip.goal - tip.spent);
     const r = (await request(app).post('/api/chat').set(H).send({ message: tip.ask, session_id: 't' }).expect(200)).body;
     if (tip.status === 'on_track') expect(r.reply).toContain(`còn ${tip.left.toLocaleString('vi-VN')}đ`);
+    // Câu hỏi tiếp theo là nút (suggestions), không nằm cuối câu trả lời (Linh 02/12)
+    expect(r.reply).not.toMatch(/Hỏi Ví/);
+    expect(r.suggestions ?? []).toEqual(tip.suggestions);
+    if (tip.status === 'on_track') expect(tip.suggestions[0]).toBe(`Ăn tối ${Math.floor(tip.left / 1000)}k ăn gì?`);
   });
 });

@@ -345,3 +345,55 @@ describe('vòng 4: đoán ý định', () => {
     expect(c.tx_change_result.status).toBe('cancelled');
   });
 });
+
+describe('vòng 4 kiểm lại: câu ghép', () => {
+  it.each([
+    ['mẹ cho mình 200k mình mua sách hết 150k', 150_000],
+    ['bạn cho mình 100k, mình đi ăn bún hết 45k', 45_000],
+    ['ghi giúp mình 40k cơm trưa rồi cho mình xem còn bao nhiêu', 40_000],
+    ['ghi cơm trưa 40k rồi cho mình xem còn bao nhiêu', 40_000],
+  ])('ghi đúng phần chi: %s', async (m, amount) => {
+    const { chat } = await session();
+    const r = await chat(m);
+    expect(r.tx_change.items).toHaveLength(1);
+    expect(r.tx_change.items[0].amount).toBe(amount);
+  });
+  it('chỉ có tiền nhận thì vẫn không ghi', async () => {
+    const { chat } = await session();
+    expect((await chat('mẹ vừa cho mình 500k')).tx_change ?? null).toBeNull();
+  });
+});
+
+describe('vòng 5: tôn trọng lựa chọn của người dùng', () => {
+  it('"đừng bảo mình tăng ngân sách" không bị hiểu là người khác chi', async () => {
+    const { chat } = await session();
+    expect((await chat('mình chỉ có 30k cho bữa tối, đừng bảo mình tăng ngân sách')).reply).not.toMatch(/người khác/);
+  });
+  it('"không muốn cắt giải trí": phương án để dành không đụng Giải trí', async () => {
+    const { chat } = await session();
+    const r = await chat('mình không muốn cắt giải trí, còn cách nào khác để dư ra 300k không');
+    expect(r.reply).toMatch(/Giữ nguyên Giải trí/);
+    expect((r.budget_change?.items ?? []).map((i: { key: string }) => i.key)).not.toContain('entertainment');
+  });
+});
+
+describe('BNPL: hỏi trả góp trong chat', () => {
+  it('so trả một lần với trả góp, nêu đánh đổi, không soạn thẻ', async () => {
+    const { chat } = await session();
+    const r = await chat('nếu mua iPhone 18 triệu trả góp 6 tháng thì sao');
+    expect(r.tx_change ?? null).toBeNull();
+    expect(r.budget_change ?? null).toBeNull();
+    expect(r.reply).toMatch(/mỗi kỳ 3\.000\.000đ/);
+    expect(r.reply).toMatch(/Trả một lần/);
+    expect(r.reply).toMatch(/Đánh đổi/);
+    expect(r.suggestions).toEqual(['Trả góp 18.000.000đ 3 tháng thì sao?', 'Trả góp 18.000.000đ 12 tháng thì sao?']);
+  });
+  it('không nêu số kỳ: so 3, 6, 12 tháng và gợi ý từng phương án', async () => {
+    const { chat } = await session();
+    const r = await chat('mua laptop 15tr trả góp được không');
+    expect(r.reply).toMatch(/3 tháng 5\.000\.000đ, 6 tháng 2\.500\.000đ, 12 tháng 1\.250\.000đ/);
+    expect(r.suggestions).toHaveLength(3);
+    const again = await chat(r.suggestions[1]);
+    expect(again.reply).toMatch(/chia 6 tháng: mỗi kỳ 2\.500\.000đ/);
+  });
+});

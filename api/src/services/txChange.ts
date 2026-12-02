@@ -288,7 +288,7 @@ const NS_NOT_SPENT = /\b(chua (?:mua|an|chi|tra|dong|di|uong|dat)|khong (?:mua|a
 const NS_INCOME =
   /\b(?:vua|da|moi|tang|bieu|gui|chuyen|li xi|lixi)\s+cho (?:minh|toi|em|tao|to)\b(?!\s*(?:biet|xem|coi|hoi|nghe|y kien))|\btra\b.{0,30}\bcho (?:minh|toi|em)\b|\btra lai (?:minh|toi|em)|\btra (?:minh|toi|em)\b|\bban (?:duoc|dc|lai duoc)|\bhoan (?:tien|lai)\b|\bduoc hoan\b|\bnhan (?:duoc|dc|tien)\b|\bduoc (?:cho|tang|thuong|li xi|lixi)\b|\bli xi\b|\bluong ve\b|\btien ve\b|\bthuong tet\b|^(?:me|bo|ba me|bo me|ong|ba|co|chu|di|cau|anh|chi|ban|sep|cong ty|nguoi ta|ho)\b.{0,20}\bcho (?:minh|toi|em)\b/;
 const NS_OTHER =
-  /^(?:ban minh|ban toi|ban be|ban than|me|bo|ba me|bo me|sep|cong ty|nguoi yeu|vo|chong|ong|ba noi|ba ngoai|anh trai|chi gai|em trai|em gai|dong nghiep|hang xom|nguoi ta|ho|no)\b(?!.*\b(cho minh|minh chi|minh tra)\b)|\b(?:bao|khao|moi) (?:ca phong|minh|ca nhom|ca lop|ca team|ca nha)\b/;
+  /^(?:ban minh|ban toi|ban be|ban than|me|bo|ba me|bo me|sep|cong ty|nguoi yeu|vo|chong|ong|ba noi|ba ngoai|anh trai|chi gai|em trai|em gai|dong nghiep|hang xom|nguoi ta|ho|no)\b(?!.*\b(cho minh|minh chi|minh tra)\b)|(?<!\b(?:dung|khong|chang|dung co|khong can|ai)\s)\b(?:bao|khao|moi) (?:ca phong|minh|ca nhom|ca lop|ca team|ca nha)\b(?!\s+(?:tang|giam|doi|chuyen|cat|bot|lam|phai|nen|la|di|them))/;
 
 /** Lệnh ghi rõ ở đầu câu ("ghi cà phê 30k…"): người dùng tự nói là khoản chi, chỉ chặn khi câu nói rõ là chưa chi. */
 const RECORD_LEAD = /^(?:(?:hay|ban|vi|cho minh|giup minh|gium minh)\s+)*(?:ghi|ghi lai|luu|nhap|them khoan)\b/;
