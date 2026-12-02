@@ -1,5 +1,6 @@
 import { extractMoneyAmounts } from '../lib/money';
 import { CATEGORY_LABELS, formatShortVND, formatVND, isFixedCost } from '@app/shared';
+import { normalizeVN } from '../lib/text';
 import type { IntentResult } from '../llm/intent';
 import { cheapestFood, recommend } from '../services/recommendation';
 import { budgetSpan, type BudgetSpan } from './budgetSpan';
@@ -49,6 +50,16 @@ export const MEALS_PER_DAY = 3;
  * ("từ hôm nay tới chủ nhật", "3 ngày", "cả tuần", "tới cuối tháng"). Có khoảng nhiều ngày thì gợi ý theo
  * mức mỗi ngày = số tiền / số ngày, không coi cả số tiền là một bữa.
  */
+/**
+ * Câu dẫn combo đi chợ. "Bữa cơm 3 món" là ba món ăn (mặn, rau, canh), còn combo mẫu là gói nguyên liệu: nói rõ để người
+ * dùng không hiểu nhầm combo "3 món" là đủ ba món ăn.
+ */
+function groceryIntro(short: string, text: string, card?: { price_max: number | null; combo_items?: { name: string }[] }): string {
+  const want = /\b(\d|hai|ba|bon|nam)\s+mon\b/.exec(normalizeVN(text));
+  if (!want || !card?.combo_items) return `Với ${short} bạn có thể mua trọn bộ cho bữa ăn tự nấu:`;
+  return `Danh sách mẫu của Ví có gói nguyên liệu đi chợ, chưa có thực đơn đủ từng món (mặn, rau, canh). Gói dưới đây ${formatVND(card.price_max ?? 0)}, gồm ${card.combo_items.length} nguyên liệu, vừa ${short}:`;
+}
+
 export function recommendationReply(ctx: FinanceContext, intent: IntentResult, text: string, days?: number) {
   const catKey = intent.categoryHint ?? (intent.intentType === 'food' ? 'food' : 'shopping');
   const cat = ctx.categories.find((c) => c.key === catKey);
@@ -107,7 +118,7 @@ export function recommendationReply(ctx: FinanceContext, intent: IntentResult, t
   const short = formatShortVND(budget);
   let intro =
     intent.intentType === 'grocery'
-      ? `Với ${short} bạn có thể mua trọn bộ cho bữa ăn tự nấu:`
+      ? groceryIntro(short, text, res.cards[0])
       : intent.intentType === 'product'
         ? `Với ${short} cho ${label}, đây là vài món đáng cân nhắc:`
         : `Với ${short} cho ${label} hôm nay, đây là một số gợi ý phù hợp:`;

@@ -328,6 +328,8 @@ const WHOLE = /\b(tong ngan sach|tong han muc|tat ca|moi danh muc|cac danh muc|t
 /** Nhắc kỳ khác ("tháng sau", "tháng 12"): chat chỉ đổi kỳ hiện tại nên không tự đọc. */
 const OTHER_PERIOD = /\b(thang sau|thang toi|ky sau|ky toi|nam sau|thang truoc|ky truoc)\b/;
 
+export const SAVE_TARGET = /\b(tiet kiem|de danh|quy tiet kiem|heo dat|so tiet kiem)\b/;
+
 /** `reply`: câu hỏi lại (vd thiếu nguồn để bù) — trả thẳng cho người dùng, không đoán thay. */
 export type BudgetCommand = { ok: true; changes: BudgetChangeInput[] } | { ok: false; reply?: string };
 
@@ -364,8 +366,14 @@ export function parseBudgetCommand(message: string, ctx: FinanceContext): Budget
   const t = TRANSFER.exec(n);
   if (t) {
     const rest = t[1]!;
-    const split = /^(.*)\b(?:sang|qua)\b(.*)$/.exec(rest) ?? /^(.*)\bcho\b(.*)$/.exec(rest);
+    const split = /^(.*)\b(?:sang|qua|vao)\b(.*)$/.exec(rest) ?? /^(.*)\bcho\b(.*)$/.exec(rest);
     if (!split) return { ok: false };
+    // "chuyển 200k từ ăn uống sang tiết kiệm": Ví chưa có mục tiết kiệm, nên là bớt ngân sách mục nguồn đúng số đó
+    // (QC 02/12 vòng 4: trước đây cắt Giải trí)
+    if (SAVE_TARGET.test(split[2]!)) {
+      const src = categoriesIn(ctx, split[1]!.replace(/\btu\b/g, ' '));
+      return src.length === 1 ? { ok: true, changes: [{ category: src[0]!, change: -amount }] } : { ok: false };
+    }
     const from = categoriesIn(ctx, split[1]!.replace(/\btu\b/g, ' '));
     const to = categoriesIn(ctx, split[2]!);
     if (from.length !== 1 || to.length !== 1 || from[0] === to[0]) return { ok: false };
@@ -429,7 +437,8 @@ const NO = new RegExp(`^(?:khong|ko|k|thoi|huy|huy bo|bo qua|de sau|khoan|cancel
 
 /** "đồng ý", "ok đổi đi", "ừ" → yes; "thôi", "huỷ", "không cần" → no; câu khác → null (xử lý như tin bình thường). */
 export function confirmationOf(message: string): 'yes' | 'no' | null {
-  const n = normalizeVN(message).replace(/[!?.,…~]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // "mà thôi bỏ đi", "vậy thôi khỏi": bỏ tiếng đệm đầu câu (QC 02/12 vòng 4)
+  const n = normalizeVN(message).replace(/[!?.,…~]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:(?:ma|vay|thi|a|u|o|um|uhm)\s+)+/, '');
   if (!n || n.split(' ').length > 6) return null;
   if (NO.test(n)) return 'no';
   if (YES.test(n)) return 'yes';

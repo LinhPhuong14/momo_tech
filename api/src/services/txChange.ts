@@ -159,7 +159,7 @@ const expiresAt = (now: Date) => new Date(now.getTime() + TX_PROPOSAL_TTL_MS).to
 export function stripCaptureCommand(text: string): string {
   return text
     .replace(
-      /^\s*(?:(?:hãy|hay|bạn|ban|trợ lý|tro ly|ví|vi|cho mình|cho minh|giúp mình|giup minh|mình muốn|minh muon|tôi muốn|toi muon)\s+)*(?:ghi lại|ghi lai|ghi|thêm|them|lưu|luu|nhập|nhap)(?:\s+(?:giúp|giup|giùm|gium|hộ|ho))?(?:\s+(?:mình|minh|tôi|toi|em))?(?:\s+(?:một|mot|các|cac|mấy|may))?(?:\s+(?:khoản chi|khoan chi|khoản|khoan|giao dịch|giao dich|chi tiêu|chi tieu))?(?:\s+(?:là|la|sau))?\s*:?\s*/iu,
+      /^\s*(?:(?:hãy|hay|bạn|ban|trợ lý|tro ly|ví|vi|cho mình|cho minh|giúp mình|giup minh|mình muốn|minh muon|tôi muốn|toi muon)\s+)*(?:ghi lại|ghi lai|ghi|thêm|them|lưu|luu|nhập|nhap)(?:\s+(?:giúp|giup|giùm|gium|hộ|ho|cho|dùm|dum))?(?:\s+(?:mình|minh|tôi|toi|em))?(?:\s+(?:một|mot|các|cac|mấy|may))?(?:\s+(?:khoản chi|khoan chi|khoản|khoan|giao dịch|giao dich|chi tiêu|chi tieu))?(?:\s+(?:là|la|sau))?\s*:?\s*/iu,
       '',
     )
     .replace(/(?:\s+(?:giúp mình|giup minh|giùm mình|gium minh|giúp|giup|giùm|gium|nhé|nhe|nha|nhá|với|voi|ạ))+\s*[.!]*\s*$/iu, '')
@@ -242,12 +242,15 @@ export function amendPendingAdd(sealed: SealedTx, newAmount: number, ctx: Financ
 }
 
 /** Câu sửa số của thẻ đang chờ: có đúng một số tiền và một dấu hiệu sửa/đính chính. */
-const AMEND = /^(?:(?:a|a ma|ui|oi|xin loi|sorry)\s+)?(?:nham|sua|doi|chinh|thanh|khong phai|ghi)\b|\b(?:moi dung|moi chuan|moi la dung|chu khong phai|thanh|lai thanh|nham)\b/;
+const AMEND = /^(?:(?:a|a ma|ui|oi|o|u|xin loi|sorry)\s+)?(?:nham|sua|doi|chinh|thanh|khong phai|ghi|khong|quen|y la)\b|\b(?:moi dung|moi chuan|moi la dung|chu khong phai|thanh|lai thanh|nham)\b/;
 export function amendAmountOf(message: string): number | null {
   const n = normalizeVN(message).replace(/[!?.,…]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!AMEND.test(n) || n.split(' ').length > 12) return null;
   const amounts = extractMoneyAmounts(n);
-  return amounts.length === 1 ? amounts[0]! : null;
+  if (amounts.length === 1) return amounts[0]!;
+  // "à không 60": số trần 1 đến 3 chữ số khi đang sửa thẻ là nghìn đồng (QC 02/12 vòng 4)
+  const bare = [...n.matchAll(/(?<![\d.,])(\d{1,3})(?![\d.,])/g)];
+  return amounts.length === 0 && bare.length === 1 ? Number(bare[0]![1]) * 1000 : null;
 }
 
 /**
@@ -257,9 +260,9 @@ export function amendAmountOf(message: string): number | null {
  * ("ăn tối 150k") vẫn là xin gợi ý như trước. Thẻ xem trước vẫn chặn mọi trường hợp hiểu nhầm.
  */
 const SPENT_MARK =
-  /\b(?:vua|moi|da)\s+(?:an|uong|mua|tra|do|nap|chi|tieu|xai|dong|di|dat|goi|thanh toan|sam|mat|het|ton|bao|ghe|xem|choi|cat|sua|thue|gui|book|order|nhau|lam)\b|\b(?:het|mat|ton|tieu|xai)\s+(?:\d|khoang|tam|gan|hon|mat)|\b(?:sang nay|trua nay|chieu nay|toi nay|hom nay|hom qua|toi qua|dem qua|sang qua|trua qua|chieu qua|hom kia)\b/;
+  /\b(?:lo tay|chot don|quet ma|quet qr|da dat hang|da thanh toan)\b|\b(?:vua|moi|da)\s+(?:an|uong|mua|tra|do|nap|chi|tieu|xai|dong|di|dat|goi|thanh toan|sam|mat|het|ton|bao|ghe|xem|choi|cat|sua|thue|gui|book|order|nhau|lam)\b|\b(?:het|mat|ton|tieu|xai)\s+(?:\d|khoang|tam|gan|hon|mat)|\b(?:sang nay|trua nay|chieu nay|toi nay|hom nay|hom qua|toi qua|dem qua|sang qua|trua qua|chieu qua|hom kia)\b/;
 const NOT_STATEMENT =
-  /\?|\b(?:gi|nao|bao nhieu|khong|ko|sao|the nao|duoc khong|co nen|nen (?:khong|an|mua|chi|tieu|lam|di)|o dau|di dau|bao gio|lam sao|kiem tra|con lai|con du|con bao|lieu|co phai|phai khong|may gio|may lan)\b|\b(?:chua|nhi|ha)$|\b(?:muon|dinh|se|tinh (?:mua|an|chi|di|tieu)|du tinh|du dinh|sap (?:mua|di|chi|an|tra|dong)|ke hoach|muc tieu|toi da|duoi|it hon|nhieu hon|tiet kiem|de danh|han muc|ngan sach|neu|gia su|gia dinh|vuot)\b|\bcon (?:khoang |tam |hon )?\d/;
+  /\?|\b(?:gi|nao|bao nhieu|khong|ko|sao|the nao|duoc khong|co nen|nen (?:khong|an|mua|chi|tieu|lam|di)|o dau|di dau|bao gio|lam sao|kiem tra|con lai|con du|con bao|lieu|co phai|phai khong|may gio|may lan)\b|\b(?:chua|nhi|ha)$|\b(?:muon|dinh|se|tinh (?:mua|an|chi|di|tieu)|du tinh|du dinh|sap (?:mua|di|chi|an|tra|dong)|ke hoach|muc tieu|toi da|duoi|it hon|nhieu hon|tiet kiem|de danh|han muc|ngan sach|neu|gia su|gia dinh|vuot|plan|len plan|lap plan|len ke hoach|lap ke hoach|len thuc don|thuc don|goi y|tu van|giup minh|de co|de duoc|lam sao de|cach nao)\b|\bcon (?:khoang |tam |hon )?\d/;
 /** "à", "hả", "ư" cuối câu là hỏi lại; "ạ" là lễ phép. Bỏ dấu thì không phân biệt được nên chỉ xét trên câu gốc. */
 // Phải là một từ riêng: "mua nhà" kết thúc bằng chữ "à" nhưng không phải câu hỏi (QC 02/12 P0 #4)
 const ASKING_TAIL = /(?:^|\s)(?:à|hả|ư|nhỉ)\s*[!.…]*$/iu;
@@ -267,9 +270,43 @@ const ASKING_TAIL = /(?:^|\s)(?:à|hả|ư|nhỉ)\s*[!.…]*$/iu;
 /** So sánh hai mốc ("tháng trước 3tr, tháng này 4tr") là kể tình hình, không phải ghi chi. */
 const COMPARE = /\b(?:so voi|so sanh|chenh|thang truoc|tuan truoc|ky truoc)\b/;
 
+/**
+ * Bộ chặn chung cho mọi đường soạn thẻ ghi chi (QC 02/12 vòng 3): câu có một số tiền nhưng không phải mình vừa chi.
+ * - nhờ việc, kế hoạch, ý định, tương lai: "lên plan đi chợ 50k", "viết cho mình list", "mai mình định mua áo 400k",
+ *   "cuối tuần sẽ đi xem phim", "sắp phải đóng tiền điện";
+ * - hỏi đánh giá: "50k có đủ không", "trà sữa 60k có đắt không";
+ * - chưa chi, không chi: "muốn mua sách nhưng chưa mua", "mình không mua cái áo nữa", "suýt nữa thì mua";
+ * - tiền nhận: "mẹ vừa cho mình 500k", "bạn trả lại mình 100k", "bán áo cũ được 150k", "công ty trả tiền taxi cho mình";
+ * - người khác chi: "bạn mình vừa mua iPhone", "sếp bao cả phòng".
+ * Trả lý do để trả lời đúng (tiền nhận khác với câu hỏi).
+ */
+export type NotSpendReason = 'request' | 'question' | 'not_spent' | 'income' | 'someone_else';
+const NS_REQUEST =
+  /\b(plan|len plan|lap plan|ke hoach|len ke hoach|lap ke hoach|thuc don|list|danh sach|viet cho|lap cho|len cho|soan cho|tinh giup|tinh dum|goi y|tu van|de co|lam sao de|muon|dinh|du dinh|du tinh|tinh (?:mua|an|di|chi|dong|tra)|se|sap|chuan bi|can phai|phai dong|phai tra|ngay mai|sang mai|toi mai|tuan sau|thang sau|nam sau|tu gio|moi bua|moi ngay|mot thang)\b|^mai\b/;
+const NS_QUESTION = /\b(du khong|co du|dat khong|co dat|re khong|co re|dat qua|nhieu hay it|nhieu khong|hop ly|on khong|duoc khong|duoc ko|dc ko|dc khong|duoc k|dc k|duoc hong|duoc hem|on ko|du ko|co nen ko|co nen|nen khong|so voi|hay la|hay\b.{1,20}\b(hon|nhi))\b/;
+const NS_NOT_SPENT = /\b(chua (?:mua|an|chi|tra|dong|di|uong|dat)|khong (?:mua|an|chi|tra|dong|di|uong|dat|phai (?:dong|tra|chi|mua))|khong can (?:mua|chi|tra)|suyt|may qua|thoat|bo khong mua|huy don|thoi khong)\b/;
+const NS_INCOME =
+  /\b(?:vua|da|moi|tang|bieu|gui|chuyen|li xi|lixi)\s+cho (?:minh|toi|em|tao|to)\b(?!\s*(?:biet|xem|coi|hoi|nghe|y kien))|\btra\b.{0,30}\bcho (?:minh|toi|em)\b|\btra lai (?:minh|toi|em)|\btra (?:minh|toi|em)\b|\bban (?:duoc|dc|lai duoc)|\bhoan (?:tien|lai)\b|\bduoc hoan\b|\bnhan (?:duoc|dc|tien)\b|\bduoc (?:cho|tang|thuong|li xi|lixi)\b|\bli xi\b|\bluong ve\b|\btien ve\b|\bthuong tet\b|^(?:me|bo|ba me|bo me|ong|ba|co|chu|di|cau|anh|chi|ban|sep|cong ty|nguoi ta|ho)\b.{0,20}\bcho (?:minh|toi|em)\b/;
+const NS_OTHER =
+  /^(?:ban minh|ban toi|ban be|ban than|me|bo|ba me|bo me|sep|cong ty|nguoi yeu|vo|chong|ong|ba noi|ba ngoai|anh trai|chi gai|em trai|em gai|dong nghiep|hang xom|nguoi ta|ho|no)\b(?!.*\b(cho minh|minh chi|minh tra)\b)|\b(?:bao|khao|moi) (?:ca phong|minh|ca nhom|ca lop|ca team|ca nha)\b/;
+
+/** Lệnh ghi rõ ở đầu câu ("ghi cà phê 30k…"): người dùng tự nói là khoản chi, chỉ chặn khi câu nói rõ là chưa chi. */
+const RECORD_LEAD = /^(?:(?:hay|ban|vi|cho minh|giup minh|gium minh)\s+)*(?:ghi|ghi lai|luu|nhap|them khoan)\b/;
+
+export function notSpendReason(message: string): NotSpendReason | null {
+  const n = normalizeVN(message).replace(/[!.,…]+$/g, '').trim();
+  if (RECORD_LEAD.test(n)) return NS_NOT_SPENT.test(n) ? 'not_spent' : null;
+  if (NS_OTHER.test(n)) return 'someone_else';
+  if (NS_INCOME.test(n) || /(?:^|\s)bán\s.{0,30}(?:được|đc|dc)(?:\s|$)/iu.test(message)) return 'income';
+  if (NS_NOT_SPENT.test(n)) return 'not_spent';
+  if (NS_QUESTION.test(n) || message.includes('?')) return 'question';
+  if (NS_REQUEST.test(n)) return 'request';
+  return null;
+}
+
 export function isSpendStatement(message: string): boolean {
   const n = normalizeVN(message).replace(/[!.,…]+$/g, '').trim();
-  if (!n || n.split(' ').length > 30 || ASKING_TAIL.test(message.trim()) || NOT_STATEMENT.test(n) || COMPARE.test(n)) return false;
+  if (!n || n.split(' ').length > 30 || ASKING_TAIL.test(message.trim()) || NOT_STATEMENT.test(n) || COMPARE.test(n) || notSpendReason(message)) return false;
   const amounts = extractMoneyAmounts(n).length;
   // Liệt kê từ hai khoản trở lên ("grab 32k và cơm tấm 40k") là ghi chi, kể cả khi không có dấu hiệu đã chi.
   return amounts >= 2 || (amounts === 1 && SPENT_MARK.test(n));

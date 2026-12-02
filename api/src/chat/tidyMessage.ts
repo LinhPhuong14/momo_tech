@@ -1,5 +1,7 @@
 import { ASK_WORDS } from '../agent/router';
+import { extractMoneyAmounts } from '../lib/money';
 import { normalizeVN } from '../lib/text';
+import { addDays, todayVN } from '../lib/time';
 
 /**
  * Dọn câu trước mọi đường định tuyến (QC 02/12 vòng 2). Chỉ sửa những kiểu nói rất rõ, còn lại giữ nguyên:
@@ -15,9 +17,61 @@ const HALF = /\b(chia doi|chia hai|chia 2|chia lam hai|chia lam 2|moi nguoi mot 
 const MY_SHARE = new RegExp(String.raw`(?:mình|tôi|em|tao|tớ)\s+(?:chỉ\s+)?(?:phải\s+)?(?:trả|chi|mất|góp)\s+(?:có\s+)?(${MONEY})`, 'iu');
 const FILLER = /^\s*(?:ờ|ừ|ừm|ừa|ơ|ầm|âm|um|uhm|ờm)(?:\s*,)?(?:\s+thì)?\s+/iu;
 
+const NUM: Record<string, number> = { hai: 2, ba: 3, bon: 4, nam: 5, sau: 6 };
+
+/** "hôm 30": ngày 30 của tháng này, hoặc tháng trước nếu ngày đó chưa tới (QC vòng 4: trước đây ghi vào hôm nay). */
+function dayOfMonth(d: number, today: string): string | null {
+  if (d < 1 || d > 31) return null;
+  const [y, mo, day] = today.split('-').map(Number) as [number, number, number];
+  let year = y;
+  let month = mo;
+  if (d > day) {
+    month -= 1;
+    if (month === 0) {
+      month = 12;
+      year -= 1;
+    }
+  }
+  const iso = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return addDays(iso, 0) === iso && iso <= today ? `${d}/${month}` : null;
+}
+
+/**
+ * Phần của mình khi chia đều: "3 đứa ăn hết 450k, mình trả trước, ghi phần của mình thôi" → 150k; "nhậu 300 chia 3" → 100k
+ * (QC vòng 4: trước đây ghi cả 450.000đ). Chỉ khi có số người và một số tiền.
+ */
+function myShare(m: string): string {
+  const n = normalizeVN(m);
+  const by = /\bchia (?:lam |deu )?(\d|hai|ba|bon|nam|sau)\b(?: nguoi| phan)?/.exec(n);
+  const group = /\b(\d|hai|ba|bon|nam|sau) (?:dua|nguoi|thang|ban|chi em|anh em)\b/.exec(n);
+  const mine = /\bphan (?:cua )?(?:minh|toi|em)\b/.test(n);
+  const count = by ? (NUM[by[1]!] ?? Number(by[1])) : group && mine ? (NUM[group[1]!] ?? Number(group[1])) : 0;
+  if (count < 2 || count > 20) return m;
+  const rest = n.replace(/\b(\d|hai|ba|bon|nam|sau) (?:dua|nguoi|thang|ban|chi em|anh em)\b/, ' ').replace(/\bchia (?:lam |deu )?\S+/, ' ');
+  let amounts = extractMoneyAmounts(rest);
+  // Số trần 1 đến 3 chữ số là nghìn đồng ("nhậu 300 chia 3"), như khi ghi chi
+  if (amounts.length === 0) amounts = [...rest.matchAll(/(?<![\d.,])(\d{1,3})(?![\d.,])/g)].map((x) => Number(x[1]) * 1000);
+  if (amounts.length !== 1) return m;
+  const share = Math.round(amounts[0]! / count / 1000) * 1000;
+  if (share < 1000) return m;
+  const head = m.split(/[,;]/)[0]!
+    .replace(/\s*chia\s+(?:làm\s+|đều\s+)?\S+(?:\s+(?:người|phần))?/iu, '')
+    .replace(/^(?:\d|hai|ba|bốn|năm|sáu)\s+(?:đứa|người|thằng|bạn|chị em|anh em)\s+/iu, '');
+  const out = head.replace(new RegExp(String.raw`${MONEY}`, 'iu'), `${share / 1000}k`).trim();
+  // Giữ chữ "phần mình" trong mô tả khi câu chỉ còn động từ ("ăn hết 150k")
+  return /^(?:ăn|uống|nhậu|chi|trả)?\s*(?:hết|mất)?\s*\d/iu.test(out) ? out.replace(/^(\D*?)(\d)/u, '$1phần mình $2') : out;
+}
+
 export function tidyMessage(message: string): string {
   let m = message.trim();
   m = m.replace(FILLER, '');
+  // Viết tắt và tiếng lóng hay gặp khi gõ nhanh (QC vòng 4)
+  m = m.replace(/\bhqua\b/giu, 'hôm qua').replace(/\bhnay\b/giu, 'hôm nay').replace(/\bhkia\b/giu, 'hôm kia').replace(/(\d+)\s*cành\b/giu, '$1k');
+  m = m.replace(/\bhôm\s+(\d{1,2})\b(?!\s*[/\-.:]|\s*(?:k|nghìn|ngàn|tr|triệu|đ)\b)/iu, (all, d: string) => {
+    const dm = dayOfMonth(Number(d), todayVN());
+    return dm ? `ngày ${dm}` : all;
+  });
+  m = myShare(m);
 
   const fix = m.match(SELF_FIX);
   if (fix) m = `${fix[1]}${fix[3]}${fix[4] ? ` ${fix[4]}` : ''}`.replace(/[\s,]+$/u, '').trim();

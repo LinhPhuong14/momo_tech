@@ -219,3 +219,129 @@ describe('vòng 2: sửa, xoá theo nơi chi và ngày', () => {
     expect(((back.items ?? back.transactions ?? back) as { id: string; date: string }[]).find((t) => t.id === moved!.id)!.date).toBe(today);
   });
 });
+
+describe('nhờ lên kế hoạch không phải kể khoản chi (Linh 02/12)', () => {
+  it('"lên plan đi chợ cho tối nay để có bữa cơm 3 món mà chi hết 50k" → combo đi chợ, không soạn thẻ ghi', async () => {
+    const { chat } = await session();
+    const r = await chat('lên plan đi chợ cho tối nay để có bữa cơm 3 món mà chi hết 50k');
+    expect(r.tx_change ?? null).toBeNull();
+    expect(r.recommendation_cards[0].combo_items.length).toBeGreaterThanOrEqual(3);
+    expect(r.recommendation_cards[0].price_max).toBeLessThanOrEqual(50_000);
+    expect(r.reply).toMatch(/chưa có thực đơn đủ từng món/);
+  });
+  it.each([['tối nay đi chợ hết 80k', 80_000], ['tối nay ăn hết 50k', 50_000]])('kể khoản đã chi vẫn ghi: %s', async (m, amount) => {
+    const { chat } = await session();
+    expect((await chat(m)).tx_change.items[0].amount).toBe(amount);
+  });
+});
+
+// QC trợ lý vòng 3 (qc-2026-12-02-agent-r3.md): câu có số tiền nhưng không phải mình vừa chi
+describe('vòng 3: không soạn thẻ ghi chi cho câu không phải kể chi', () => {
+  it.each([
+    'lên plan đi chợ 50k ăn tối',
+    'plan đi chợ 50k',
+    'viết cho mình list đi chợ 50k',
+    'plan bữa tối 50k',
+    'lên plan mua sắm tết 2 triệu',
+    'ăn tối 50k có đủ không',
+    'mai mình định mua áo khoác 400k',
+    'cuối tuần sẽ đi xem phim 120k',
+    'sắp phải đóng tiền điện 600k',
+    'muốn mua sách 150k nhưng chưa mua',
+    'mình không mua cái áo 300k nữa',
+    'mẹ vừa cho mình 500k',
+    'bạn vừa trả lại mình 100k tiền ăn hôm qua',
+    'bán cái áo cũ được 150k',
+    'bạn mình vừa mua iPhone 30 triệu',
+    'cho mình hạn mức cà phê 300k một tháng',
+    'công ty trả tiền taxi 150k cho mình',
+    'suýt nữa thì mua đôi giày 900k',
+    'sếp bao cả phòng 1 triệu',
+  ])('%s', async (m) => {
+    const { chat } = await session();
+    const r = await chat(m);
+    expect(r.tx_change ?? null).toBeNull();
+    expect(r.budget_change ?? null).toBeNull();
+  });
+  it.each([
+    ['mẹ vừa cho mình 500k', /^Đây là tiền bạn nhận/],
+    ['bán cái áo cũ được 150k', /^Đây là tiền bạn nhận/],
+    ['bạn mình vừa mua iPhone 30 triệu', /^Khoản này là tiền của người khác/],
+  ])('nói rõ lý do: %s', async (m, re) => {
+    const { chat } = await session();
+    expect((await chat(m)).reply).toMatch(re);
+  });
+  it.each([
+    ['cà phê 35k', 35_000],
+    ['ghi cho mình cà phê 40k', 40_000],
+    ['mua áo 300k', 300_000],
+    ['em vừa ăn bún 40k', 40_000],
+    ['mình vừa trả tiền nhà 3tr', 3_000_000],
+    ['trả tiền điện cho mẹ 500k', 500_000],
+    ['vừa mua quà cho mình 200k', 200_000],
+    ['đóng tiền điện 600k rồi', 600_000],
+  ])('kể chi thật vẫn ghi: %s', async (m, amount) => {
+    const { chat } = await session();
+    expect((await chat(m)).tx_change.items[0].amount).toBe(amount);
+  });
+  it('mô tả bỏ "ghi cho mình"', async () => {
+    const { chat } = await session();
+    expect((await chat('ghi cho mình cà phê 40k')).tx_change.items[0].description).toBe('Cà phê');
+  });
+});
+
+describe('vòng 3: model không tự đổi ngân sách khi không được nhờ', async () => {
+  const { budgetChangeMismatch } = await import('../src/agent/tools');
+  const ctx = { categories: [{ key: 'food', label: 'Ăn uống', limit: 2_000_000 }, { key: 'transport', label: 'Di chuyển', limit: 800_000 }] } as never;
+  it('tiền nhận → chặn', () => {
+    expect(budgetChangeMismatch('công ty trả tiền taxi 150k cho mình', [{ category: 'transport', change: 150_000 } as never], ctx)).toMatch(/không phải lệnh đổi ngân sách/);
+  });
+  it('đặt mức cho một món → hỏi lại', () => {
+    expect(budgetChangeMismatch('đặt hạn mức cà phê 300k một tháng', [{ category: 'food', new_limit: 300_000 }], ctx)).toMatch(/không đặt riêng cho một món/);
+  });
+  it.each(['đặt ngân sách ăn uống 3 triệu', 'chuyển 200k từ di chuyển sang ăn uống', 'áp dụng phương án vừa rồi'])('lệnh thật → cho qua: %s', (m) => {
+    expect(budgetChangeMismatch(m, [{ category: 'food', new_limit: 3_000_000 }], ctx)).toBeNull();
+  });
+});
+
+// QC trợ lý vòng 4 (qc-2026-12-02-agent-r4.md)
+describe('vòng 4: đoán ý định', () => {
+  it.each([
+    ['ghi cà phê 30k với lại cho mình biết hôm nay tiêu bao nhiêu rồi', 30_000],
+    ['3 đứa ăn hết 450k, mình trả trước, ghi phần của mình thôi', 150_000],
+    ['hqua nhậu 300 chia 3', 100_000],
+    ['grab về nhà 42 cành', 42_000],
+    ['lỡ tay chốt đơn 350k trên shopee rồi', 350_000],
+  ])('ghi đúng số: %s', async (m, amount) => {
+    const { chat } = await session();
+    const r = await chat(m);
+    expect(r.budget_change ?? null).toBeNull();
+    expect(r.tx_change.items[0].amount).toBe(amount);
+  });
+  it.each(['15 củ mua lap được ko', 'mình tiêu 100k một ngày là nhiều hay ít'])('câu hỏi không ra thẻ: %s', async (m) => {
+    const { chat } = await session();
+    const r = await chat(m);
+    expect(r.tx_change ?? null).toBeNull();
+    expect(r.budget_change ?? null).toBeNull();
+  });
+  it('"hôm 30" ghi đúng ngày 30, không phải hôm nay', async () => {
+    const { chat } = await session();
+    const r = await chat('hôm 30 mình đổ xăng 70k');
+    expect(r.tx_change.items[0].date.slice(8)).toBe('30');
+  });
+  it('chuyển sang tiết kiệm = bớt ngân sách mục nguồn', async () => {
+    const { chat } = await session();
+    const r = await chat('chuyển 200k từ ăn uống sang tiết kiệm');
+    expect(r.budget_change.items).toHaveLength(1);
+    expect(r.budget_change.items[0].key).toBe('food');
+    expect(r.budget_change.items[0].proposed - r.budget_change.items[0].current).toBe(-200_000);
+  });
+  it('"à không 60" sửa thẻ đang chờ, "mà thôi bỏ đi" huỷ', async () => {
+    const { chat } = await session();
+    const a = await chat('ghi ăn trưa 50k');
+    const b = await chat('à không 60', { pending_proposal_id: a.tx_change.id });
+    expect(b.tx_change.items[0]).toMatchObject({ amount: 60_000, description: 'Ăn trưa' });
+    const c = await chat('mà thôi bỏ đi', { pending_proposal_id: b.tx_change.id });
+    expect(c.tx_change_result.status).toBe('cancelled');
+  });
+});

@@ -34,7 +34,7 @@ import { allocate, loadStreakInput, spendingIn, type AllocationStatus } from '..
 import { buildCategoryViews } from '../services/budget';
 import { BudgetChangeError, MAX_CHANGES, planBudgetChange, proposalReply, resolveBudgetCategory } from '../services/budgetChange';
 import { amountsIn } from '../services/capture';
-import { planCapture, planTxEdit } from '../services/txChange';
+import { notSpendReason, planCapture, planTxEdit } from '../services/txChange';
 import { planRemember } from '../services/memory';
 import type { LlmGateway } from '../llm/gateway';
 import { frequencyVsTicket, weekdayBreakdown } from '../services/analysis';
@@ -1135,12 +1135,45 @@ const changeArg = z
   })
   .strict();
 
+/**
+ * Chặn model soạn thẻ đổi ngân sách khi người dùng không ra lệnh đổi ngân sách cả mục (QC 02/12 vòng 3, chỉ prod):
+ * "công ty trả tiền taxi 150k cho mình" thành tăng Di chuyển; "cho mình hạn mức cà phê 300k một tháng" thành hạ cả Ăn uống
+ * xuống 300.000đ. Cần có lệnh đổi (đặt, tăng, giảm, chuyển…) hoặc câu nhận phương án vừa đưa; đặt mức mới cho một món
+ * (cà phê, xăng, taxi) thì hỏi lại vì ngân sách đặt theo cả mục chi.
+ */
+export function budgetChangeMismatch(message: string, changes: { category: string; new_limit?: number }[], ctx: FinanceContext): string | null {
+  const n = normalizeVN(message);
+  if (/\b(ap dung|phuong an|lam theo|nhu vay|dong y|chot)\b/.test(n)) return null;
+  const reason = notSpendReason(message);
+  if (reason === 'income' || reason === 'someone_else') {
+    return 'Đây là tiền người dùng nhận hoặc người khác trả, không phải lệnh đổi ngân sách. Không dùng propose_budget_change; nói rõ đây không phải khoản chi của người dùng.';
+  }
+  // Model có thể gửi khoá ('entertainment') hoặc tên mục ('Giải trí')
+  const labelOf = (key: string) => ctx.categories.find((x) => x.key === key || normalizeVN(x.label) === normalizeVN(key))?.label ?? null;
+  const named = (key: string) => {
+    const l = labelOf(key);
+    return l !== null && normalizeVN(l).split(/\s*&\s*/).some((w) => n.includes(w));
+  };
+  // Câu gọi đúng tên mục chi ("cho giải trí rộng thêm 150k", "ăn uống mức khác đi, tầm 2tr5"): là nhờ đổi ngân sách mục đó
+  if (changes.every((c) => named(c.category))) return null;
+  const order = /\b(dat|doi|sua|chinh|tang|giam|nang|ha|cat|bot|them|cong|tru|set|chuyen|dieu chuyen|bu)\b/.test(n) && /\b(ngan sach|han muc|chuyen|bu)\b/.test(n);
+  if (!order) return 'Người dùng không ra lệnh đổi ngân sách của mục chi nào. Không dùng propose_budget_change; trả lời đúng câu hỏi.';
+  const item = changes.find((c) => c.new_limit !== undefined && !named(c.category));
+  if (item) {
+    const l = labelOf(item.category) ?? item.category;
+    return `Ngân sách đặt theo cả mục ${l}, không đặt riêng cho một món. Hỏi lại người dùng có muốn đổi ngân sách cả mục ${l} không, đừng tự đổi.`;
+  }
+  return null;
+}
+
 const proposeBudgetChange: AgentTool<{ changes: z.infer<typeof changeArg>[] }> = {
   name: 'propose_budget_change',
   kind: 'finance',
   description: `Soạn đề xuất ĐỔI hạn mức kỳ này khi người dùng RA LỆNH đặt/đổi/tăng/giảm hạn mức một hay nhiều danh mục, hoặc chuyển hạn mức giữa hai danh mục ("đặt ngân sách ăn uống 3 triệu", "tăng giải trí thêm 200k", "chuyển 200k từ mua sắm sang ăn uống", "áp dụng phương án vừa rồi"). Mỗi thay đổi có ĐÚNG MỘT trong hai: new_limit (hạn mức mới) hoặc change (cộng thêm, âm là bớt). Chuyển giữa danh mục = 2 thay đổi: nguồn change âm, đích change dương cùng số tiền. Tối đa ${MAX_CHANGES} danh mục. Tool CHƯA ghi gì: hệ thống hiện bảng xem trước để người dùng xác nhận, và tự trả lời. Chỉ kỳ hiện tại; câu giả định ("nếu", "giả sử") dùng simulate_budget_change.`,
   schema: z.object({ changes: z.array(changeArg).min(1).max(MAX_CHANGES) }).strict(),
-  run({ changes }, { ctx }) {
+  run({ changes }, { ctx, userMessage }) {
+    const why = userMessage ? budgetChangeMismatch(userMessage, changes, ctx) : null;
+    if (why) throw new ToolInputError(why);
     try {
       const p = planBudgetChange(ctx, changes);
       return { amounts: [], content: json({ ok: true }), final: { reply: proposalReply(p), cards: null, intent: 'financial_query', budgetChange: p } };

@@ -343,12 +343,15 @@ export function searchCatalog(p: SearchParams): SearchResult {
 /** Combo đi chợ vừa ngân sách, xếp theo độ khớp từ khoá rồi tận dụng ngân sách nhiều nhất. */
 export function searchCombos(budget: number, text = ''): { combo: CatalogCombo; total: number; parts: CatalogItem[] }[] {
   const t = normalizeVN(text);
+  // "bữa cơm 3 món": ưu tiên combo đủ số món người dùng nói (trước đây chọn combo đắt nhất vừa ngân sách, chỉ 2 món)
+  const want = /\b(\d|hai|ba|bon|nam)\s+mon\b/.exec(t);
+  const minItems = want ? ({ hai: 2, ba: 3, bon: 4, nam: 5 } as Record<string, number>)[want[1]!] ?? Number(want[1]) : 0;
   return COMBOS.map((combo) => {
     const parts = combo.items.map((x) => BY_ID.get(x.product_id)).filter((x): x is CatalogItem => !!x);
     const total = combo.items.reduce((s, x) => s + x.price, 0);
-    return { combo, total, parts, ok: parts.length === combo.items.length, kw: combo.keywords.some((k) => t.includes(k)) ? 1 : 0 };
+    return { combo, total, parts, ok: parts.length === combo.items.length, kw: combo.keywords.some((k) => t.includes(k)) ? 1 : 0, enough: combo.items.length >= minItems ? 1 : 0 };
   })
     .filter((c) => c.ok && c.total <= budget)
-    .sort((a, b) => b.kw - a.kw || b.total - a.total || a.combo.id.localeCompare(b.combo.id))
+    .sort((a, b) => b.enough - a.enough || b.kw - a.kw || b.total - a.total || a.combo.id.localeCompare(b.combo.id))
     .map(({ combo, total, parts }) => ({ combo, total, parts }));
 }

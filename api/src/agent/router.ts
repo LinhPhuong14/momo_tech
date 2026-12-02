@@ -13,7 +13,7 @@ import type { LlmMessage } from '../llm/types';
 import { normalizeVN } from '../lib/text';
 import { BUDGET_COMMAND_HINT, BudgetChangeError, categoriesIn, HYPOTHETICAL, parseBudgetCommand, planBudgetChange, proposalReply } from '../services/budgetChange';
 import { parseMemoryCommand } from '../services/memory';
-import { isSpendStatement, TX_EDIT_RE, TX_EDIT_TAIL_RE } from '../services/txChange';
+import { isSpendStatement, notSpendReason, TX_EDIT_RE, TX_EDIT_TAIL_RE } from '../services/txChange';
 import { extractMoneyAmounts } from '../lib/money';
 import { percentIn, stripPercents } from '../lib/percent';
 import { detectInjection } from './policy';
@@ -57,6 +57,8 @@ export type RouteKind =
   | 'budget_change'
   | 'capture'
   | 'tx_edit'
+  /** Tiền nhận hay người khác chi: không phải khoản chi của người dùng (QC 02/12 vòng 3). */
+  | 'not_spend'
   | 'memory'
   | 'challenge'
   | 'meal_plan'
@@ -103,7 +105,7 @@ const MEAL_SLOT = /^(?:an |bua |do an |mon )?(?:sang|trua|chieu|toi|khuya|xe|vat
 export const ASK_WORDS = /\b(dat (?:muc|ngan sach|han muc|chi)|muc tieu|moi ngay|hang ngay|moi tuan|moi thang|hay|thi|hoac|co the|goi y|an gi|mua gi|uong gi|nau gi|nen|co nen|duoc khong|bao nhieu|o dau|nao|gi|sao|neu|gia su|voi|duoi|tam|khoang|toi da|ngan sach|han muc|con|chia|moi nguoi|tiet kiem|de danh)\b|\?/;
 /** Câu ngắn chỉ gồm một món và một số tiền. */
 export function isItemPrice(n: string): boolean {
-  if (n.split(' ').length > 7 || ASK_WORDS.test(n)) return false;
+  if (n.split(' ').length > 7 || ASK_WORDS.test(n) || notSpendReason(n)) return false;
   const amounts = extractMoneyAmounts(n);
   if (amounts.length !== 1) return false;
   const rest = n.replace(/\d+(?:[.,]\d+)*\s*(?:k|nghin|ngan|trieu|tr|cu|ty|dong|d|vnd)?(?![a-z\d])/g, ' ').replace(/\s+/g, ' ').trim();
@@ -150,6 +152,8 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   // "Tại sao lại vậy" giữa hội thoại: giải thích con số của câu trước, hoặc hỏi lại đúng chỗ (AG-049)
   if (hasHistory && isWhy(message)) return 'why';
   // "Muốn tiết kiệm 1 triệu tháng này": một phương án ngắn có bảng xem trước (AG-031), không liệt kê 3 phương án
+  // "chuyển 200k từ ăn uống sang tiết kiệm": bớt ngân sách mục nguồn (parseBudgetCommand), không phải mục tiêu để dành
+  if (/\bchuyen\b.*\btu\b.*\b(sang|qua|vao)\s+(tiet kiem|de danh|quy tiet kiem|heo dat|so tiet kiem)\b/.test(n)) return 'budget_change';
   if (savingsAsk(message)) return 'savings';
   if (isTips(message)) return 'tips';
   // "Xoá khoản cà phê 35k vừa ghi", "huỷ cái 35k vừa ghi": câu mở đầu bằng xoá/huỷ/sửa là sửa khoản đã ghi, không phải
@@ -157,6 +161,8 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   if (TX_EDIT_TAIL_RE.test(n)) return 'tx_edit';
   if (EDIT_LEAD.test(n) && (TX_EDIT_RE.test(n) || /\d/.test(n) || /\b(vua ghi|vua roi|vua nay|vua luu)\b/.test(n))) return 'tx_edit';
   // Kể khoản chi rồi nhờ ghi ở cuối câu: "ăn 50k ghi lại đi", "tiền nhà 1tr5 ghi hông", "phở 50 nghìn ghi vào đâu"
+  const notSpend = notSpendReason(message);
+  if (notSpend === 'income' || notSpend === 'someone_else') return 'not_spend';
   if (CAPTURE_TAIL.test(n) && /\d/.test(n) && !/\b(ngan sach|han muc)\b/.test(n)) return 'capture';
   if (SMALL_TALK.test(n) && n.split(' ').length <= 5) return 'smalltalk';
   if (GETTING_STARTED.test(n)) return 'smalltalk';
@@ -167,7 +173,7 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   if (write && !HYPOTHETICAL.test(n)) {
     if (write.action === 'edit_budget' || write.action === 'reallocate') return 'budget_change';
     // "Thêm 200k vào ngân sách ăn uống" là đổi hạn mức, không phải ghi khoản chi
-    if (write.action === 'add_transaction') return /\b(ngan sach|han muc)\b/.test(n) ? 'budget_change' : 'capture';
+    if (write.action === 'add_transaction') return /\b(ngan sach|han muc)\b/.test(n) ? 'budget_change' : notSpend && !/^(hay |ban |tro ly |vi |cho minh |giup minh )?(ghi|luu|nhap)\b/.test(n) ? 'tools' : 'capture';
     if (write.action === 'edit_transaction') return 'tx_edit';
     return 'write_action';
   }
@@ -298,6 +304,13 @@ export function budgetChangeReply(message: string, ctx: FinanceContext, opts: Fa
   }
 }
 
+/** Tiền nhận / người khác chi: nói rõ vì sao không ghi, không soạn thẻ (QC 02/12 vòng 3: "mẹ vừa cho mình 500k" thành thẻ chi). */
+export function notSpendReply(message: string): string {
+  return notSpendReason(message) === 'income'
+    ? 'Đây là tiền bạn nhận nên mình không ghi thành khoản chi. Ngân sách của Ví chỉ tính tiền bạn tiêu ra. Khi bạn tiêu số tiền này, nhắn cho mình kiểu "cà phê 45k" để mình ghi nhé.'
+    : 'Khoản này là tiền của người khác, không phải bạn chi, nên mình không ghi vào chi tiêu của bạn. Nếu bạn có góp tiền hay trả lại cho họ, nhắn cho mình số tiền phần của bạn để mình ghi nhé.';
+}
+
 /** Trả lời tất định cho đường nhanh; `null` nếu câu này cần agent. */
 export function fastReply(message: string, history: LlmMessage[], ctx: FinanceContext, opts: FastReplyOptions = {}): FastReply | null {
   const kind = routeMessage(message, history, opts);
@@ -311,6 +324,8 @@ export function fastReply(message: string, history: LlmMessage[], ctx: FinanceCo
       return { kind, reply: NEARBY_REPLY, intent: 'recommendation_query', cards: null };
     case 'care':
       return { kind, reply: CARE_REPLY, intent: 'out_of_scope', cards: null };
+    case 'not_spend':
+      return { kind, reply: notSpendReply(message), intent: 'financial_query', cards: null };
     case 'about':
       return { kind, reply: withAddress(aboutReply(message)!, addressOf(message)), intent: 'financial_query', cards: null };
     case 'feeling':
