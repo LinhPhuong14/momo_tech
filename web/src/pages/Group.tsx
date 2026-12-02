@@ -121,7 +121,7 @@ function NoGroup({ run, busy }: { run: Run; busy: boolean }) {
         <div>
           <p className="text-[17px] font-bold leading-snug">Giữ chuỗi chi tiêu cùng nhau</p>
           <p className="mt-1 text-[14px] leading-relaxed text-body">
-            Cả nhóm cùng đặt mức chi mỗi ngày. Ngày nào mọi người đều giữ được, quả trứng của nhóm lớn thêm một chút. Ai chi ít còn được xu để mua đồ cho thú.
+            Cả nhóm cùng đặt mức chi mỗi ngày. Ngày nào mọi người đều giữ được, thú của nhóm được thêm 10 điểm; giữ đủ 3 ngày là trứng nở. Ai chi ít còn được xu để mua đồ cho thú.
           </p>
         </div>
       </div>

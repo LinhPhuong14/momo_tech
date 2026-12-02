@@ -126,7 +126,7 @@ function EventCard({ e, onDone }: { e: BankEventView; onDone: (id: string, msg: 
         <div className="min-w-0">
           <p className="num text-[22px] font-extrabold tracking-[-0.02em] text-heading">−{formatVND(e.amount)}</p>
           <p className="num mt-0.5 text-[13px] text-body">
-            {e.bankShort} •••• {e.last4} · trong khoảng {hhmm(e.window_from)}–{hhmm(e.window_to)} {dayWords(e.date)}
+            {e.bankShort} •••• {e.last4} · từ {hhmm(e.window_from)} tới {hhmm(e.window_to)} {dayWords(e.date)}
           </p>
         </div>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-well text-heading">

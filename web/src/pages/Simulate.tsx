@@ -41,14 +41,6 @@ function words(v: number): string {
 }
 /** Mức đổi của một hệ số chi: 0,635 → "−36,5%" (giữ phần thập phân, QC 02/12: 36,5% từng hiện thành −36%). */
 const scaleText = (v: number) => `${v < 1 ? '−' : '+'}${formatPercent(Math.abs(1 - v))}`;
-/** Khả năng đủ ngân sách bằng lời thay cho phần trăm. */
-function chanceWords(p: number): string {
-  if (p < 0.05) return 'gần như không';
-  if (p < 0.35) return 'thấp';
-  if (p < 0.65) return 'trung bình';
-  if (p < 0.95) return 'khá cao';
-  return 'gần như chắc chắn';
-}
 /** Tổng ngân sách của các mục hóa đơn cố định: mô phỏng không tính phần này vào chi hằng ngày. */
 const fixedBudgetOf = (m: SimModel) => m.categories.filter((c) => c.fixed).reduce((t, c) => t + (c.limit ?? 0), 0);
 const signed = (v: number) => (v > 0 ? `+${formatVND(v)}` : v < 0 ? `−${formatVND(-v)}` : '0đ');
@@ -484,7 +476,7 @@ export function Simulate() {
                 Cuối tháng chi {words(res.projected)}
                 {res.flexibleBudget !== null && `, ngân sách ${words(res.flexibleBudget)}${model && fixedBudgetOf(model) > 0 ? ' (không tính hóa đơn cố định)' : ''}`}
               </span>
-              {res.keepWithinProb !== null && <span className="block text-[12px] text-body">Khả năng đủ ngân sách: {chanceWords(res.keepWithinProb)}</span>}
+              {res.keepWithinProb !== null && <span className="block text-[12px] text-body">Khả năng đủ ngân sách: {pct(res.keepWithinProb)}</span>}
             </span>
             <Spark series={series} budget={budgetLine} />
             <Icon name="chevron-down" size={16} className={`shrink-0 text-body transition-transform ${chartOpen ? 'rotate-180' : ''}`} />
@@ -713,7 +705,7 @@ export function Simulate() {
 /** Câu dự phòng khi chưa có lời nhận xét. */
 function summaryLine(b: Snap, a: Snap): string {
   const d = a.projected - b.projected;
-  const head = d === 0 ? 'Dự kiến cuối tháng gần như không đổi.' : `Dự kiến cuối tháng ${d < 0 ? 'giảm' : 'tăng'} ${formatVND(Math.abs(d))}, còn ${formatVND(a.projected)}.`;
+  const head = d === 0 ? 'Dự kiến cuối tháng không đổi.' : `Dự kiến cuối tháng ${d < 0 ? 'giảm' : 'tăng'} ${formatVND(Math.abs(d))}, còn ${formatVND(a.projected)}.`;
   return a.savings === null ? head : `${head} ${a.savings >= 0 ? `Dự kiến dư ${formatVND(a.savings)}.` : `Cần bớt ${formatVND(-a.savings)} để vừa ngân sách.`}`;
 }
 
