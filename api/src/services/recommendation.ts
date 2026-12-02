@@ -1,7 +1,7 @@
 import { formatVND, type PlatformKey, type RecommendationCard } from '@app/shared';
 import { normalizeVN } from '../lib/text';
 import { todayVN } from '../lib/time';
-import { searchCatalog, searchCombos, type CatalogItem } from './catalogSearch';
+import { searchCatalog, searchCombos, type CatalogCombo, type CatalogItem } from './catalogSearch';
 import { bestVoucherFor } from './vouchers';
 
 export type RecIntentType = 'food' | 'product' | 'grocery';
@@ -41,6 +41,25 @@ export function catalogCard(i: CatalogItem): RecommendationCard {
   };
 }
 
+/** Thẻ combo đi chợ: từng món có link riêng, tổng là giá mẫu cố định của combo. */
+export function comboCard(combo: CatalogCombo, parts: CatalogItem[]): RecommendationCard {
+  const total = combo.items.reduce((s, x) => s + x.price, 0);
+  return {
+    id: combo.id,
+    type: 'combo',
+    name: combo.name,
+    thumbnail_url: combo.media.thumbnail_url,
+    price_display: `~${formatVND(total)}`,
+    price_max: total,
+    platform: combo.platform.name,
+    platform_key: combo.platform.key as PlatformKey,
+    deeplink: parts[0]!.deeplink,
+    rating: null,
+    tag: combo.tags[0] ?? null,
+    combo_items: parts.map((p, i) => ({ name: p.name, price: combo.items[i]!.price, deeplink: p.deeplink })),
+  };
+}
+
 /**
  * US-04 rule 2–8 trên catalog ~5.000 mục: lọc price_max ≤ budget và còn hàng, xếp theo độ khớp từ khoá (BM25) →
  * tận dụng ngân sách → rating, mỗi món gốc chỉ lấy một biến thể, tối đa 5. Tất định và nhanh (chỉ mục dựng sẵn).
@@ -55,23 +74,7 @@ export function recommend(q: RecQuery): RecResult {
 
   if (q.intentType === 'grocery') {
     const [best] = searchCombos(q.budget, q.text);
-    if (best) {
-      const card: RecommendationCard = {
-        id: best.combo.id,
-        type: 'combo',
-        name: best.combo.name,
-        thumbnail_url: best.combo.media.thumbnail_url,
-        price_display: `~${formatVND(best.total)}`,
-        price_max: best.total,
-        platform: best.combo.platform.name,
-        platform_key: best.combo.platform.key as PlatformKey,
-        deeplink: best.parts[0]!.deeplink,
-        rating: null,
-        tag: best.combo.tags[0] ?? null,
-        combo_items: best.parts.map((p, i) => ({ name: p.name, price: best.combo.items[i]!.price, deeplink: p.deeplink })),
-      };
-      return { cards: withVouchers([card], 'food'), message: null };
-    }
+    if (best) return { cards: withVouchers([comboCard(best.combo, best.parts)], 'food'), message: null };
   }
 
   const res = searchCatalog({

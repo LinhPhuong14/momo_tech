@@ -2,8 +2,8 @@ import { formatVND, type RecommendationCard } from '@app/shared';
 import { parseMoney } from '../lib/money';
 import { MEAL_COOK, MEAL_NOT_PLAN, MEAL_PAST, mealPlanShape, mealText } from '../lib/mealAsk';
 import { normalizeVN } from '../lib/text';
-import { MEAL_LABELS, planMeals, type MealPlan } from '../services/mealPlan';
-import { catalogCard, withVouchers } from '../services/recommendation';
+import { comboFamily, MEAL_LABELS, planHomeMeals, planMeals, type HomeMealPlan, type MealPlan, type MealPlanResult, type MealSlot } from '../services/mealPlan';
+import { catalogCard, comboCard, withVouchers } from '../services/recommendation';
 import { isSpendStatement } from '../services/txChange';
 import { budgetSpan, type BudgetSpan } from './budgetSpan';
 import type { FinanceContext } from './context';
@@ -19,7 +19,7 @@ export const DEFAULT_DAY_BUDGET = 150_000;
 
 export function isMealPlanAsk(message: string): boolean {
   const shape = mealPlanShape(normalizeVN(message));
-  if (!shape.plan || shape.cook) return false;
+  if (!shape.plan) return false;
   // "Ăn uống cả ngày hết 200k" là kể chi, không phải hỏi
   return shape.strong || !isSpendStatement(message);
 }
@@ -30,10 +30,10 @@ export function isMealPlanAsk(message: string): boolean {
  */
 export function mentionsMealPlan(message: string): boolean {
   const n = mealText(normalizeVN(message));
-  return !MEAL_NOT_PLAN.test(n) && !MEAL_COOK.test(n) && !MEAL_PAST.test(n) && /\b(ke hoach|thuc don|lich an|(3|ba) bua|cac bua|ca ngay|sang trua)\b/.test(n);
+  return !MEAL_NOT_PLAN.test(n) && !MEAL_PAST.test(n) && /\b(ke hoach|thuc don|lich an|(3|ba) bua|cac bua|ca ngay|sang trua)\b/.test(n);
 }
 
-const NUM_WORDS: Record<string, number> = { hai: 2, ba: 3, bon: 4, nam: 5, sau: 6 };
+const NUM_WORDS: Record<string, number> = { hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7 };
 
 /** Số người ăn ("cho 2 người", "ba người"); mặc định 1. */
 function peopleOf(n: string): number {
@@ -54,6 +54,10 @@ export interface MealPlanOptions {
   avoid?: string[];
   /** Không ăn cay (agent truyền khi người dùng đã nói ở lượt trước). */
   notSpicy?: boolean;
+  /** Số ngày cần lên thực đơn, mỗi ngày một khác (agent truyền); không có thì đọc từ câu ("kế hoạch 3 ngày", "cả tuần"). */
+  planDays?: number;
+  /** Tự nấu từ combo đi chợ (agent truyền khi người dùng đã nói ở lượt trước); không có thì đọc từ câu. */
+  cook?: boolean;
 }
 
 export interface MealPlanReply {
@@ -63,8 +67,41 @@ export interface MealPlanReply {
   amounts: number[];
 }
 
+/** Thực đơn nhiều ngày tối đa một tuần; dài hơn thì nhắn lại tuần sau để có thực đơn mới. */
+export const MAX_PLAN_DAYS = 7;
+
 const floor1k = (v: number) => Math.floor(v / 1000) * 1000;
-const names = (p: MealPlan) => p.meals.map((m) => `${m.slot === 'breakfast' ? 'sáng' : m.slot === 'lunch' ? 'trưa' : 'tối'} ${m.item.name}`).join(', ');
+const SLOT_WORD: Record<MealSlot, string> = { breakfast: 'sáng', lunch: 'trưa', dinner: 'tối' };
+const SLOT_SHORT: Record<MealSlot, string> = { breakfast: 'Sáng', lunch: 'Trưa', dinner: 'Tối' };
+const names = (p: MealPlan) => p.meals.map((m) => `${SLOT_WORD[m.slot]} ${m.item.name}`).join(', ');
+/**
+ * Tên món của combo khi kể theo bữa: "Combo trứng cà chua (2 món)" → "trứng cà chua". Bỏ chữ chỉ bữa trong tên mẫu để
+ * không thành "trưa bữa tối tiết kiệm"; còn mỗi tính từ thì gọi là "món …" ("món tiết kiệm", "món nhanh").
+ */
+export function dishOf(comboName: string): string {
+  const t = comboName
+    .replace(/\s*\(\d+ món\)\s*$/u, '')
+    .replace(/^combo\s+/iu, '')
+    .replace(/(?<![\p{L}])(bữa sáng|bữa trưa|bữa tối|ăn sáng)(?![\p{L}])/giu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return !t ? 'món tự nấu' : /^(nhanh|tiết kiệm)$/iu.test(t) ? `món ${t}` : t;
+}
+const homeNames = (p: HomeMealPlan) => p.meals.map((m) => `${SLOT_WORD[m.slot]} ${dishOf(m.combo.name)}`).join(', ');
+const slotList = (slots: MealSlot[]) => slots.map((s) => `bữa ${SLOT_WORD[s]}`).join(', ');
+
+/**
+ * Số ngày cần lên thực đơn: "kế hoạch 3 ngày", "thực đơn cả tuần", "từ nay tới chủ nhật" → nhiều ngày (tối đa 7);
+ * "hôm nay", "ngày mai", "cả ngày" → một ngày. Câu đã bỏ dấu.
+ */
+export function planDaysOf(n: string, span: BudgetSpan | null): number {
+  const explicit = n.match(/\b(\d{1,2}|hai|ba|bon|nam|sau|bay) ngay\b/);
+  const v = explicit ? (NUM_WORDS[explicit[1]!] ?? Number(explicit[1])) : 0;
+  if (v >= 2) return Math.min(v, MAX_PLAN_DAYS);
+  if (/\b(hom nay|ngay mai|mai|1 ngay|mot ngay|ca ngay|moi ngay)\b/.test(n)) return 1;
+  if (/\b(1 tuan|mot tuan|tuan toi|tuan sau)\b/.test(n)) return MAX_PLAN_DAYS;
+  return span && span.days >= 2 ? Math.min(span.days, MAX_PLAN_DAYS) : 1;
+}
 
 export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanOptions = {}): MealPlanReply {
   const n = normalizeVN(text);
@@ -72,7 +109,10 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
   const label = cat?.label ?? 'Ăn uống';
   const stated = opts.budget ?? parseMoney(text);
   const people = opts.people ?? peopleOf(n);
-  const tomorrow = /(?<!pho )\b(ngay mai|mai)\b/.test(n);
+  const cook = opts.cook ?? MEAL_COOK.test(mealText(n));
+  const tomorrow = /(?<!pho )\b(ngay mai|mai|tuan toi|tuan sau)\b/.test(n);
+  const textSpan = budgetSpan(text, ctx.today, ctx.daysLeft);
+  const planDays = Math.max(1, Math.min(opts.planDays ?? planDaysOf(n, textSpan), MAX_PLAN_DAYS));
 
   // Ngân sách ngày: số người dùng nêu (chia theo ngày nếu là tiền cho nhiều ngày); không nêu → phần còn lại của Ăn uống
   // chia đều cho số ngày còn lại của kỳ; chưa đặt hạn mức → mức vừa phải.
@@ -80,7 +120,7 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
   let day: number;
   let source: 'stated' | 'derived' | 'default';
   if (stated !== null && stated > 0) {
-    span = opts.days && opts.days >= 2 ? { days: Math.min(opts.days, 62), label: `${opts.days} ngày` } : opts.days === 1 ? null : budgetSpan(text, ctx.today, ctx.daysLeft);
+    span = opts.days && opts.days >= 2 ? { days: Math.min(opts.days, 62), label: `${opts.days} ngày` } : opts.days === 1 ? null : textSpan;
     day = span ? floor1k(stated / span.days) : stated;
     source = 'stated';
   } else if (cat && cat.limit !== null) {
@@ -90,8 +130,10 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
     day = DEFAULT_DAY_BUDGET;
     source = 'default';
   }
-  const per = people > 1 ? floor1k(day / people) : day;
-  const amounts = [day, per, ...(stated ? [stated] : []), ...(span ? [span.days] : []), ...(people > 1 ? [people] : [])];
+  // Gọi món: mỗi người một suất. Tự nấu: cả nhà nấu chung, ngân sách là của cả ngày.
+  const per = people > 1 && !cook ? floor1k(day / people) : day;
+  const amounts = [day, per, ...(stated ? [stated] : []), ...(span ? [span.days] : []), ...(people > 1 ? [people] : []), ...(planDays > 1 ? [planDays] : [])];
+  const when = planDays > 1 ? '' : tomorrow ? 'ngày mai' : 'hôm nay';
 
   const head =
     source === 'stated'
@@ -99,48 +141,131 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
         ? `${formatVND(stated!)} ${span.label} là ${formatVND(day)} mỗi ngày.`
         : ''
       : source === 'derived'
-        ? `${label} còn ${formatVND(day)} cho ${tomorrow ? 'ngày mai' : 'hôm nay'}.`
+        ? planDays > 1
+          ? `${label} còn ${formatVND(day)} mỗi ngày.`
+          : `${label} còn ${formatVND(day)} cho ${when}.`
         : `${label} chưa đặt ngân sách nên mình lên ở mức vừa phải.`;
-  const perNote = people > 1 ? ` Chia cho ${people} người là ${formatVND(per)} mỗi người.` : '';
+  const perNote = people > 1 && !cook ? ` Chia cho ${people} người là ${formatVND(per)} mỗi người.` : '';
   const overNote =
     source === 'stated' && cat?.remaining !== null && cat?.remaining !== undefined && stated! > cat.remaining
       ? ` Lưu ý: ${label} tháng này chỉ còn ${formatVND(Math.max(0, cat.remaining))}.`
       : '';
   if (overNote) amounts.push(Math.max(0, cat!.remaining!));
-  const each = people > 1 ? ' mỗi người' : '';
+  const each = people > 1 && !cook ? ' mỗi người' : '';
+  const tidy = (x: string) => x.replace(/\s+/g, ' ').trim();
 
   if (source === 'derived' && day <= 0) {
     return {
-      reply: `${label} tháng này đã hết ngân sách nên mình chưa lên kế hoạch gọi món được. Bạn thử tự nấu, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.`,
+      reply: cook
+        ? `${label} tháng này đã hết ngân sách nên mình chưa lên thực đơn đi chợ được. Bạn chuyển bớt tiền từ mục còn dư sang ${label} nhé.`
+        : `${label} tháng này đã hết ngân sách nên mình chưa lên kế hoạch gọi món được. Bạn thử tự nấu, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.`,
       cards: [],
       amounts,
     };
   }
+  const shortLead = (what: string) =>
+    source === 'derived'
+      ? `${label} chỉ còn ${formatVND(day)} ${planDays > 1 ? 'mỗi ngày' : `cho ${when}`}${people > 1 && !cook ? `, ${formatVND(per)} mỗi người` : ''}, chưa đủ cho ${what}`
+      : `${head}${perNote} ${head || perNote ? 'Mức này' : formatVND(per)} chưa đủ cho ${what}`;
 
-  const res = planMeals({ budget: per, text, avoid: opts.avoid, notSpicy: opts.notSpicy });
-  if (res.fit === 'none' || !res.plan) {
-    const low = res.cheapest?.totalMin ?? 0;
+  if (cook) return homeReply();
+
+  // ───── Gọi món: mỗi ngày ba bữa, nhiều ngày thì mỗi ngày một thực đơn ─────
+  const days: MealPlanResult[] = [];
+  const used: string[][] = [];
+  for (let d = 0; d < planDays; d++) {
+    const res = planMeals({ budget: per, text, avoid: opts.avoid, notSpicy: opts.notSpicy, avoidBases: used.flat(), recentBases: used.at(-1) ?? [] });
+    days.push(res);
+    if (!res.plan) break;
+    used.push(res.plan.meals.map((m) => m.item.base));
+  }
+  const first = days[0]!;
+  if (first.fit === 'none' || !first.plan) {
+    const low = first.cheapest?.totalMin ?? 0;
     if (low) amounts.push(low);
-    const lead =
-      source === 'derived'
-        ? `${label} chỉ còn ${formatVND(day)} cho ${tomorrow ? 'ngày mai' : 'hôm nay'}${people > 1 ? `, ${formatVND(per)} mỗi người` : ''}, chưa đủ`
-        : `${head}${perNote} ${head || perNote ? 'Mức này' : formatVND(per)} chưa đủ`;
     return {
-      reply: `${lead} cho 3 bữa gọi món: 3 bữa rẻ nhất cũng cần ${formatVND(low)}${each}. Bạn thử tự nấu một hai bữa, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.${overNote}`.replace(/\s+/g, ' ').trim(),
+      reply: tidy(`${shortLead('3 bữa gọi món')}: 3 bữa rẻ nhất cũng cần ${formatVND(low)}${each}. Bạn thử tự nấu một hai bữa, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.${overNote}`),
       cards: [],
       amounts,
     };
   }
-
-  const plan = res.plan;
-  amounts.push(plan.total, plan.totalMin, ...plan.meals.flatMap((m) => [m.price, m.min]));
+  const plans = days.map((r) => r.plan!);
+  for (const p of plans) amounts.push(p.total, p.totalMin, ...p.meals.flatMap((m) => [m.price, m.min]));
+  const unpinned = [...new Set(days.flatMap((r) => r.unpinned))];
+  const pinNote = unpinned.length ? ` Món bạn chọn cho ${slotList(unpinned)} chưa có quán vừa mức này nên mình chọn món khác.` : '';
   const cards = withVouchers(
-    plan.meals.map((m) => ({ ...catalogCard(m.item), meal: MEAL_LABELS[m.slot] })),
+    plans.flatMap((p, d) => p.meals.map((m) => ({ ...catalogCard(m.item), meal: planDays > 1 ? `Ngày ${d + 1} · ${SLOT_SHORT[m.slot]}` : MEAL_LABELS[m.slot] }))),
     'food',
   );
-  const body =
-    res.fit === 'within'
-      ? `Kế hoạch 3 bữa ${tomorrow ? 'ngày mai' : 'hôm nay'}: ${names(plan)}. Tổng tối đa ${formatVND(plan.total)}${each}${source === 'default' ? '' : `, vừa mức ${formatVND(per)}`}.`
-      : `${head || perNote ? 'Mức này' : `Mức ${formatVND(per)}${each}`} hơi sát cho 3 bữa gọi món. Kế hoạch tiết kiệm nhất: ${names(plan)}, tổng từ ${formatVND(plan.totalMin)} đến ${formatVND(plan.total)}${each} tuỳ quán. Chọn quán giá thấp thì vừa; muốn chắc đủ thì tự nấu một bữa.`;
-  return { reply: `${head}${perNote} ${body}${overNote}`.replace(/\s+/g, ' ').trim(), cards, amounts };
+
+  if (planDays === 1) {
+    const plan = plans[0]!;
+    const body =
+      first.fit === 'within'
+        ? `Kế hoạch 3 bữa ${when}: ${names(plan)}. Tổng tối đa ${formatVND(plan.total)}${each}${source === 'default' ? '' : `, vừa mức ${formatVND(per)}`}.`
+        : `${head || perNote ? 'Mức này' : `Mức ${formatVND(per)}${each}`} hơi sát cho 3 bữa gọi món. Kế hoạch tiết kiệm nhất: ${names(plan)}, tổng từ ${formatVND(plan.totalMin)} đến ${formatVND(plan.total)}${each} tuỳ quán. Chọn quán giá thấp thì vừa; muốn chắc đủ thì tự nấu một bữa.`;
+    return { reply: tidy(`${head}${perNote} ${body}${pinNote}${overNote}`), cards, amounts };
+  }
+
+  const sumMax = plans.reduce((s, p) => s + p.total, 0);
+  const sumMin = plans.reduce((s, p) => s + p.totalMin, 0);
+  amounts.push(sumMax, sumMin);
+  const tight = days.filter((r) => r.fit === 'tight').length;
+  const lines = plans.map((p, d) => `Ngày ${d + 1}: ${names(p)}.`).join(' ');
+  const tail =
+    tight === 0
+      ? `Tổng tối đa cả ${planDays} ngày ${formatVND(sumMax)}${each}, ngày nào cũng không quá ${formatVND(per)}.`
+      : `Có ${tight === planDays ? 'các' : tight} ngày hơi sát mức, chọn quán giá thấp thì vừa; cả ${planDays} ngày từ ${formatVND(sumMin)} đến ${formatVND(sumMax)}${each} tuỳ quán.`;
+  if (tight > 0 && tight < planDays) amounts.push(tight);
+  return {
+    reply: tidy(`${head}${perNote} Kế hoạch ${planDays} ngày ${tomorrow ? 'từ ngày mai' : 'từ hôm nay'}, mỗi ngày một thực đơn: ${lines} ${tail}${pinNote}${overNote}`),
+    cards,
+    amounts,
+  };
+
+  // ───── Tự nấu: ba combo đi chợ mỗi ngày ─────
+  function homeReply(): MealPlanReply {
+    const plans: HomeMealPlan[] = [];
+    let cheapest: number | null = null;
+    const usedFamilies: string[][] = [];
+    for (let d = 0; d < planDays; d++) {
+      const r = planHomeMeals({ budget: day, text, avoid: opts.avoid, avoidFamilies: usedFamilies.flat(), recentFamilies: usedFamilies.at(-1) ?? [] });
+      cheapest ??= r.cheapest;
+      if (!r.plan) break;
+      plans.push(r.plan);
+      usedFamilies.push(r.plan.meals.map((m) => comboFamily(m.combo.name)));
+    }
+    const forWho = people > 1 ? ` cho cả nhà ${people} người` : '';
+    if (plans.length === 0) {
+      if (cheapest) amounts.push(cheapest);
+      return {
+        reply: tidy(`${shortLead('3 bữa tự nấu')}: 3 combo đi chợ rẻ nhất cũng cần ${formatVND(cheapest ?? 0)}. Bạn thử nấu một nồi dùng cho hai bữa, hoặc chuyển bớt tiền từ mục còn dư sang ${label} nhé.${overNote}`),
+        cards: [],
+        amounts,
+      };
+    }
+    for (const p of plans) amounts.push(p.total, ...p.meals.map((m) => m.total));
+    // Combo là thẻ to (danh sách đồ đi chợ): nhiều ngày thì chỉ đưa thẻ của ngày đầu
+    const cards = withVouchers(
+      plans[0]!.meals.map((m) => ({ ...comboCard(m.combo, m.parts), meal: planDays > 1 ? `Ngày 1 · ${SLOT_SHORT[m.slot]}` : MEAL_LABELS[m.slot] })),
+      'food',
+    );
+    const note = 'Giá đồ đi chợ là giá mẫu tham khảo.';
+    if (planDays === 1) {
+      const p = plans[0]!;
+      return {
+        reply: tidy(`${head} Thực đơn tự nấu ${when}: ${homeNames(p)}. Đi chợ hết ${formatVND(p.total)}${forWho}${source === 'default' ? '' : `, vừa mức ${formatVND(day)}`}. ${note}${overNote}`),
+        cards,
+        amounts,
+      };
+    }
+    const sum = plans.reduce((s, p) => s + p.total, 0);
+    amounts.push(sum);
+    const lines = plans.map((p, d) => `Ngày ${d + 1}: ${homeNames(p)}.`).join(' ');
+    return {
+      reply: tidy(`${head} Thực đơn tự nấu ${planDays} ngày ${tomorrow ? 'từ ngày mai' : 'từ hôm nay'}: ${lines} Cả ${planDays} ngày đi chợ hết ${formatVND(sum)}${forWho}, ngày nào cũng không quá ${formatVND(day)}. Thẻ bên dưới là đồ đi chợ của ngày 1. ${note}${overNote}`),
+      cards,
+      amounts,
+    };
+  }
 }

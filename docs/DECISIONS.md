@@ -312,3 +312,13 @@ Chưa chạy lại bộ eval này với OpenAI vì máy dev đi qua proxy chặn
   **Lý do:** trước đây chat chỉ đọc được thử thách và bảo người dùng ra Tổng quan bấm. Giữ đúng ADR-003: model không tự ghi, chỉ người dùng bấm mới đổi trạng thái.
 - **Phương án:** câu chia tiền trong chat ("chia tiền lẩu 4 người 1tr2", "chia 1tr2 tiền lẩu với Nam, Hùng và Lan") trả kèm bản nháp `split_draft`: tên khoản đọc từ câu, mỗi người khác một phần chia đều làm tròn lên nghìn, phần lẻ là của người dùng, có tên thì điền tên. Thẻ trong chat có nút "Tạo mã QR chia tiền" mở màn Chia tiền nhóm ở chế độ nhập tay với mọi dòng điền sẵn; người dùng chọn tài khoản nhận rồi bấm Tạo.
   **Lý do:** tạo khoản chia cần tài khoản nhận, mà tài khoản này chỉ lưu trên máy người dùng (localStorage), nên chat không tạo thẳng được; điền sẵn bỏ được phần gõ lại tên và số tiền. Chữ thường "mình", "anh", "chị" không bị hiểu là tên, viết hoa ("Minh", "Anh", "Chi") thì là tên.
+
+## 2026-12-02 · Kế hoạch ăn uống: món đúng bữa, tự nấu, nhiều ngày
+
+- **Phương án:** món người dùng chỉ định cho từng bữa ("sáng ăn phở, tối bún chả") được đặt đúng bữa đó, kể cả món thường không thuộc bữa ấy ("sáng ăn cơm tấm"). Chữ chỉ bữa đọc trên câu còn dấu để "tối" không lẫn với "tôi"; gõ không dấu thì chỉ nhận "bua toi", "an toi", "chieu toi". Món chỉ định không có quán vừa mức thì vẫn lên kế hoạch với món khác và nói rõ bữa nào đã đổi.
+  **Lý do:** trước đây "sáng ăn phở" chỉ đảm bảo có phở đâu đó trong ngày.
+- **Phương án:** "thực đơn tự nấu", "đi chợ cho 3 bữa" lên ba combo đi chợ cho sáng, trưa, tối (`planHomeMeals`): combo có "bữa sáng" chỉ cho bữa sáng, còn lại cho trưa và tối, ba nhóm món khác nhau, tổng ≤ ngân sách ngày. Cả nhà nấu chung nên không chia theo người. Tên món kể lại bỏ chữ chỉ bữa của tên mẫu ("Combo bữa tối tiết kiệm" → "món tiết kiệm").
+  **Lý do:** trước đây câu tự nấu chỉ nhận một combo như hỏi đi chợ một lần.
+- **Phương án:** "kế hoạch 3 ngày", "thực đơn cả tuần", "từ nay tới chủ nhật" lên tối đa 7 ngày, mỗi ngày ba bữa. Món (hay nhóm combo) đã có ở ngày trước bị trừ điểm, ngày ngay trước trừ nặng hơn, nên các ngày khác nhau mà vẫn vừa mức khi ngân sách sát. Gọi món thì mỗi bữa một thẻ có nhãn "Ngày 2 · Trưa"; tự nấu thì chỉ đưa thẻ combo của ngày 1 vì thẻ combo dài. Tool `plan_meals` có thêm `plan_days` và `cook`.
+  **Lý do:** cấm hẳn món cũ thì tới ngày 3–5 hết món vừa mức và phải lặp nguyên ngày đầu; trừ điểm cho phép lặp từng món nhưng không lặp cả ngày.
+- **Chưa làm:** món chay (catalog mẫu chưa có), trộn gọi món và tự nấu trong một ngày ("sáng ăn ngoài, trưa tối tự nấu").

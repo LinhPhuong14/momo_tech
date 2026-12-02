@@ -62,12 +62,14 @@ describe('ý định ghim bằng luật (eval:intent 01/12, gpt-4o-mini 88,7%)',
     expect(wrong).toEqual([]);
   });
 
-  it('kể chi, tự nấu, chuyện đã qua không bị hiểu là xin kế hoạch ăn uống', () => {
-    for (const text of ['hôm qua 3 bữa ăn hết bao nhiêu', 'thực đơn tự nấu 3 bữa', 'ăn uống cả ngày hết 200k']) {
+  it('kể chi, chuyện đã qua không bị hiểu là xin kế hoạch ăn uống; tự nấu là kế hoạch đi chợ', () => {
+    for (const text of ['hôm qua 3 bữa ăn hết bao nhiêu', 'ăn uống cả ngày hết 200k']) {
       expect(pinnedIntent(text)?.intent).not.toBe('recommendation_query');
       expect(isMealPlanAsk(text)).toBe(false);
     }
-    expect(mentionsMealPlan('thực đơn tự nấu 3 bữa')).toBe(false);
+    expect(pinnedIntent('thực đơn tự nấu 3 bữa')).toMatchObject({ intent: 'recommendation_query', intentType: 'grocery', categoryHint: 'food' });
+    expect(isMealPlanAsk('thực đơn tự nấu 3 bữa')).toBe(true);
+    expect(mentionsMealPlan('thực đơn tự nấu 3 bữa')).toBe(true);
     expect(classifyHeuristic('Lên kế hoạch ăn uống một ngày cho tôi').intent).toBe('recommendation_query');
   });
 });

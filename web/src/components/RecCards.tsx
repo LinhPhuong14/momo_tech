@@ -61,6 +61,8 @@ export function RecCard({ card }: { card: RecommendationCard }) {
 export function ComboCard({ card }: { card: RecommendationCard }) {
   return (
     <div className="mt-2 w-full max-w-[360px] rounded-well border border-line bg-white p-3 shadow-panel">
+      {/* Thực đơn tự nấu: combo của bữa nào */}
+      {card.meal && <span className="mb-1.5 inline-block rounded-full bg-primary px-2 py-px text-[11.5px] font-bold text-white">{card.meal}</span>}
       <div className="flex items-start justify-between gap-2">
         <p className="text-[15px] font-bold leading-snug text-heading">{card.name}</p>
         {card.tag && <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[12px] font-semibold text-success">{card.tag}</span>}

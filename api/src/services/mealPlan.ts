@@ -1,5 +1,5 @@
 import { normalizeVN } from '../lib/text';
-import { ITEMS, type CatalogItem } from './catalogSearch';
+import { COMBOS, ITEMS, itemById, type CatalogCombo, type CatalogItem } from './catalogSearch';
 
 /**
  * Kế hoạch ăn uống một ngày: ba bữa sáng, trưa, tối lấy từ catalog mẫu. Hàm thuần, tất định, mọi số do code tính
@@ -58,6 +58,12 @@ export interface MealPlanQuery {
   notSpicy?: boolean;
   /** Món vừa gợi ý mà người dùng muốn đổi ("đổi món khác"): tên món, bỏ qua món gốc tương ứng nếu còn phương án khác. */
   avoid?: string[];
+  /**
+   * Kế hoạch nhiều ngày: món gốc đã có ở những ngày trước bị trừ điểm (không cấm hẳn) để mỗi ngày một khác mà vẫn vừa
+   * ngân sách; món của ngày ngay trước (recentBases) bị trừ nặng hơn.
+   */
+  avoidBases?: string[];
+  recentBases?: string[];
 }
 
 export interface MealPlanResult {
@@ -66,6 +72,8 @@ export interface MealPlanResult {
   plan: MealPlan | null;
   /** Ba bữa rẻ nhất (tổng giá thấp nhỏ nhất): để nói "rẻ nhất cũng cần khoảng X" khi không đủ. */
   cheapest: MealPlan | null;
+  /** Bữa người dùng chỉ định món ("sáng ăn phở") mà không có phương án vừa ngân sách, nên đã chọn món khác. */
+  unpinned: MealSlot[];
 }
 
 interface Candidate {
@@ -120,15 +128,59 @@ function likedBases(text: string): Set<string> {
   return new Set(LIKES.filter(([re]) => re.test(text)).flatMap(([, bases]) => bases));
 }
 
+/**
+ * Món người dùng chỉ định cho từng bữa: "sáng ăn phở, trưa cơm tấm", "bữa tối muốn ăn bún chả". Đọc trên câu còn dấu để
+ * "tối" (bữa tối) không lẫn với "tôi"; gõ không dấu thì chỉ nhận "bua toi", "an toi", "buoi toi", "chieu toi". Món phải
+ * nằm ngay sau chữ chỉ bữa, trước dấu phẩy hay chữ chỉ bữa kế tiếp.
+ */
+const SLOT_WORDS: [MealSlot, RegExp][] = [
+  ['breakfast', /(?<![\p{L}])(?:bữa sáng|buổi sáng|ăn sáng|sáng|bua sang|buoi sang|an sang|sang)(?![\p{L}])/gu],
+  ['lunch', /(?<![\p{L}])(?:bữa trưa|buổi trưa|ăn trưa|trưa|bua trua|buoi trua|an trua|trua)(?![\p{L}])/gu],
+  ['dinner', /(?<![\p{L}])(?:bữa tối|buổi tối|ăn tối|tối|bữa chiều|chiều tối|bua toi|buoi toi|an toi|chieu toi|bua chieu)(?![\p{L}])/gu],
+];
+
+export function slotPins(raw: string): Partial<Record<MealSlot, Set<string>>> {
+  const t = raw.normalize('NFC').toLowerCase();
+  const hits = SLOT_WORDS.flatMap(([slot, re]) => [...t.matchAll(re)].map((m) => ({ slot, start: m.index!, end: m.index! + m[0].length })))
+    .sort((a, b) => a.start - b.start || b.end - a.end)
+    // "bữa sáng" và "sáng" cùng chỗ: giữ cụm dài
+    .filter((h, i, all) => !all.some((o, j) => j !== i && o.start <= h.start && o.end >= h.end && o.end - o.start > h.end - h.start));
+  const out: Partial<Record<MealSlot, Set<string>>> = {};
+  hits.forEach((h, i) => {
+    const seg = normalizeVN(t.slice(h.end, hits[i + 1]?.start ?? t.length).split(/[,.;!?\n]/)[0]!.slice(0, 40));
+    const bases = likedBases(seg);
+    if (bases.size) out[h.slot] = new Set([...(out[h.slot] ?? []), ...bases]);
+  });
+  return out;
+}
+
 const byId = (a: Candidate, b: Candidate) => (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0);
 const rating = (c: Candidate) => c.item.rating.average ?? 0;
 
 /** Ứng viên của một bữa: mỗi món gốc tối đa 4 biến thể (gần mức của bữa nhất, rẻ nhất theo giá tối đa và theo giá thấp, đánh giá cao nhất trong mức). */
-function candidates(slot: MealSlot, target: number, notSpicy: boolean, liked: Set<string>, avoid: Set<string>): Candidate[] {
+/** Điểm trừ cho món / combo đã có ở ngày trước (kế hoạch nhiều ngày). */
+const SEEN_COST = 0.35;
+const RECENT_COST = 0.7;
+const seenCost = (key: string, seen: ReadonlySet<string>, recent: ReadonlySet<string>) => (recent.has(key) ? RECENT_COST : seen.has(key) ? SEEN_COST : 0);
+const NONE: ReadonlySet<string> = new Set();
+
+function candidates(
+  slot: MealSlot,
+  target: number,
+  notSpicy: boolean,
+  liked: Set<string>,
+  avoid: Set<string>,
+  pinned?: Set<string>,
+  seen: ReadonlySet<string> = NONE,
+  recent: ReadonlySet<string> = NONE,
+): Candidate[] {
   const byBase = new Map<string, Candidate[]>();
   for (const i of ITEMS) {
-    if (!POOLS[slot].has(i.base) || avoid.has(i.base) || !eligible(i, notSpicy)) continue;
-    const c: Candidate = { item: i, price: i.price.max, min: i.price.min, base: i.base, category: i.category.key, cost: slotCost(i.price.max, target, i.rating.average, liked.has(i.base)) };
+    // Bữa có món chỉ định: chỉ món đó (kể cả món thường không thuộc bữa này, vd "sáng ăn cơm tấm")
+    if (pinned?.size ? !pinned.has(i.base) : !POOLS[slot].has(i.base) || avoid.has(i.base)) continue;
+    if (!eligible(i, notSpicy)) continue;
+    const cost = slotCost(i.price.max, target, i.rating.average, liked.has(i.base)) + seenCost(i.base, seen, recent);
+    const c: Candidate = { item: i, price: i.price.max, min: i.price.min, base: i.base, category: i.category.key, cost };
     const list = byBase.get(i.base);
     if (list) list.push(c);
     else byBase.set(i.base, [c]);
@@ -190,17 +242,30 @@ function preferLiked(list: Scored[], liked: Set<string>): Scored[] {
   return hit.length ? hit : list;
 }
 
-const poolsFor = (target: (s: MealSlot) => number, notSpicy: boolean, liked: Set<string>, avoid: Set<string>) =>
-  Object.fromEntries(MEAL_SLOTS.map((s) => [s, candidates(s, target(s), notSpicy, liked, avoid)])) as Record<MealSlot, Candidate[]>;
+type Pins = Partial<Record<MealSlot, Set<string>>>;
+
+const poolsFor = (target: (s: MealSlot) => number, notSpicy: boolean, liked: Set<string>, avoid: Set<string>, pins: Pins = {}, seen = NONE, recent = NONE) =>
+  Object.fromEntries(MEAL_SLOTS.map((s) => [s, candidates(s, target(s), notSpicy, liked, avoid, pins[s], seen, recent)])) as Record<MealSlot, Candidate[]>;
 
 export function planMeals(q: MealPlanQuery): MealPlanResult {
-  const avoid = likedBases(normalizeVN((q.avoid ?? []).join(' ; ')));
-  const res = planWith(q, avoid);
-  // Bỏ món cũ mà không còn phương án nào thì giữ món cũ còn hơn không có kế hoạch
-  return res.fit === 'none' && avoid.size > 0 ? planWith(q, new Set()) : res;
+  const named = likedBases(normalizeVN((q.avoid ?? []).join(' ; ')));
+  const pins = slotPins(q.text ?? '');
+  const pinnedSlots = MEAL_SLOTS.filter((s) => pins[s]?.size);
+  // Thử lần lượt: tránh món người dùng muốn đổi → không tránh gì (giữ món cũ còn hơn không có kế hoạch).
+  // Món chỉ định cho từng bữa luôn được giữ trước; không có phương án nào thì bỏ chỉ định (báo lại trong `unpinned`).
+  const avoids = named.size ? [named, new Set<string>()] : [named];
+  for (const p of pinnedSlots.length ? [pins, {}] : [{}]) {
+    for (const avoid of avoids) {
+      const res = planWith(q, avoid, p);
+      if (res.fit !== 'none') return { ...res, unpinned: p === pins ? [] : pinnedSlots };
+    }
+  }
+  return { ...planWith(q, new Set(), {}), unpinned: pinnedSlots };
 }
 
-function planWith(q: MealPlanQuery, avoid: Set<string>): MealPlanResult {
+function planWith(q: MealPlanQuery, avoid: Set<string>, pins: Pins): Omit<MealPlanResult, 'unpinned'> {
+  const seen = new Set(q.avoidBases ?? []);
+  const recent = new Set(q.recentBases ?? []);
   const text = normalizeVN(q.text ?? '');
   const notSpicy = q.notSpicy === true || NOT_SPICY.test(text);
   const liked = likedBases(text);
@@ -208,12 +273,12 @@ function planWith(q: MealPlanQuery, avoid: Set<string>): MealPlanResult {
   const budget = Math.max(0, Math.floor(q.budget));
 
   // Ba bữa rẻ nhất theo giá thấp: mốc "rẻ nhất cũng cần khoảng X".
-  const cheapPools = poolsFor(() => 1, notSpicy, new Set(), avoid);
+  const cheapPools = poolsFor(() => 1, notSpicy, new Set(), avoid, pins);
   const lowest = combine(cheapPools, () => true, (p) => p.reduce((sum, c) => sum + c.min, 0))[0];
   const cheapest = lowest ? toPlan(lowest) : null;
   if (!lowest || budget < lowest.totalMin) return { fit: 'none', plan: null, cheapest };
 
-  const pools = poolsFor((s) => Math.max(1, budget * SHARE[s]), notSpicy, liked, avoid);
+  const pools = poolsFor((s) => Math.max(1, budget * SHARE[s]), notSpicy, liked, avoid, pins, seen, recent);
   const within = combine(
     pools,
     (total) => total <= budget,
@@ -229,4 +294,127 @@ function planWith(q: MealPlanQuery, avoid: Set<string>): MealPlanResult {
     (p, total) => total - 1000 * p.reduce((sum, c) => sum + rating(c), 0),
   );
   return { fit: 'tight', plan: toPlan(preferLiked(tight, liked)[0] ?? lowest), cheapest };
+}
+
+// ───────── Tự nấu: ba bữa từ combo đi chợ ─────────
+
+export interface HomeMealPick {
+  slot: MealSlot;
+  combo: CatalogCombo;
+  parts: CatalogItem[];
+  /** Tổng giá các món trong combo (giá mẫu cố định). */
+  total: number;
+}
+
+export interface HomeMealPlan {
+  meals: HomeMealPick[];
+  total: number;
+}
+
+export interface HomeMealResult {
+  plan: HomeMealPlan | null;
+  /** Tổng của ba combo rẻ nhất (khác món), để nói "rẻ nhất cũng cần khoảng X" khi không đủ. */
+  cheapest: number | null;
+}
+
+export interface HomeMealQuery {
+  /** Ngân sách đi chợ cho cả ngày (cả nhà nấu chung). */
+  budget: number;
+  text?: string;
+  /** Tên combo vừa gợi ý mà người dùng muốn đổi. */
+  avoid?: string[];
+  /** Nhóm combo (tên không kèm "(N món)") đã có ở những ngày trước: bị trừ điểm để mỗi ngày một khác; ngày ngay trước trừ nặng hơn. */
+  avoidFamilies?: string[];
+  recentFamilies?: string[];
+}
+
+interface ComboCandidate {
+  combo: CatalogCombo;
+  parts: CatalogItem[];
+  total: number;
+  family: string;
+  cost: number;
+}
+
+/** "Combo trứng cà chua (3 món)" → "combo trung ca chua": cùng nhóm thì không nấu hai bữa trong một ngày. */
+export const comboFamily = (name: string) => normalizeVN(name.replace(/\s*\(\d+ món\)\s*$/u, ''));
+
+/** Combo hợp bữa nào: có "bữa sáng" thì chỉ sáng; còn lại (bữa tối, xào, canh…) cho trưa và tối. */
+function comboSlots(c: CatalogCombo): MealSlot[] {
+  return c.keywords.includes('bua sang') ? ['breakfast'] : ['lunch', 'dinner'];
+}
+
+const COMBO_ROWS = COMBOS.flatMap((combo) => {
+  const parts = combo.items.map((x) => itemById(x.product_id)).filter((x): x is CatalogItem => !!x);
+  return parts.length === combo.items.length ? [{ combo, parts, total: combo.items.reduce((s, x) => s + x.price, 0), family: comboFamily(combo.name) }] : [];
+});
+
+function comboPools(
+  target: (s: MealSlot) => number,
+  text: string,
+  avoid: (c: (typeof COMBO_ROWS)[number]) => boolean,
+  seen: ReadonlySet<string>,
+  recent: ReadonlySet<string>,
+): Record<MealSlot, ComboCandidate[]> {
+  const out = { breakfast: [], lunch: [], dinner: [] } as Record<MealSlot, ComboCandidate[]>;
+  for (const row of COMBO_ROWS) {
+    if (avoid(row)) continue;
+    const liked = row.combo.keywords.some((k) => k.length > 3 && !k.startsWith('bua ') && k !== 'nau an' && text.includes(k));
+    const extra = seenCost(row.family, seen, recent);
+    for (const slot of comboSlots(row.combo)) out[slot].push({ ...row, cost: slotCost(row.total, target(slot), null, liked) + extra });
+  }
+  // Mỗi nhóm combo giữ 3 phương án: gần mức của bữa nhất, rẻ nhất, và kế tiếp
+  for (const slot of MEAL_SLOTS) {
+    const keep = new Map<string, ComboCandidate[]>();
+    for (const c of out[slot].sort((a, b) => a.cost - b.cost || a.total - b.total || a.combo.id.localeCompare(b.combo.id))) {
+      const list = keep.get(c.family) ?? [];
+      if (list.length < 2) list.push(c);
+      keep.set(c.family, list);
+    }
+    const cheapestOf = (f: string) => out[slot].filter((c) => c.family === f).sort((a, b) => a.total - b.total || a.combo.id.localeCompare(b.combo.id))[0]!;
+    out[slot] = [...keep.entries()].flatMap(([f, list]) => [...new Set([...list, cheapestOf(f)])]);
+  }
+  return out;
+}
+
+/**
+ * Kế hoạch tự nấu một ngày: ba combo đi chợ cho sáng, trưa, tối, khác nhóm món, tổng ≤ ngân sách (giá combo cố định,
+ * không phải khoảng). Chọn tổ hợp gần tỉ trọng từng bữa nhất; không có tổ hợp nào vừa thì trả `plan: null` kèm tổng của
+ * ba combo rẻ nhất.
+ */
+export function planHomeMeals(q: HomeMealQuery): HomeMealResult {
+  const text = normalizeVN(q.text ?? '');
+  const named = (q.avoid ?? []).map((a) => normalizeVN(a)).filter(Boolean);
+  const byName = (r: (typeof COMBO_ROWS)[number]) => named.some((a) => a.includes(r.family) || r.family.includes(comboFamily(a)) || a === r.combo.id);
+  const seen = new Set(q.avoidFamilies ?? []);
+  const recent = new Set(q.recentFamilies ?? []);
+  const budget = Math.max(0, Math.floor(q.budget));
+  const tries = named.length ? [byName, () => false] : [() => false];
+  let cheapest: number | null = null;
+  for (const avoid of tries) {
+    const pools = comboPools((s) => Math.max(1, budget * SHARE[s]), text, avoid, seen, recent);
+    let best: { picks: ComboCandidate[]; total: number; score: number } | null = null;
+    let low: number | null = null;
+    for (const b of pools.breakfast)
+      for (const l of pools.lunch) {
+        if (l.family === b.family) continue;
+        for (const d of pools.dinner) {
+          if (d.family === b.family || d.family === l.family || d.combo.id === l.combo.id) continue;
+          const total = b.total + l.total + d.total;
+          if (low === null || total < low) low = total;
+          if (total > budget) continue;
+          const score = b.cost + l.cost + d.cost + 0.2 * ((budget - total) / Math.max(budget, 1)) ** 2;
+          const ids = (x: ComboCandidate[]) => x.map((c) => c.combo.id).join();
+          if (!best || score < best.score || (score === best.score && ids([b, l, d]) < ids(best.picks))) best = { picks: [b, l, d], total, score };
+        }
+      }
+    cheapest ??= low;
+    if (best) {
+      return {
+        plan: { meals: best.picks.map((c, k) => ({ slot: MEAL_SLOTS[k]!, combo: c.combo, parts: c.parts, total: c.total })), total: best.total },
+        cheapest,
+      };
+    }
+  }
+  return { plan: null, cheapest };
 }

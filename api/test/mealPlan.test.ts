@@ -83,6 +83,9 @@ describe('nhận ra câu xin kế hoạch ăn uống', () => {
     'meal plan hôm nay 200k',
     '3 bữa hôm nay ăn gì',
     'Mai mình muốn ăn ba bữa đàng hoàng mà không lố ngân sách, tính giúp',
+    'thực đơn tự nấu 3 bữa đi chợ 100k',
+    'lên kế hoạch ăn uống 3 ngày',
+    'thực đơn cả tuần cho mình',
   ];
   const others = [
     'Hôm nay ăn gì với 150k?',
@@ -93,7 +96,6 @@ describe('nhận ra câu xin kế hoạch ăn uống', () => {
     'Kế hoạch tiết kiệm tiền ăn uống tháng này',
     'Mỗi ngày còn được tiêu bao nhiêu cho ăn uống?',
     'Ăn uống cả ngày hôm qua chi bao nhiêu',
-    'thực đơn tự nấu 3 bữa đi chợ 100k',
     'hôm qua muốn ăn 3 bữa mà không đủ tiền',
   ];
   it.each(asks)('kế hoạch: %s', (m) => {
@@ -132,7 +134,7 @@ describe('mealPlanReply: câu trả lời và thẻ từng bữa', () => {
 
   it('tiền cho nhiều ngày, nhiều người: chia trước khi lên kế hoạch', () => {
     const week = mealPlanReply(foodCtx(100_000), 'kế hoạch ăn uống 3 ngày với 450k');
-    expect(week.reply).toMatch(/^450\.000đ 3 ngày là 150\.000đ mỗi ngày\./);
+    expect(week.reply).toMatch(/^450\.000đ 3 ngày là 150\.000đ mỗi ngày\. Kế hoạch 3 ngày từ hôm nay/);
     const two = mealPlanReply(foodCtx(100_000), 'thực đơn cả ngày cho 2 người 300k');
     expect(two.reply).toContain('Chia cho 2 người là 150.000đ mỗi người.');
     expect(two.cards).toHaveLength(3);

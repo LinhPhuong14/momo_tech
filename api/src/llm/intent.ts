@@ -77,10 +77,11 @@ export function classifyHeuristic(text: string): Omit<IntentResult, 'source'> {
     return { intent: 'financial_query', intentType: null, maxBudget: parseMoney(text), categoryHint: categoryFromText(s), topic: 'overview' };
   }
   const money = parseMoney(text);
-  // "Lên kế hoạch ăn uống một ngày", "thực đơn 3 bữa với 150k": xin gợi ý ăn uống (chat/mealPlanReply.ts soạn ba bữa)
+  // "Lên kế hoạch ăn uống một ngày", "thực đơn tự nấu 3 bữa với 150k": xin gợi ý ăn uống (chat/mealPlanReply.ts soạn ba
+  // bữa gọi món, hoặc ba combo đi chợ khi tự nấu)
   const meal = mealPlanShape(s);
-  if (meal.plan && !meal.cook) {
-    return { intent: 'recommendation_query', intentType: 'food', maxBudget: money, categoryHint: 'food', topic: null };
+  if (meal.plan) {
+    return { intent: 'recommendation_query', intentType: meal.cook ? 'grocery' : 'food', maxBudget: money, categoryHint: 'food', topic: null };
   }
   const isGrocery = has(s, W.grocery);
   const isProduct = has(s, W.product);
@@ -146,7 +147,7 @@ export function pinnedIntent(text: string): Omit<IntentResult, 'source'> | null 
   if (INVEST.test(s)) return h;
   if ((SIM_WHATIF.test(s) && parseMoney(text) !== null) || SIM_FORECAST.test(s)) return h;
   const meal = mealPlanShape(s);
-  if (meal.plan && !meal.cook && h.intent === 'recommendation_query') return h;
+  if (meal.plan && h.intent === 'recommendation_query') return h;
   if (h.intent === 'financial_query' && LEDGER.test(s)) return h;
   return null;
 }

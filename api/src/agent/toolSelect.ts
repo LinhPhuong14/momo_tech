@@ -60,7 +60,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
   {
     id: 'recommendation',
     tools: ['find_recommendations', 'plan_meals', 'search_catalog'],
-    re: /\b(an gi|mua gi|nau gi|uong gi|goi y|nen an|nen mua|an o dau|mua o dau|quan|mon|di cho|qua tang|san pham|re hon|dat hon|tam \d+|ke hoach|thuc don|bua|an uong (ca|mot|1) ngay|ca ngay|doi mon|mon khac|cay|plan (an|uong|bua|di cho|nau|thuc don|com)|an uong (ngay mai|mai|hom nay|tuan))\b/,
+    re: /\b(an gi|mua gi|nau gi|uong gi|goi y|nen an|nen mua|an o dau|mua o dau|quan|mon|di cho|qua tang|san pham|re hon|dat hon|tam \d+|ke hoach|thuc don|bua|an uong (ca|mot|1) ngay|ca ngay|doi mon|mon khac|cay|plan (an|uong|bua|di cho|nau|thuc don|com)|an uong (ngay mai|mai|hom nay|tuan)|tu nau|nau o nha)\b/,
   },
   {
     id: 'streak',

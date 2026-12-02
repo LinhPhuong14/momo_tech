@@ -906,11 +906,11 @@ const findRecommendations: AgentTool<{ kind: 'food' | 'grocery' | 'product'; bud
   },
 };
 
-const planMealsTool: AgentTool<{ budget?: number; days?: number; people?: number; no_spicy?: boolean; exclude?: string[] }> = {
+const planMealsTool: AgentTool<{ budget?: number; days?: number; people?: number; no_spicy?: boolean; exclude?: string[]; plan_days?: number; cook?: boolean }> = {
   name: 'plan_meals',
   kind: 'recommendation',
   description:
-    'Lên kế hoạch ăn uống MỘT NGÀY gồm 3 bữa sáng, trưa, tối từ danh sách món mẫu, tổng vừa ngân sách ngày (hệ thống tự chọn món và cộng giá), kèm thẻ từng bữa. Gọi khi người dùng nhờ lên kế hoạch/thực đơn ăn uống, hỏi cả ngày hay 3 bữa nên ăn gì, hoặc muốn đổi món trong kế hoạch vừa đưa. budget = số tiền người dùng nêu (VND); không nêu thì bỏ trống để hệ thống lấy phần còn lại của Ăn uống chia theo ngày. Đổi món: giữ nguyên budget, days, people, no_spicy của kế hoạch trước (người dùng đã nêu ở lượt trước) và chép tên mọi món đã đưa trong các kế hoạch trước vào exclude. Tool này tự trả lời người dùng, không cần viết thêm.',
+    'Lên kế hoạch ăn uống 3 bữa sáng, trưa, tối mỗi ngày (một ngày, hoặc tối đa 7 ngày mỗi ngày một thực đơn) từ danh sách món mẫu, tổng vừa ngân sách ngày (hệ thống tự chọn món và cộng giá), kèm thẻ từng bữa. Gọi món ở quán, hoặc tự nấu từ combo đi chợ khi cook = true. Gọi khi người dùng nhờ lên kế hoạch/thực đơn ăn uống, hỏi cả ngày hay 3 bữa nên ăn gì, hoặc muốn đổi món trong kế hoạch vừa đưa. Món người dùng chỉ định cho từng bữa ("sáng ăn phở") hệ thống tự đọc từ câu. budget = số tiền người dùng nêu (VND); không nêu thì bỏ trống để hệ thống lấy phần còn lại của Ăn uống chia theo ngày. Đổi món: giữ nguyên budget, days, people, no_spicy, plan_days, cook của kế hoạch trước (người dùng đã nêu ở lượt trước) và chép tên mọi món đã đưa trong các kế hoạch trước vào exclude. Tool này tự trả lời người dùng, không cần viết thêm.',
   schema: z
     .object({
       budget: amountArg.optional(),
@@ -922,10 +922,20 @@ const planMealsTool: AgentTool<{ budget?: number; days?: number; people?: number
         .max(12)
         .optional()
         .describe('Tên mọi món đã đưa trong các kế hoạch trước của cuộc trò chuyện khi người dùng muốn đổi món khác (chép từ các câu trả lời trước).'),
+      plan_days: z.number().int().min(1).max(7).optional().describe('Số ngày cần lên thực đơn, mỗi ngày một khác (vd "kế hoạch 3 ngày" → 3, "cả tuần" → 7). Bỏ trống để hệ thống đọc từ câu.'),
+      cook: z.boolean().optional().describe('true khi người dùng muốn tự nấu / đi chợ thay vì gọi món (ở lượt này hoặc lượt trước).'),
     })
     .strict(),
-  run({ budget, days, people, no_spicy, exclude }, { ctx, userMessage }) {
-    const r = mealPlanReply(ctx, neutralize(userMessage ?? ''), { budget, days, people, notSpicy: no_spicy, avoid: exclude?.map((a) => neutralize(a)) });
+  run({ budget, days, people, no_spicy, exclude, plan_days, cook }, { ctx, userMessage }) {
+    const r = mealPlanReply(ctx, neutralize(userMessage ?? ''), {
+      budget,
+      days,
+      people,
+      notSpicy: no_spicy,
+      avoid: exclude?.map((a) => neutralize(a)),
+      planDays: plan_days,
+      cook,
+    });
     return {
       amounts: r.amounts,
       content: json({ so_bua: r.cards.length }),
