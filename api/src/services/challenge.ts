@@ -129,7 +129,7 @@ export function challengeReason(c: ChallengeCandidate, label: string): string {
   if (c.overWeeks === null || c.median === 0) {
     return `${label} đang dùng nhiều ngân sách nhất tháng này. Giữ dưới ${formatVND(c.target)} trong tuần để vào nhịp.`;
   }
-  const how = c.overWeeks > 0 ? `${label} vượt ngân sách ${c.overWeeks}/${HISTORY_WEEKS} tuần gần đây` : `${label} là mục chi sát ngân sách nhất của bạn`;
+  const how = c.overWeeks > 0 ? `${label} vượt ngân sách ${c.overWeeks} trong ${HISTORY_WEEKS} tuần trước` : `${label} là mục chi sát ngân sách nhất của bạn`;
   const tail = c.target < c.median ? 'vừa sức mà vẫn tiết kiệm hơn' : 'giúp bạn giữ nhịp';
   return `${how}, mỗi tuần thường chi ${formatVND(c.median)}. Mức ${formatVND(c.target)} ${tail}.`;
 }

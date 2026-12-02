@@ -587,7 +587,7 @@ const forecastMonthEnd: AgentTool<{ category?: string }> = {
         da_qua: `${ctx.periodDays - ctx.daysLeft + 1}/${ctx.periodDays} ngày`,
         het_ky: ctx.periodEnd,
         cach_tinh:
-          'Mô phỏng 400 lần các ngày còn lại theo nhịp chi 120 ngày qua của người dùng (theo thứ trong tuần và mấy ngày sau lương), lấy mức giữa; lịch sử còn ít thì theo nhịp chi phổ biến. Hóa đơn giữ nguyên số đã chi; mục chi chưa đặt ngân sách không dự báo.',
+          'Mô phỏng 400 lần các ngày còn lại theo nhịp chi 120 ngày qua của người dùng (theo thứ trong tuần và 3 ngày đầu sau lương), lấy mức giữa; lịch sử còn ít thì theo nhịp chi phổ biến. Hóa đơn giữ nguyên số đã chi; mục chi chưa đặt ngân sách không dự báo.',
         du_bao: rows.map((r) => ({
           danh_muc: r.label,
           da_chi: money(r.spent),
@@ -624,7 +624,7 @@ const frequencyVsTicketTool: AgentTool<{ category: string }> = {
       frequency: 'chủ yếu do chi NHIỀU LẦN hơn',
       ticket: 'chủ yếu do MỖI LẦN chi nhiều tiền hơn',
       both: 'do cả số lần lẫn số tiền mỗi lần đều tăng/giảm',
-      none: 'gần như không đổi so với tháng trước',
+      none: 'tổng chênh dưới 50.000đ hoặc dưới 5% so với cùng số ngày tháng trước',
       no_history: 'tháng trước chưa có dữ liệu để so',
     } as const;
     const diff = r.current.total - r.previous.total;
@@ -738,7 +738,7 @@ const getBudgetProposal: AgentTool<{ category?: string }> = {
           han_muc_hien_tai: i.current === null ? 'chưa đặt' : money(i.current),
           chi_thuong: money(i.avgSpent),
           de_xuat: i.proposed === null ? 'giữ nguyên' : money(i.proposed),
-          ly_do: i.reason ?? 'Giữ gần như cũ.',
+          ly_do: i.reason ?? (i.proposed === i.current ? 'Giữ nguyên.' : `Chỉ chênh ${money(Math.abs((i.proposed ?? 0) - (i.current ?? 0)))} so với ngân sách hiện tại.`),
         })),
       }),
     };

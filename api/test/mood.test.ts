@@ -20,7 +20,7 @@ describe('moodOf: nét mặt nhân vật theo sức khỏe ngân sách', () => {
     });
     expect(r.mood).toBe('calm');
     // QC 01/12: không nói "Mọi thứ vẫn xanh" khi Ăn uống đã 88%; nét mặt vẫn thảnh thơi (Hóa đơn là chi cố định)
-    expect(r.line).toBe('Ăn uống đã dùng hơn 70%, còn 240.000đ. Vẫn ổn, chỉ cần để ý chút.');
+    expect(r.line).toBe('Ăn uống đã dùng 88%, còn 240.000đ. Vẫn ổn, chưa mục nào vượt ngân sách.');
   });
 
   it('biên 90%: Ăn uống 1.800.000/2.000.000 → lo lắng, nêu số còn lại', () => {
@@ -105,10 +105,10 @@ describe('[QC 01/12] lời chào không trấn an sai', () => {
   });
   it('mục chi nhanh hơn nhịp kỳ (60% ở ngày 5/30) được nhắc', () => {
     const r = moodOf({ categories: [c('food', 'Ăn uống', 2_000_000, 1_200_000, 'green')], totalLimit: 2_000_000, totalSpent: 1_200_000, period: { dayIndex: 5, days: 30 } });
-    expect(r.line).toContain('Ăn uống đang chi hơi nhanh, còn 800.000đ');
+    expect(r.line).toContain('Ăn uống đã dùng 60% sau 5/30 ngày, còn 800.000đ');
   });
   it('mục warning (70%+) được nhắc; không có gì đáng lo thì vẫn "xanh"', () => {
-    expect(moodOf({ categories: [c('food', 'Ăn uống', 1_000_000, 750_000, 'warning')], totalLimit: 1_000_000, totalSpent: 750_000 }).line).toContain('đã dùng hơn 70%');
+    expect(moodOf({ categories: [c('food', 'Ăn uống', 1_000_000, 750_000, 'warning')], totalLimit: 1_000_000, totalSpent: 750_000 }).line).toContain('Ăn uống đã dùng 75%, còn 250.000đ');
     expect(moodOf({ categories: [c('food', 'Ăn uống', 1_000_000, 300_000, 'green')], totalLimit: 1_000_000, totalSpent: 300_000, period: { dayIndex: 15, days: 30 } }).line).toContain('Mọi thứ vẫn xanh');
   });
 });

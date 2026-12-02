@@ -416,7 +416,7 @@ export function savingsFast(ctx: FinanceContext, message: string): FastReply {
   if (!opt || opt.cuts.length === 0) {
     const most = plan.options.reduce((m, o) => Math.max(m, o.monthlySaving), 0);
     const reply = ask.current
-      ? `Để dành ${formatVND(ask.amount)} ${when} hơi khó: phần chi linh hoạt còn lại chỉ bớt được ${formatVND(most)} mà vẫn đủ sống. Bạn thử đặt mục tiêu ${formatVND(most)}, hoặc để dành ${formatVND(ask.amount)} trong 2 tháng nhé?`
+      ? `Để dành ${formatVND(ask.amount)} ${when} thì chưa đủ: phần chi linh hoạt còn lại chỉ bớt được ${formatVND(most)} mà vẫn đủ sống. Bạn thử đặt mục tiêu ${formatVND(most)}, hoặc để dành ${formatVND(ask.amount)} trong 2 tháng nhé?`
       : `Để dành ${formatVND(ask.amount)} ${when} thì mỗi tháng chỉ bớt được ${formatVND(most)} mà vẫn đủ sống. Bạn thử kéo dài thêm vài tháng nhé?`;
     return { kind: 'savings', reply: withAddress(reply, term), intent: 'financial_query', cards: null };
   }

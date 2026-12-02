@@ -72,6 +72,7 @@ export function moodOf(input: MoodInput): MoodResult {
     };
   }
 
+  const daysLeft = input.period && input.period.days > 0 ? Math.max(1, input.period.days - Math.max(input.period.dayIndex, 1) + 1) : null;
   const danger = cats
     .filter((c) => c.status === 'danger' && !FIXED_COST_KEYS.has(c.key))
     .sort((a, b) => (a.remaining ?? 0) - (b.remaining ?? 0));
@@ -80,7 +81,7 @@ export function moodOf(input: MoodInput): MoodResult {
     return {
       mood: 'worried',
       focus: top,
-      line: `${top.label} chỉ còn ${formatVND(Math.max(0, top.remaining ?? 0))}. Chậm lại chút nha.`,
+      line: `${top.label} chỉ còn ${formatVND(Math.max(0, top.remaining ?? 0))}${daysLeft ? ` cho ${daysLeft} ngày còn lại` : ''}. Chi chậm lại nha.`,
     };
   }
 
@@ -101,8 +102,10 @@ export function moodOf(input: MoodInput): MoodResult {
   if (watch) {
     // Nét mặt vẫn thảnh thơi (chưa mục nào chạm 90%) nên câu nói cũng phải bình tĩnh, không nghe như báo động
     // (QC bắt bẻ 01/12, NT-034); bỏ từ khó "nhịp của kỳ".
-    const why = fast[0] ? 'đang chi hơi nhanh' : 'đã dùng hơn 70%';
-    return { mood: 'calm', focus: watch, line: `${watch.label} ${why}, còn ${formatVND(Math.max(0, watch.remaining ?? 0))}. Vẫn ổn, chỉ cần để ý chút.` };
+    // Số thật thay cho "đang chi hơi nhanh", "để ý chút" (THUAT_NGU: không dùng từ bất định)
+    const used = `đã dùng ${Math.round(pct(watch) * 100)}%`;
+    const why = fast[0] && p ? `${used} sau ${Math.max(p.dayIndex, 1)}/${p.days} ngày` : used;
+    return { mood: 'calm', focus: watch, line: `${watch.label} ${why}, còn ${formatVND(Math.max(0, watch.remaining ?? 0))}. Vẫn ổn, chưa mục nào vượt ngân sách.` };
   }
   if (fixedHigh) {
     const tail = left !== null ? ` Các mục khác vẫn ổn, tháng này còn ${formatVND(left)}.` : '';

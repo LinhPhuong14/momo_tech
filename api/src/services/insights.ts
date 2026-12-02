@@ -74,7 +74,12 @@ export function paceAlert(p: PeriodState): PaceAlert | null {
     days: p.days,
     spent: p.flexibleSpent,
     budget: p.flexibleBudget,
-    message: `Mới qua ${p.dayIndex}/${p.days} ngày của tháng mà bạn đã dùng ${pct}% ngân sách. Chi chậm lại một chút để đủ tiền tới lần nhận lương sau.`,
+    // Số mỗi ngày là "Mỗi ngày còn chi được" trên Tổng quan, thay cho "chi chậm lại một chút"
+    message: `Mới qua ${p.dayIndex}/${p.days} ngày của tháng mà bạn đã dùng ${pct}% ngân sách. ${
+      p.perDayLeft !== null && p.perDayLeft > 0
+        ? `Để đủ tiền tới lần nhận lương sau, mỗi ngày còn lại chi không quá ${formatVND(p.perDayLeft)}.`
+        : 'Ngân sách chi tiêu tháng này đã hết, khoản chi nào thêm cũng là vượt.'
+    }`,
   };
 }
 
@@ -185,7 +190,7 @@ export function weekdayPattern(spentOn: (d: string) => number, goalOf: (d: strin
     kind: 'weekday_pattern',
     score: 45 + best.over * 5 + (weekdayOf(today) === best.wd ? 20 : 0),
     text: always
-      ? `${name} nào gần đây bạn cũng vượt mức chi mỗi ngày (${best.over}/${best.seen} tuần). Hôm nay thử đặt trước một mức chi cho ${name.toLowerCase()} nhé.`
+      ? `${name} nào trong 4 tuần qua bạn cũng vượt mức chi mỗi ngày (${best.over}/${best.seen} tuần). Hôm nay thử đặt trước một mức chi cho ${name.toLowerCase()} nhé.`
       : `Bạn hay vượt mức chi mỗi ngày vào ${name.toLowerCase()}: ${best.over} trong ${best.seen} tuần gần nhất.`,
     category: null,
     action: act('simulate', 'Tính thử'),

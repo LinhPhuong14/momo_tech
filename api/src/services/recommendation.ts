@@ -99,12 +99,15 @@ export function recommend(q: RecQuery): RecResult {
     if (near.hits.length > 0 && q.minBudget === undefined) {
       return {
         cards: withVouchers(near.hits.map((h) => catalogCard(h.item)), q.intentType === 'product' ? 'shopping' : 'food'),
-        message: `Chưa có món nào dưới ${formatVND(q.budget)}. Dưới ${formatVND(up)}, nhỉnh hơn mức bạn nói một chút, có ${near.hits.length} món bên dưới.`,
+        message: `Chưa có món nào dưới ${formatVND(q.budget)}. Dưới ${formatVND(up)}, cao hơn mức bạn nói ${formatVND(up - q.budget)}, có ${near.hits.length} món bên dưới.`,
       };
     }
     return {
       cards: [],
-      message: `Chưa có món nào dưới ${formatVND(q.budget)}. Bạn thử nâng mức lên một chút hoặc đổi sang món khác nhé!`,
+      message:
+        near.hits.length > 0
+          ? `Chưa có món nào dưới ${formatVND(q.budget)}. Bạn thử nâng mức lên ${formatVND(up)} hoặc đổi sang món khác nhé!`
+          : `Chưa có món nào dưới ${formatVND(up)}. Bạn thử nâng mức lên trên ${formatVND(up)} hoặc đổi sang món khác nhé!`,
     };
   }
   return { cards: withVouchers(cards, q.intentType === 'product' ? 'shopping' : 'food'), message: null };

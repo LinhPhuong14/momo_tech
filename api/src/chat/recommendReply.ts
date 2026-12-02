@@ -92,7 +92,8 @@ export function recommendationReply(ctx: FinanceContext, intent: IntentResult, t
   if (res.cards.length === 0) {
     const extra = derived && cat && (cat.remaining ?? 0) <= 0 ? ` ${label} tháng này đã hết ngân sách.` : '';
     const spanNote = span ? `${spanText} là ${formatVND(perDay)} mỗi ngày.${perMealNote} ` : '';
-    const msg = span && perDay < MIN_PER_DAY ? 'Mức này hơi sát, thử tự nấu hoặc dời một khoản sang ngày khác nhé!' : (res.message ?? '');
+    const msg = span && perDay < MIN_PER_DAY ? `Dưới ${formatVND(MIN_PER_DAY)} mỗi ngày thì chưa có món nào vừa, thử tự nấu hoặc dời một khoản sang ngày khác nhé!` : (res.message ?? '');
+    if (span && perDay < MIN_PER_DAY) amounts.push(MIN_PER_DAY);
     return { reply: `${spanNote}${msg}${extra}`.trim(), cards: [], budget, amounts };
   }
 

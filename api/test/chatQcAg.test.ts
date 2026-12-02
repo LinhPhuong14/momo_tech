@@ -95,7 +95,7 @@ describe('nên làm gì, để dành: có bảng xem trước', () => {
     const ctx = await buildFinanceContext(new MemoryRepo(), 'u_demo1');
     const r = savingsFast(ctx, 'muốn tiết kiệm 5 triệu tháng này');
     expect(r.budgetChange).toBeUndefined();
-    expect(r.reply).toContain('hơi khó');
+    expect(r.reply).toContain('thì chưa đủ');
   });
 
   it('đọc mục tiêu để dành; "nếu" hay câu hỏi nghĩa thì không', () => {

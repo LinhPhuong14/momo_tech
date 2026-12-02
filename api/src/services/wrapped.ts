@@ -103,7 +103,7 @@ export function buildWrapped(input: WrappedInput): WrappedResult {
       line:
         ratio !== null && ratio > 1
           ? `${wd} ${dm(date)} bạn chi ${formatVND(amount)}, gấp ${dec1(ratio)} lần một ngày bình thường (${formatVND(med)}).`
-          : `Chi tiêu các ngày khá đều, ngày cao nhất là ${dm(date)} với ${formatVND(amount)}.`,
+          : `Ngày chi cao nhất là ${dm(date)} với ${formatVND(amount)}, không quá một ngày bình thường${med > 0 ? ` (${formatVND(med)})` : ''}.`,
       icon: 'receipt',
     });
   }

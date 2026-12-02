@@ -73,13 +73,8 @@ export async function simReply(repo: Repo, userId: string, ask: SimAsk, message:
     if (left < 0) return `vượt ${formatVND(-left)}`;
     return `còn dư ${formatVND(left)}`;
   };
-  const chance = (p: number | null) => {
-    if (p === null) return '';
-    if (p < 0.05) return ' Gần như chắc chắn sẽ vượt nếu không bớt chi.';
-    if (p < 0.35) return ' Nhiều khả năng sẽ vượt.';
-    if (p < 0.65) return ' Khá sát, bạn nên chi chậm lại một chút.';
-    return '';
-  };
+  // Nói đúng xác suất thay vì "gần như chắc chắn", "nhiều khả năng", "khá sát" (THUAT_NGU: không dùng từ bất định)
+  const chance = (p: number | null) => (p === null || p >= 0.65 ? '' : ` Khả năng vượt ngân sách là ${Math.round((1 - p) * 100)}%.`);
 
   if (ask === 'forecast') {
     const left = base.savingsAmount ?? 0;

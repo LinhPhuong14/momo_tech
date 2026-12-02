@@ -25,6 +25,9 @@ export function typicalExpense(history: TransactionRow[]): number | null {
 }
 
 /** Câu hỏi lại khi khoản lớn bất thường; null khi không cần hỏi. Hoá đơn cố định (tiền nhà…) không hỏi. */
+/** 35,7 → "35,7": số lần gấp, một chữ số thập phân, dấu phẩy kiểu Việt. */
+const times = (x: number) => (Math.round(x * 10) / 10).toString().replace('.', ',');
+
 export function unusualAmount(amount: number, category: string, history: TransactionRow[]): { message: string; typical: number | null } | null {
   if (amount < LARGE_MIN || isFixedCost(category)) return null;
   const typical = typicalExpense(history);
@@ -34,8 +37,8 @@ export function unusualAmount(amount: number, category: string, history: Transac
     typical,
     message:
       typical === null
-        ? `Khoản ${formatVND(amount)} khá lớn. Bạn kiểm lại số tiền giúp mình, có thừa số 0 nào không?`
-        : `Khoản ${formatVND(amount)} lớn hơn nhiều so với mức bạn thường chi (${formatVND(typical)}). Bạn chắc chứ?`,
+        ? `Khoản ${formatVND(amount)} từ ${formatVND(LARGE_NO_HISTORY)} trở lên. Bạn kiểm lại số tiền giúp mình, có thừa số 0 nào không?`
+        : `Khoản ${formatVND(amount)} gấp ${times(amount / typical)} lần mức bạn thường chi (${formatVND(typical)}). Bạn chắc chứ?`,
   };
 }
 

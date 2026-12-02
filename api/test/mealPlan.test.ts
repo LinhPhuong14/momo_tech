@@ -143,7 +143,7 @@ describe('mealPlanReply: câu trả lời và thẻ từng bữa', () => {
   it('sát ngân sách: vẫn ba bữa, nói rõ tổng là một khoảng', () => {
     const r = mealPlanReply(foodCtx(64_000), 'Lên kế hoạch ăn uống một ngày cho tôi');
     expect(r.cards).toHaveLength(3);
-    expect(r.reply).toMatch(/hơi sát cho 3 bữa gọi món.+tổng từ [\d.]+đ đến [\d.]+đ tuỳ quán/);
+    expect(r.reply).toMatch(/chỉ đủ 3 bữa gọi món nếu chọn quán giá thấp.+tổng từ [\d.]+đ đến [\d.]+đ tuỳ quán/);
     for (const x of extractMoneyAmounts(r.reply)) expect(r.amounts).toContain(x);
   });
 

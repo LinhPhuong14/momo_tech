@@ -339,16 +339,16 @@ export function runSim(m: SimModel, s: SimScenario = {}, runs = SIM_RUNS, opts: 
   const p = m.patterns;
   const highlights: string[] = [];
   if (p.weekendRatio !== null && p.weekendRatio >= 1.2) highlights.push(`Một ngày cuối tuần bạn thường chi gấp ${String(p.weekendRatio).replace('.', ',')} lần ngày thường.`);
-  else if (p.weekendRatio !== null && p.weekendRatio <= 0.8) highlights.push('Bạn chi cuối tuần ít hơn ngày thường.');
-  if (p.paydayLift !== null && p.paydayLift >= 1.2) highlights.push(`3 ngày đầu kỳ (sau lương) bạn chi gấp ${String(p.paydayLift).replace('.', ',')} lần các ngày còn lại.`);
+  else if (p.weekendRatio !== null && p.weekendRatio <= 0.8) highlights.push(`Một ngày cuối tuần bạn thường chi bằng ${String(p.weekendRatio).replace('.', ',')} lần ngày thường.`);
+  if (p.paydayLift !== null && p.paydayLift >= 1.2) highlights.push(`3 ngày đầu tháng (sau lương) bạn chi gấp ${String(p.paydayLift).replace('.', ',')} lần các ngày còn lại.`);
   if (p.peakWeekday !== null) highlights.push(`${SIM_WEEKDAY_VI[p.peakWeekday]} là ngày bạn chi nhiều nhất, trung bình ${formatVND(p.weekdayAvg[p.peakWeekday]!)}.`);
   if (bills[0]) highlights.push(`Khoản định kỳ sắp tới: ${bills[0].label} ${formatVND(bills[0].amount)} ngày ${ddmm(bills[0].date)}.`);
-  if (m.source === 'default') highlights.push('Lịch sử chi còn ít nên Ví dùng nhịp chi phổ biến: cuối tuần và vài ngày sau lương chi nhiều hơn.');
+  if (m.source === 'default') highlights.push(`Lịch sử mới có ${m.historyDays} ngày có chi nên Ví dùng nhịp chi phổ biến: thứ Sáu tới Chủ nhật và 3 ngày đầu sau lương chi nhiều hơn.`);
 
   const parts: string[] = [];
-  if (flexibleBudget === null) parts.push(`Theo nhịp chi này, tới cuối kỳ bạn sẽ chi khoảng ${formatVND(projected)}.`);
+  if (flexibleBudget === null) parts.push(`Theo nhịp chi này, tới cuối tháng bạn sẽ chi ${formatVND(projected)}.`);
   else if (overProb !== null && overProb >= 0.5)
-    parts.push(`Theo nhịp chi này, khả năng vượt ngân sách là ${pct(overProb)}, dự kiến chi ${formatVND(projected)} trên ${formatVND(flexibleBudget)}${overDate ? `, chạm hạn mức khoảng ngày ${ddmm(overDate)}` : ''}.`);
+    parts.push(`Theo nhịp chi này, khả năng vượt ngân sách là ${pct(overProb)}, dự kiến chi ${formatVND(projected)} trên ${formatVND(flexibleBudget)}${overDate ? `, chạm ngân sách ngày ${ddmm(overDate)}` : ''}.`);
   else parts.push(`Theo nhịp chi này, bạn dự kiến chi ${formatVND(projected)} trên ${formatVND(flexibleBudget)}, khả năng vượt ${pct(overProb ?? 0)}.`);
   if (wd !== null && we !== null && we !== wd) parts.push(`Để vừa ngân sách: ngày thường trung bình ${formatVND(wd)}, cuối tuần trung bình ${formatVND(we)}.`);
 

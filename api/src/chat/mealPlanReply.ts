@@ -215,7 +215,7 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
     const body =
       first.fit === 'within'
         ? `Kế hoạch 3 bữa ${when}: ${names(plan)}. Tổng tối đa ${formatVND(plan.total)}${each}${source === 'default' ? '' : `, vừa mức ${formatVND(per)}`}.`
-        : `${head || perNote ? 'Mức này' : `Mức ${formatVND(per)}${each}`} hơi sát cho 3 bữa gọi món. Kế hoạch tiết kiệm nhất: ${names(plan)}, tổng từ ${formatVND(plan.totalMin)} đến ${formatVND(plan.total)}${each} tuỳ quán. Chọn quán giá thấp thì vừa; muốn chắc đủ thì tự nấu một bữa.`;
+        : `${head || perNote ? 'Mức này' : `Mức ${formatVND(per)}${each}`} chỉ đủ 3 bữa gọi món nếu chọn quán giá thấp. Kế hoạch tiết kiệm nhất: ${names(plan)}, tổng từ ${formatVND(plan.totalMin)} đến ${formatVND(plan.total)}${each} tuỳ quán; muốn chắc đủ thì tự nấu một bữa.`;
     return { reply: tidy(`${head}${perNote} ${body}${pinNote}${overNote}`), cards, amounts };
   }
 
@@ -227,7 +227,7 @@ export function mealPlanReply(ctx: FinanceContext, text: string, opts: MealPlanO
   const tail =
     tight === 0
       ? `Tổng tối đa cả ${planDays} ngày ${formatVND(sumMax)}${each}, ngày nào cũng không quá ${formatVND(per)}.`
-      : `Có ${tight === planDays ? 'các' : tight} ngày hơi sát mức, chọn quán giá thấp thì vừa; cả ${planDays} ngày từ ${formatVND(sumMin)} đến ${formatVND(sumMax)}${each} tuỳ quán.`;
+      : `${tight === planDays ? `Cả ${planDays} ngày` : `Có ${tight} ngày`} chỉ vừa mức ${formatVND(per)}${each} nếu chọn quán giá thấp; cả ${planDays} ngày từ ${formatVND(sumMin)} đến ${formatVND(sumMax)}${each} tuỳ quán.`;
   if (tight > 0 && tight < planDays) amounts.push(tight);
   // Mức ngày thấp thì chỉ một thực đơn vừa: nói thật thay vì "mỗi ngày một thực đơn" rồi lặp lại 7 lần (Linh 02/12)
   const menuKey = (p: MealPlan) => p.meals.map((m) => m.item.id).join('|');
