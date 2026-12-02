@@ -3,6 +3,7 @@ import type { FinanceContext } from '../chat/context';
 import { aboutReply, addressOf, adviceReply, feelingOf, feelingReply, isAdvice, isPushback, isTips, isWhy, pushbackReply, savingsAsk, splitAsk, splitReply, tipsReply, whyReply, withAddress } from '../chat/everyday';
 import { planSavings } from '../services/planning';
 import { isFixedCost } from '@app/shared';
+import { challengeAsk } from '../chat/challengeReply';
 import { isMealPlanAsk, mealPlanReply } from '../chat/mealPlanReply';
 import { recommendationReply } from '../chat/recommendReply';
 import { classifyHeuristic, INVEST } from '../llm/intent';
@@ -55,6 +56,7 @@ export type RouteKind =
   | 'capture'
   | 'tx_edit'
   | 'memory'
+  | 'challenge'
   | 'meal_plan'
   | 'recommendation'
   | 'out_of_scope'
@@ -114,6 +116,8 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   if (!n) return 'tools';
   // Nhờ Ví nhớ / quên một điều, hỏi Ví đang nhớ gì: code soạn thẻ, không cần model
   if (parseMemoryCommand(message)) return 'memory';
+  // Thử thách tuần: orchestrator đọc trạng thái thật và hiện thẻ để người dùng bấm nhận / đổi / bỏ qua
+  if (challengeAsk(message)) return 'challenge';
   // Hỏi về chính ứng dụng, tâm sự chuyện tiền, phản bác con số, chia tiền nhóm (QC 01/12 góc nhìn người dùng)
   if (aboutReply(message)) return 'about';
   if (splitAsk(message)) return 'split';

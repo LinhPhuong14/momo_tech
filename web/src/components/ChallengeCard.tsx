@@ -95,6 +95,63 @@ export function ChallengeCard() {
   );
 }
 
+/**
+ * Thẻ thử thách tuần trong chat ("thử thách tuần này là gì", "nhận thử thách"): cùng nút nhận / đổi / bỏ qua như thẻ ở
+ * Tổng quan, gọi thẳng /api/challenge/*. Không dùng AppContext để chạy được cả trong /demo.
+ */
+export function ChallengeChatCard({ challenge, onChanged }: { challenge: WeeklyChallenge; onChanged?: () => void }) {
+  const [c, setC] = useState<WeeklyChallenge | null>(challenge);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  async function act(action: 'accept' | 'swap' | 'skip') {
+    setBusy(action);
+    setNote(null);
+    try {
+      const r = await api.challengeAction(action);
+      setC(r.challenge);
+      setNote(action === 'accept' ? 'Đã nhận, Ví theo dõi giúp bạn tới hết Chủ Nhật.' : action === 'skip' ? 'Đã bỏ qua tuần này. Thứ Hai tới Ví đề xuất thử thách mới.' : null);
+      onChanged?.();
+    } catch (e) {
+      setNote((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section aria-label="Thử thách tuần" className="mt-2 max-w-[92%] rounded-well border border-primary/30 bg-white p-3 shadow-panel">
+      {c && c.status !== 'skipped' ? (
+        <>
+          <div className="flex items-center gap-2.5">
+            <span className="tile-soft grid h-8 w-8 shrink-0 place-items-center rounded-full bg-goldsoft text-goldink">
+              <Icon name="trophy" size={17} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[12px] font-semibold text-body">Thử thách tuần</p>
+              <p className="text-[14.5px] font-bold leading-snug text-heading">
+                {c.label} dưới <span className="num">{formatVND(c.target)}</span>
+              </p>
+            </div>
+            {c.status === 'active' && <span className="shrink-0 rounded-full bg-well px-2 py-0.5 text-[11.5px] font-semibold text-body">Còn {c.days_left} ngày</span>}
+            {c.status === 'lost' && <span className="shrink-0 rounded-full bg-danger/10 px-2 py-0.5 text-[11.5px] font-semibold text-dangerink">Đã vượt mức</span>}
+          </div>
+          {c.status === 'offered' ? <Offer c={c} busy={busy} onAct={(a) => void act(a)} /> : <Progress c={c} />}
+        </>
+      ) : (
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-body">
+          <Icon name="check" size={15} duo={false} /> Đã bỏ qua thử thách tuần này
+        </p>
+      )}
+      {note && (
+        <p role="status" className="mt-2 text-[12.5px] text-body">
+          {note}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Offer({ c, busy, onAct }: { c: WeeklyChallenge; busy: string | null; onAct: (a: 'accept' | 'swap' | 'skip') => void }) {
   return (
     <>

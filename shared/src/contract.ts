@@ -658,6 +658,8 @@ export interface ChatResponse {
   memory_change?: MemoryChangeProposal | null;
   /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho thẻ ghi nhớ ngay trước đó. */
   memory_change_result?: { proposal_id: string; status: MemoryChangeStatus } | null;
+  /** Có khi người dùng hỏi hay muốn nhận / đổi / bỏ qua thử thách tuần: web hiện thẻ thử thách (bấm mới đổi, qua /api/challenge/*). */
+  challenge?: WeeklyChallenge | null;
 }
 
 // ───────── Ví ghi nhớ: điều người dùng nhờ trợ lý nhớ qua các phiên chat ─────────

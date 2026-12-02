@@ -12,9 +12,11 @@ import {
   type RecommendationCard,
   type TxChangeEdit,
   type TxChangeProposal,
+  type WeeklyChallenge,
 } from '@app/shared';
 import { api, ApiRequestError } from '../api';
 import { BudgetChangeCard, type ProposalState } from '../components/BudgetChangeCard';
+import { ChallengeChatCard } from '../components/ChallengeCard';
 import { RecCarousel } from '../components/RecCards';
 import { MemoryChangeCard } from '../components/MemoryChangeCard';
 import { TxChangeCard } from '../components/TxChangeCard';
@@ -62,6 +64,8 @@ interface Msg {
   memo?: MemoryChangeProposal | null;
   memoState?: ProposalState;
   memoNote?: string | null;
+  /** Thẻ thử thách tuần: bấm nhận / đổi / bỏ qua ngay trong chat. */
+  challenge?: WeeklyChallenge | null;
 }
 
 const isOpen = (m: Msg) => !!m.proposal && (m.proposalState === 'pending' || m.proposalState === 'applying');
@@ -226,6 +230,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
         ...(r.budget_change ? { proposal: r.budget_change, proposalState: 'pending' as const, proposalNote: null } : {}),
         ...(r.tx_change ? { tx: r.tx_change, txState: 'pending' as const, txNote: null } : {}),
         ...(r.memory_change ? { memo: r.memory_change, memoState: 'pending' as const, memoNote: null } : {}),
+        ...(r.challenge ? { challenge: r.challenge } : {}),
       });
       if (send) {
         r = await send(t, sessionId, pendingId);
@@ -424,6 +429,8 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
       />
     ) : null;
 
+  const challengeCard = (m: Msg) => (m.challenge ? <ChallengeChatCard challenge={m.challenge} onChanged={onBudgetChanged} /> : null);
+
   const proposalCard = (m: Msg) =>
     m.proposal ? (
       <BudgetChangeCard
@@ -518,6 +525,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             const m = [...msgs].reverse().find((x) => x.memo);
             return m && (isMemoOpen(m) || m === lastBot) ? <div className="flex justify-center px-3 pb-2">{memoCard(m)}</div> : null;
           })()}
+          {lastBot?.challenge && <div className="flex justify-center px-3 pb-2">{challengeCard(lastBot)}</div>}
           {(listen.error || (!canSpeakVi && listen.supported)) && (
             <p role="status" className="mx-4 mb-3 rounded-well bg-well px-3 py-2 text-center text-[12.5px] text-body">
               {listen.error ?? 'Máy này chưa có giọng đọc tiếng Việt, Ví sẽ trả lời bằng chữ.'}
@@ -570,6 +578,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
             {proposalCard(m)}
             {txCard(m)}
             {memoCard(m)}
+            {challengeCard(m)}
             </div>
           </div>
         ))}

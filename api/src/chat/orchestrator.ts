@@ -65,9 +65,11 @@ import {
   sealMemory,
   StaleMemoryError,
 } from '../services/memory';
+import { challengeAsk, challengeReply } from './challengeReply';
 import { mealPlanReply, mentionsMealPlan } from './mealPlanReply';
 import { recommendationReply } from './recommendReply';
 import type { SessionStore } from './session';
+import { challengeState } from '../services/challengeState';
 
 export interface ChatDeps {
   repo: Repo;
@@ -99,7 +101,7 @@ const OFFLINE_LLM = new LlmGateway({ LLM_PROVIDER: 'mock', LLM_MODEL_FAST: 'mock
 
 type ChatResult = Pick<
   ChatResponse,
-  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result'
+  'reply' | 'intent' | 'recommendation_cards' | 'budget_change' | 'budget_change_result' | 'tx_change' | 'tx_change_result' | 'memory_change' | 'memory_change_result' | 'challenge'
 > & {
   debug: Record<string, unknown>;
 };
@@ -254,6 +256,7 @@ const FAST_STEPS: Partial<Record<string, string[]>> = {
   capture: ['Ví đang đọc khoản chi…', 'Đang xếp vào mục chi…', 'Đang soạn bảng để bạn xem lại…'],
   tx_edit: ['Ví đang đọc yêu cầu…', 'Đang tìm khoản chi…', 'Đang soạn bản xem trước…'],
   memory: ['Ví đang đọc yêu cầu…', 'Đang xem những điều Ví đang nhớ…'],
+  challenge: ['Ví đang đọc câu hỏi…', 'Đang xem thử thách tuần này…'],
   out_of_scope: ['Ví đang đọc câu hỏi…'],
 };
 
@@ -408,6 +411,11 @@ export async function handleChat(
         debug: { mode: 'fast', route: 'tx_drop_pending', usedLlm: false },
       };
       pendingNote = null;
+    } else if (routeKind === 'challenge') {
+      // Thử thách tuần: câu và thẻ từ trạng thái thật; nhận / đổi / bỏ qua chỉ khi người dùng bấm trên thẻ.
+      for (const t of FAST_STEPS.challenge ?? []) status(t);
+      const r = challengeReply(await challengeState(deps.repo, userId), challengeAsk(message)!);
+      out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, challenge: r.challenge, debug: { mode: 'fast', route: 'challenge', usedLlm: false } };
     } else if (routeKind === 'capture' || routeKind === 'tx_edit') {
       // Ghi / sửa / xoá khoản chi: code đọc câu và soạn thẻ xem trước; chỉ ghi khi người dùng bấm hoặc trả lời đồng ý.
       for (const t of FAST_STEPS[routeKind] ?? []) status(t);
@@ -475,6 +483,8 @@ export async function handleChat(
           budget_change: a.budgetChange ?? null,
           tx_change: a.txChange ?? null,
           memory_change: a.memoryChange ?? null,
+          // Agent vừa tra thử thách tuần: kèm thẻ để người dùng bấm nhận / đổi / bỏ qua ngay trong chat
+          challenge: a.toolsUsed.includes('get_challenge') ? await challengeState(deps.repo, userId).then((c) => c.challenge, () => null) : null,
           debug: { mode: 'agent', toolsUsed: a.toolsUsed, steps: a.steps, usedLlm: true, toolSet, notes: notes.length, ms: Date.now() - t0 },
         };
       } catch (err) {
@@ -541,6 +551,7 @@ export async function handleChat(
     ...(out.tx_change_result ? { tx_change_result: out.tx_change_result } : {}),
     ...(out.memory_change ? { memory_change: out.memory_change } : {}),
     ...(out.memory_change_result ? { memory_change_result: out.memory_change_result } : {}),
+    ...(out.challenge ? { challenge: out.challenge } : {}),
     debug: out.debug,
   };
 }

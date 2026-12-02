@@ -1018,7 +1018,7 @@ const getChallenge: AgentTool<Record<string, never>> = {
   name: 'get_challenge',
   kind: 'finance',
   description:
-    'Thử thách tuần (thứ hai → chủ nhật) của người dùng: mục chi, mức trần cả tuần, đã chi bao nhiêu, còn mấy ngày, trạng thái (đề xuất/đang tham gia/thắng/chưa đạt). Dùng cho câu hỏi về thử thách tuần. Chỉ đọc: muốn nhận, đổi hay bỏ qua thử thách thì người dùng bấm trên thẻ ở Tổng quan.',
+    'Thử thách tuần (thứ hai → chủ nhật) của người dùng: mục chi, mức trần cả tuần, đã chi bao nhiêu, còn mấy ngày, trạng thái (đề xuất/đang tham gia/thắng/chưa đạt). Dùng cho câu hỏi về thử thách tuần. Chỉ đọc: thẻ thử thách tự hiện dưới câu trả lời, người dùng bấm trên thẻ để nhận, đổi hay bỏ qua (bạn không làm thay, không nói đã nhận).',
   schema: z.object({}).strict(),
   async run(_args, { repo, userId, ctx }) {
     const ws = weekStartOf(ctx.today);
