@@ -137,3 +137,19 @@ describe('[R5-990] ngày lương cuối tháng', () => {
     await request(app).get('/api/dashboard').set(H).expect(200);
   });
 });
+
+describe('GET /transactions?month=<tháng dương lịch của hôm nay> khi lương sau mùng 1 (prod 02/12: 400 invalid_month)', () => {
+  it('hiểu là kỳ hiện tại; tháng sau đó vẫn 400', async () => {
+    const repo = new MemoryRepo();
+    const { app } = createApp({ cfg: loadConfig(), repo });
+    const H = { 'x-demo-user': 'demo1' };
+    await request(app).patch('/api/me').set(H).send({ payday: 28 }).expect(200);
+    const today = todayVN();
+    const cur = cycleOf(28).of(today);
+    const cal = monthOf(today);
+    const r = await request(app).get(`/api/transactions?month=${cal}`).set(H).expect(200);
+    expect(r.body.month).toBe(cur);
+    const next = `${Number(cal.slice(0, 4)) + (cal.endsWith('12') ? 1 : 0)}-${String((Number(cal.slice(5)) % 12) + 1).padStart(2, '0')}`;
+    expect((await request(app).get(`/api/transactions?month=${next}`).set(H).expect(400)).body.error.code).toBe('invalid_month');
+  });
+});

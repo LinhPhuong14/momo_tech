@@ -758,7 +758,11 @@ export function buildRouter(d: Deps): Router {
     const userId = userIdOf(res);
     const cycle = await cycleFor(userId);
     const current = cycle.current();
-    const month = Month.optional().parse(req.query.month) ?? current;
+    const asked = Month.optional().parse(req.query.month) ?? current;
+    // Người có ngày lương sau mùng 1: kỳ hiện tại mang khoá tháng trước (02/12 thuộc kỳ "2026-11" khi lương ngày 15), còn web
+    // có lúc gửi tháng dương lịch của hôm nay (trang Giao dịch trước khi Tổng quan tải xong, link từ Streak). Tháng đó chính
+    // là kỳ hiện tại, không phải tháng tương lai (prod 02/12: 400 invalid_month cho ?month=2026-12).
+    const month = asked > current && asked <= todayVN().slice(0, 7) ? current : asked;
     if (month > current || month < addMonths(current, -IMPORT_MONTHS_BACK)) {
       throw new HttpError(400, 'invalid_month', 'Chỉ xem được 12 tháng gần nhất');
     }
