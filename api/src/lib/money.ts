@@ -14,6 +14,17 @@ interface Hit {
 const num = (s: string) => Number(s.replace(',', '.'));
 
 const RULES: { re: RegExp; toValue: (m: RegExpExecArray) => number | null }[] = [
+  // 1 tỷ, 1,5 tỉ, 2ty, 1 ty 2 (QC 02/12 P0 #4: trước đây "1 tỷ" thành 1.000đ)
+  {
+    re: /(\d+(?:[.,]\d+)?)\s*(?:ty|ti)(?![a-z])\s*(\d{1,3})?(?!\d)/g,
+    toValue: (m) => {
+      const base = num(m[1]!) * 1_000_000_000;
+      const tail = m[2];
+      if (!tail) return base;
+      const scale = tail.length === 1 ? 100_000_000 : tail.length === 2 ? 10_000_000 : 1_000_000;
+      return base + Number(tail) * scale;
+    },
+  },
   // 1tr2, 1 tr 5, 2trieu, 1,5 trieu, 1tr200
   {
     re: /(\d+(?:[.,]\d+)?)\s*(?:tr|trieu)(?![a-z])\s*(\d{1,3})?(?!\d)/g,

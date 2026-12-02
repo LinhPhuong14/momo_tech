@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { TransactionRow } from '../data/types';
 import type { LlmGateway } from '../llm/gateway';
 import { normalizeVN } from '../lib/text';
+import { searchCatalog } from './catalogSearch';
 
 /**
  * Gợi ý danh mục khi ghi chi, theo thứ tự:
@@ -35,6 +36,13 @@ export const CATEGORY_RULES: Record<DefaultCategoryKey, string[]> = {
     'watsons', 'the gioi di dong', 'dien may xanh', 'fpt shop', 'cellphones', 'quan ao', 'giay', 'giay dep', 'tui xach', 'my pham', 'son moi',
     'kem chong nang', 'sua rua mat', 'dien thoai', 'tai nghe', 'phu kien', 'do gia dung', 'mua sam', 'ao thun', 'ao khoac', 'vay dam',
     'ao', 'mua ao', 'mua quan', 'quan jean', 'qua tang', 'qua sinh nhat', 'mua qua', 'tu lanh', 'may giat', 'noi com', 'tivi', 'laptop',
+    // Làm đẹp, chăm sóc cá nhân, đồ dùng nhà (QC 02/12: "mặt nạ 95k" bị xếp vào Khác)
+    'mat na', 'mat na giay', 'mat na ngu', 'kem duong', 'kem duong am', 'serum', 'toner', 'nuoc tay trang', 'tay trang', 'tay te bao chet',
+    'sua tam', 'dau goi', 'dau xa', 'sap vuot toc', 'nuoc hoa', 'phan nuoc', 'phan phu', 'kem nen', 'mascara', 'ke mat', 'chi ke may',
+    'son duong', 'nuoc tay', 'son mong tay', 'lan khu mui', 'xit khu mui', 'kem danh rang', 'ban chai', 'ban chai danh rang',
+    'nuoc suc mieng', 'dao cao rau', 'bang ve sinh', 'khan giay', 'giay ve sinh', 'khan uot', 'bim', 'ta giay', 'nuoc giat', 'nuoc xa vai',
+    'nuoc rua chen', 'nuoc lau san', 'do dung', 'chen bat', 'noi chao', 'chan ga', 'goi om', 'goi nam', 'rem cua', 'den ngu', 'sac du phong', 'cap sac',
+    'op lung', 'chuot may tinh', 'ban phim', 'loa bluetooth', 'dong ho', 'kinh mat', 'mu bao hiem', 'balo', 'vi da', 'tat chan', 'do lot', 'dep le', 'sandal', 'mua sach', 'sach vo', 'but bi',
   ],
   entertainment: [
     'cgv', 'lotte cinema', 'galaxy', 'bhd', 'beta cinema', 'netflix', 'spotify', 'youtube premium', 'steam', 'playstation',
@@ -122,6 +130,25 @@ export interface CategorizeInput {
   llm?: LlmGateway;
 }
 
+/**
+ * Món có trong danh sách món mẫu: sản phẩm → Mua sắm, món ăn/đi chợ → Ăn uống. Chỉ nhận khi danh sách khớp đủ mọi từ của
+ * cụm (sau khi bỏ từ đệm), tránh "mặt nạ" khớp bừa một món chỉ chung chữ "na".
+ */
+export function catalogCategory(description: string): DefaultCategoryKey | null {
+  const phrase = normalizeVN(description)
+    .replace(/[^a-z ]/g, ' ')
+    .replace(/\b(mua|an|uong|vua|da|moi|minh|toi|cai|chiec|mot|hop|chai|lo|tuyp|ly|coc|cho|tien|het|mat|ghi|lai|nhe|di|k|nghin|ngan|trieu|tr|d|dong)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (phrase.length < 2) return null;
+  const words = phrase.split(' ');
+  const hit = searchCatalog({ q: phrase, pageSize: 1 }).hits[0];
+  if (!hit || !words.every((w) => hit.matched.includes(w))) return null;
+  // Một từ đơn ("dầu") quá dễ khớp nhầm: chỉ nhận khi tên món bắt đầu bằng đúng từ đó
+  if (words.length < 2 && !normalizeVN(hit.item.name).startsWith(phrase)) return null;
+  return hit.item.type === 'product' ? 'shopping' : 'food';
+}
+
 export async function categorize(i: CategorizeInput): Promise<{ category: CategoryKey | null; source: CategorizeSource | null }> {
   const allowed = new Set<string>(i.categories.map((c) => c.key));
   const fromHistory = historyCategory(i.history, i.merchant, i.description, allowed);
@@ -135,6 +162,8 @@ export async function categorize(i: CategorizeInput): Promise<{ category: Catego
   const rule = ruleCategory(text);
   if (rule && allowed.has(rule)) return { category: rule, source: 'rule' };
   if (fromHistory) return { category: fromHistory, source: 'history' };
+  const fromCatalog = catalogCategory(i.description ?? '');
+  if (fromCatalog && allowed.has(fromCatalog)) return { category: fromCatalog, source: 'rule' };
   if (i.llm && i.description) {
     const c = await llmCategory(i.llm, stripMerchant(i.description, i.merchant), i.categories);
     if (c) return { category: c, source: 'llm' };

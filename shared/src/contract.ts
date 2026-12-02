@@ -367,6 +367,12 @@ export interface SuggestionsResponse {
   reason: 'budget_too_low' | 'no_match' | null;
   /** Ưu đãi MoMo cho danh mục này, tiết kiệm nhiều nhất trước (tối đa 3). */
   vouchers?: MomoVoucher[];
+  /**
+   * Chỉ Ăn uống: mức một bữa hợp lý, cùng số trợ lý dùng khi người dùng hỏi "ăn gì" mà không nêu số tiền. Bằng nửa phần chi
+   * linh hoạt còn lại mỗi ngày (mọi mục trừ hóa đơn cố định), trong khoảng 30.000đ đến 80.000đ, không vượt phần Ăn uống còn
+   * lại. null khi Ăn uống chưa đặt ngân sách hoặc còn dưới 30.000đ.
+   */
+  meal_cap?: number | null;
 }
 
 // ───────── Streak (US-05, FLOW 6) ─────────
@@ -628,9 +634,11 @@ export interface ChatRequest {
   pending_proposal_id?: string;
   /** Câu đến từ micro (nhận dạng giọng nói): máy chủ phân loại ý định trước khi định tuyến. */
   voice?: boolean;
+  /** Các bản nghe khác của trình duyệt (SpeechRecognition maxAlternatives), tối đa 5; máy chủ chọn bản hợp lý nhất. */
+  voice_alternatives?: string[];
 }
 
-/** POST /api/voice/intent {text}: câu nói qua micro là ghi chi, tính thử, tìm món, hỏi số liệu hay đổi hạn mức; kèm món nhận ra. */
+/** POST /api/voice/intent {text, alternatives?}: câu nói qua micro là ghi chi, tính thử, tìm món, hỏi số liệu hay đổi hạn mức; kèm món nhận ra. */
 export interface VoiceIntentResponse {
   intent: 'capture' | 'whatif' | 'search' | 'question' | 'budget_change';
   amount: number | null;
@@ -638,6 +646,10 @@ export interface VoiceIntentResponse {
   /** false: câu mơ hồ và model không trả lời kịp, intent là đoán theo luật. */
   confident: boolean;
   source: 'rule' | 'llm';
+  /** Câu máy chủ dùng để hiểu: bản nghe tốt nhất, đã sửa chữ nghe nhầm. */
+  text?: string;
+  /** Chỗ đã sửa ("trà xữa" → "trà sữa"); rỗng khi không sửa gì. */
+  fixes?: { from: string; to: string }[];
 }
 
 export interface ChatResponse {
@@ -646,6 +658,8 @@ export interface ChatResponse {
   max_turns: number;
   intent: ChatIntent;
   recommendation_cards: RecommendationCard[] | null;
+  /** Chỉ với câu nói: câu máy chủ đã hiểu, khi khác câu trình duyệt nghe (đã sửa chữ nghe nhầm hoặc chọn bản nghe khác). */
+  voice_text?: string;
   /** Có khi trợ lý soạn đề xuất đổi hạn mức: web hiện bảng xem trước, chưa ghi gì cho tới khi người dùng xác nhận. */
   budget_change?: BudgetChangeProposal | null;
   /** Lượt này người dùng trả lời "đồng ý" / "thôi" cho đề xuất ngay trước đó. */

@@ -38,16 +38,20 @@ function valueOf(kinds: Kind[]): number | null {
   let cur = 0;
   let afterTram = false;
   let afterTens = false;
+  // Chữ số đơn vừa đọc mà chưa có "mươi/trăm" phía sau: "bốn lăm" = 45, "ba tư" = 34 (cách nói tắt, QC 02/12 P0 #5)
+  let bareDigit = false;
   for (let i = 0; i < kinds.length; i++) {
     const k = kinds[i]!;
     if (k === 'linh') {
       afterTram = false;
+      bareDigit = false;
       continue;
     }
     if (k === 'muoi' || k === 'chuc') {
       cur = (cur || 1) * 10;
       afterTens = true;
       afterTram = false;
+      bareDigit = false;
       continue;
     }
     if (k === 'tram') {
@@ -55,6 +59,7 @@ function valueOf(kinds: Kind[]): number | null {
       cur = 0;
       afterTram = true;
       afterTens = false;
+      bareDigit = false;
       continue;
     }
     if (k === 'ruoi') {
@@ -71,6 +76,13 @@ function valueOf(kinds: Kind[]): number | null {
       continue;
     }
     if (afterTens && k.d >= 10) return null;
+    if (bareDigit && k.d < 10 && cur > 0 && cur < 10) {
+      cur = cur * 10 + k.d;
+      bareDigit = false;
+      afterTram = false;
+      continue;
+    }
+    bareDigit = k.d > 0 && k.d < 10 && !afterTens;
     cur += k.d;
     afterTram = false;
   }
@@ -98,7 +110,10 @@ export function normalizeSpokenMoney(text: string): string {
     const nextUnit = j < toks.length && UNIT.test(bare(toks[j]!));
     const hasMultiplier = kinds.some((k) => k === 'muoi' || k === 'chuc' || k === 'tram' || (typeof k === 'object' && k.d === 10));
     const prev = i > 0 ? normalizeVN(bare(toks[i - 1]!)) : '';
-    const value = kinds.length > 0 && (nextUnit || hasMultiplier) && prev !== 'thu' && prev !== 'ngay' ? valueOf(kinds) : null;
+    // "phở bò bốn lăm": hai chữ số mà chữ sau là "lăm/nhăm/mốt/tư" chỉ có thể là số (45), dù không kèm đơn vị
+    const lastWord = j > i ? bare(toks[j - 1]!).toLocaleLowerCase('vi') : '';
+    const pairOnly = kinds.length === 2 && kinds.every((k) => typeof k === 'object' && k.d < 10) && (accented ? ['lăm', 'nhăm', 'mốt', 'tư'] : ['lam']).includes(lastWord);
+    const value = kinds.length > 0 && (nextUnit || hasMultiplier || pairOnly) && prev !== 'thu' && prev !== 'ngay' ? valueOf(kinds) : null;
     if (value !== null) {
       const tail = toks[j - 1]!.match(/[^\p{L}\d]+$/u)?.[0] ?? '';
       s += `${value}${tail}${seps[j - 1] ?? ''}`;

@@ -1,4 +1,5 @@
 import type { CategoryKey, ParsedTransaction } from '@app/shared';
+import { formatVND } from '@app/shared';
 import { z } from 'zod';
 import { detectInjection, neutralize } from '../agent/policy';
 import type { TransactionRow } from '../data/types';
@@ -20,6 +21,8 @@ import { normalizeSpokenMoney } from './spokenAmount';
 export const MAX_CAPTURE_CHARS = 300;
 export const MAX_ITEMS = 10;
 export const MAX_AMOUNT = 1_000_000_000;
+/** Từ mức này thẻ ghi chi nhắc người dùng kiểm tra lại số tiền. */
+export const LARGE_AMOUNT = 50_000_000;
 
 export interface CaptureEnv {
   today: string;
@@ -92,7 +95,7 @@ export function amountsIn(text: string): Set<number> {
 }
 
 /** Cụm tiền có đơn vị ("35k", "1tr2", "50 nghìn", "120.000đ"): dùng để cắt câu nói liền không dấu phẩy. */
-const MONEY_TOKEN = /\d+(?:[.,]\d+)*\s*(?:(?:tr|triệu|trieu)\s*\d{0,3}|củ|cu|k|nghìn|nghin|ngàn|ngan|đ|vnd|đồng|dong)(?![\p{L}\d])/giu;
+const MONEY_TOKEN = /\d+(?:[.,]\d+)*\s*(?:(?:tr|triệu|trieu|tỷ|tỉ|ty|ti)\s*\d{0,3}|củ|cu|k|nghìn|nghin|ngàn|ngan|đ|vnd|đồng|dong)(?![\p{L}\d])/giu;
 
 /** Một đoạn có từ 2 cụm tiền trở lên ("sáng cà phê 35k trưa cơm 50k") thì cắt ngay sau mỗi cụm tiền. */
 function splitByAmounts(seg: string): string[] {
@@ -122,7 +125,7 @@ export function splitSegments(text: string): string[] {
 const word = (alt: string) => new RegExp(`(?<![\\p{L}\\d])(?:${alt})(?![\\p{L}\\d])`, 'giu');
 const STRIP = [
   /\d{1,2}[/-]\d{1,2}(?![\d/])/g,
-  /\d+(?:[.,]\d+)*\s*(?:(?:tr|triệu|trieu|củ|cu)\s*\d{0,3}|k|nghìn|nghin|ngàn|ngan|đ|d|vnd|đồng|dong)?(?![\p{L}\d])/giu,
+  /\d+(?:[.,]\d+)*\s*(?:(?:tr|triệu|trieu|củ|cu|tỷ|tỉ|ty|ti)\s*\d{0,3}|k|nghìn|nghin|ngàn|ngan|đ|d|vnd|đồng|dong)?(?![\p{L}\d])/giu,
   word('hôm nay|hôm qua|hôm kia|sáng nay|trưa nay|chiều nay|tối nay|tối qua|đêm qua|sáng qua|trưa qua|chiều qua'),
   new RegExp(`(?<![\\p{L}\\d])(?<!(?:ăn|bữa|an|bua) )(?:sáng|trưa|chiều|tối|nay)(?![\\p{L}\\d])`, 'giu'),
   word('thứ (?:hai|ba|tư|năm|sáu|bảy)|chủ nhật|thứ \\d'),
@@ -204,9 +207,11 @@ export async function parseDeterministic(text: string, env: CaptureEnv, notes: s
     }
     const qty = quantityOf(seg);
     const amount = qty && qty > 1 && unit * qty <= MAX_AMOUNT ? unit * qty : unit;
+    // Khoản rất lớn ("1 tỷ mua nhà"): vẫn soạn thẻ nhưng nhắc kiểm tra số trước khi Lưu (QC 02/12 P0 #4)
+    if (amount >= LARGE_AMOUNT) notes.push(`${formatVND(amount)} là khoản rất lớn, bạn kiểm tra lại số tiền trước khi bấm Lưu nhé.`);
     if (date && date < env.periodStart) notes.push(`Ngày ${ddmm(date)} thuộc tháng trước, kỳ đó đã chốt sổ nên mình ghi ${quote(seg)} vào hôm nay.`);
     const { description, merchant } = describe(seg);
-    const cat = await categorize({ merchant: merchant ?? undefined, description: seg.replace(/\d+/g, ' '), categories: env.categories, history: env.history });
+    const cat = await categorize({ merchant: merchant ?? undefined, description: seg.replace(/\d+/g, ' '), categories: env.categories, history: env.history, llm: env.llm });
     const category = cat.category ?? fallbackCategory(env);
     items.push({ amount, category, label: labelOf(env, category), date: inRange(env, date), description, merchant, text: seg });
     if (items.length >= MAX_ITEMS) break;
@@ -245,7 +250,7 @@ async function toItems(raw: z.infer<typeof LlmItems>['items'], env: CaptureEnv, 
     if (allowed && ![...allowed].some((a) => Math.abs(a - r.amount) <= 1)) return null; // số bịa → bỏ cả kết quả LLM
     const description = neutralize(r.description).slice(0, 80) || 'Khoản chi';
     let category = r.category && keys.has(r.category) ? (r.category as CategoryKey) : null;
-    if (!category) category = (await categorize({ description, categories: env.categories, history: env.history })).category ?? fallbackCategory(env);
+    if (!category) category = (await categorize({ description, categories: env.categories, history: env.history, llm: env.llm })).category ?? fallbackCategory(env);
     const date = r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : null;
     out.push({ amount: r.amount, category, label: labelOf(env, category), date: inRange(env, date), description, merchant: null, text: sourceText(i) });
   }

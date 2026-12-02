@@ -402,8 +402,9 @@ export const BUDGET_COMMAND_HINT =
 
 // ───────── Trả lời xác nhận bằng lời ─────────
 
-const TAIL = String.raw`(?:\s+(?:luon|di|nhe|nha|nhe ban|roi|a|vay|thoi|giup minh|gium minh|giup|gium|ban|vi|doi|ap dung|cap nhat|dong y|xac nhan|ok|nao))*`;
-const YES = new RegExp(`^(?:ok|oke|okay|okie|oki|yes|uh|uk|u|um|co|chot|dong y|xac nhan|duoc|dc|dung roi|dung vay|ap dung|lam|doi|cap nhat|chuan|chuan roi|tot)${TAIL}$`);
+const TAIL = String.raw`(?:\s+(?:luon|di|nhe|nha|nhe ban|roi|a|vay|thoi|giup minh|gium minh|giup|gium|dum|ban|vi|doi|ap dung|cap nhat|dong y|xac nhan|ok|nao|luu|luu lai|ghi|ghi lai|xoa|sua|di nao))*`;
+// "lưu", "ghi" là tên nút trên thẻ ghi chi: trả lời bằng chữ trên nút phải được hiểu là đồng ý (QC 02/12 P0 #2)
+const YES = new RegExp(`^(?:ok|oke|okay|okie|oki|yes|uh|uk|u|um|co|chot|dong y|xac nhan|duoc|dc|dung roi|dung vay|ap dung|lam|doi|cap nhat|chuan|chuan roi|tot|luu|luu lai|ghi|ghi lai|xoa|xoa di|sua|sua di)${TAIL}$`);
 const NO_TAIL = String.raw`(?:\s+(?:luon|di|nhe|nha|roi|a|vay|thoi|khoi|can|nua|da|ban|vi|doi|huy|bo|ap dung))*`;
 const NO = new RegExp(`^(?:khong|ko|k|thoi|huy|huy bo|bo qua|de sau|khoan|cancel|no|khoi|khong can|khong doi)${NO_TAIL}$`);
 

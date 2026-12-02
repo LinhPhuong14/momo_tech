@@ -13,7 +13,8 @@ import type { LlmMessage } from '../llm/types';
 import { normalizeVN } from '../lib/text';
 import { BUDGET_COMMAND_HINT, BudgetChangeError, HYPOTHETICAL, parseBudgetCommand, planBudgetChange, proposalReply } from '../services/budgetChange';
 import { parseMemoryCommand } from '../services/memory';
-import { isSpendStatement } from '../services/txChange';
+import { isSpendStatement, TX_EDIT_RE } from '../services/txChange';
+import { extractMoneyAmounts } from '../lib/money';
 import { detectInjection } from './policy';
 import { APP_ACTION_REPLIES, budgetWhatIf } from './tools';
 
@@ -97,6 +98,18 @@ const WRITE_RULES: { re: RegExp; action: keyof typeof APP_ACTION_REPLIES }[] = [
   { re: /^(hay |ban |tro ly |vi |cho minh |giup minh |minh muon |toi muon )?(them|ghi|ghi lai|luu(?! y\b)|nhap)\b.{0,30}(\d|\b(giao dich|khoan|chi tieu)\b)/, action: 'add_transaction' },
 ];
 
+const MEAL_SLOT = /^(?:an |bua |do an |mon )?(?:sang|trua|chieu|toi|khuya|xe|vat|an|uong|gi|com|bua|nay|mai|hom nay|ngay mai)?(?: nay| mai| nay nhe)?$/;
+const ASK_WORDS = /\b(hay|thi|hoac|co the|goi y|an gi|mua gi|uong gi|nau gi|nen|co nen|duoc khong|bao nhieu|o dau|nao|gi|sao|neu|gia su|voi|duoi|tam|khoang|toi da|ngan sach|han muc|con|chia|moi nguoi|tiet kiem|de danh)\b|\?/;
+/** Câu ngắn chỉ gồm một món và một số tiền. */
+export function isItemPrice(n: string): boolean {
+  if (n.split(' ').length > 7 || ASK_WORDS.test(n)) return false;
+  const amounts = extractMoneyAmounts(n);
+  if (amounts.length !== 1) return false;
+  const rest = n.replace(/\d+(?:[.,]\d+)*\s*(?:k|nghin|ngan|trieu|tr|cu|ty|dong|d|vnd)?(?![a-z\d])/g, ' ').replace(/\s+/g, ' ').trim();
+  // Tên mục chi ("mua sắm 200k") không phải một món
+  return rest.length >= 2 && !MEAL_SLOT.test(rest) && !/^(?:mua sam|giai tri|an uong|di chuyen|hoa don|khac|do an|thuc an)$/.test(rest);
+}
+const EDIT_LEAD = /^(?:(?:hay|ban|vi|giup minh|gium minh|cho minh)\s+)*(?:xoa|huy|sua|chinh|doi lai|bo)\b(?! qua\b)/;
 const CAPTURE_TAIL = /\b(ghi|luu|nhap)( lai| giup| gium| vao| di| dum| cho minh| cho toi| cho chu| vao dau| o dau)*( di| nhe| nha| hong| khong| ko| duoc khong| voi| nhe ban)*$/;
 
 /** Câu hỏi giá cả thị trường / tỷ giá: có thể cần tool bên ngoài nên không xếp ngoài phạm vi ở router. */
@@ -138,6 +151,9 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   // "Muốn tiết kiệm 1 triệu tháng này": một phương án ngắn có bảng xem trước (AG-031), không liệt kê 3 phương án
   if (savingsAsk(message)) return 'savings';
   if (isTips(message)) return 'tips';
+  // "Xoá khoản cà phê 35k vừa ghi", "huỷ cái 35k vừa ghi": câu mở đầu bằng xoá/huỷ/sửa là sửa khoản đã ghi, không phải
+  // ghi thêm, dù cuối câu có chữ "ghi" (QC 02/12 P0 #3: trước đây soạn thẻ ghi 35.000đ tên "Xoá khoản cà phê vừa")
+  if (EDIT_LEAD.test(n) && (TX_EDIT_RE.test(n) || /\d/.test(n) || /\b(vua ghi|vua roi|vua nay|vua luu)\b/.test(n))) return 'tx_edit';
   // Kể khoản chi rồi nhờ ghi ở cuối câu: "ăn 50k ghi lại đi", "tiền nhà 1tr5 ghi hông", "phở 50 nghìn ghi vào đâu"
   if (CAPTURE_TAIL.test(n) && /\d/.test(n) && !/\b(ngan sach|han muc)\b/.test(n)) return 'capture';
   if (SMALL_TALK.test(n) && n.split(' ').length <= 5) return 'smalltalk';
@@ -159,6 +175,9 @@ export function routeMessage(message: string, history: LlmMessage[], opts: FastR
   if (detectSimAsk(message)) return 'tools';
   // Kể một khoản đã chi ("sáng nay cà phê 45k", "vừa đổ xăng 80k"): soạn sẵn để người dùng bấm Lưu
   if (isSpendStatement(message)) return 'capture';
+  // "cà phê 35k", "ăn phở 45 nghìn" (đúng mẫu gợi ý ở ô nhập): một món cụ thể và một số tiền, không hỏi gì là kể khoản
+  // chi (QC 02/12). "ăn tối 150k", "bữa trưa 50k" vẫn là xin gợi ý theo bữa.
+  if (!message.includes('?') && isItemPrice(n)) return 'capture';
   const h = classifyHeuristic(message);
   // Gợi ý: chỉ khi hỏi rõ "ăn/mua/nấu gì" hoặc có số tiền; lượt nối tiếp ("rẻ hơn chút") để agent hiểu ngữ cảnh.
   if (h.intent === 'recommendation_query' && !hasHistory && !AFFORD.test(n) && (h.maxBudget !== null || ASK_REC.test(n))) return 'recommendation';

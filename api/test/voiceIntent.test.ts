@@ -3,13 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { MemoryRepo } from '../src/data/memoryRepo';
-import { classifyVoice, recognizeProduct, ruleVoiceIntent } from '../src/services/voiceIntent';
+import { classifyVoice, spokenAmounts, recognizeProduct, ruleVoiceIntent } from '../src/services/voiceIntent';
 
 // Câu nói qua micro: tách ý định và nhận diện món (Linh 02/12)
 describe('phân loại câu nói', () => {
   it.each([
     ['mình vừa mua tai nghe hai triệu', 'capture', true],
-    ['trà sữa ba mươi lăm nghìn', 'capture', false],
+    // Món + số tiền, không nhắc ngân sách: ghi chi chắc chắn (QC 02/12 P0 #6)
+    ['trà sữa ba mươi lăm nghìn', 'capture', true],
+    ['ờ thì cà phê ba lăm nghìn', 'capture', true],
+    ['đổ xăng tám chục', 'capture', true],
+    ['phở bò bốn lăm', 'capture', true],
+    ['tăng ngân sách ăn uống thêm hai trăm', 'budget_change', true],
     ['nếu mua tai nghe hai triệu thì sao', 'whatif', true],
     ['có nên mua giày năm trăm nghìn không', 'whatif', true],
     ['gợi ý tai nghe dưới hai triệu', 'search', true],
@@ -27,7 +32,23 @@ describe('phân loại câu nói', () => {
 
   it('không có model (bản thử): dùng luật, số tiền đọc từ chữ', async () => {
     const v = await classifyVoice(undefined, 'tai nghe hai triệu');
-    expect(v).toMatchObject({ intent: 'capture', amount: 2_000_000, confident: false, source: 'rule' });
+    expect(v).toMatchObject({ intent: 'capture', amount: 2_000_000, confident: true, source: 'rule' });
+  });
+
+  it.each([
+    ['ờ thì cà phê ba lăm nghìn', 35_000],
+    ['ăn phở bốn lăm nghìn', 45_000],
+    ['đổ xăng tám chục', 80_000],
+    ['một triệu hai tiền điện', 1_200_000],
+    ['tăng ngân sách ăn uống thêm hai trăm', 200_000],
+    ['một tỷ mua nhà', 1_000_000_000],
+  ])('số tiền nói: %s → %i', async (text, amount) => {
+    expect((await classifyVoice(undefined, text)).amount).toBe(amount);
+  });
+
+  it('số người, số ngày không bị đọc thành tiền', () => {
+    expect(spokenAmounts('chia cho 12 người')).toEqual([]);
+    expect(spokenAmounts('còn 13 ngày')).toEqual([]);
   });
 });
 

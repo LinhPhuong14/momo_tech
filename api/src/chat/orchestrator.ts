@@ -7,7 +7,7 @@ import { addressFromHistory, addressOf, isAdvice, isWhy, whyReply, withAddress }
 import { detectSimAsk, simReply } from './simReply';
 import { detectTimeAsk, timeReply } from './timeReply';
 import { isTodayStreakAsk, todayStreakReply } from './streakReply';
-import { classifyVoice } from '../services/voiceIntent';
+import { classifyVoice, pickTranscript } from '../services/voiceIntent';
 import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
 import type { Repo } from '../data/types';
@@ -39,6 +39,8 @@ import {
   openTxUndo,
   parseTxEditCommand,
   planCapture,
+  amendAmountOf,
+  amendPendingAdd,
   planTxEdit,
   sealTx,
   sealTxUndo,
@@ -234,6 +236,8 @@ export interface ChatOptions {
   pendingProposalId?: string;
   /** Câu đến từ micro (nhận dạng giọng nói): phân loại ý định trước khi định tuyến (services/voiceIntent). */
   voice?: boolean;
+  /** Các bản nghe khác của trình duyệt (n-best) cho câu nói, để chọn bản hợp lý nhất. */
+  voiceAlternatives?: string[];
 }
 
 /**
@@ -271,6 +275,14 @@ export async function handleChat(
 ): Promise<ChatResponse & { debug?: Record<string, unknown> }> {
   // Câu nói qua micro hay ra số bằng chữ ("năm trăm nghìn", "hai triệu rưỡi"): đổi sang số trước khi các đường code đọc số
   // tiền, để nói và gõ cho cùng một câu trả lời (gõ "500k" cũng không bị đổi).
+  // Câu nói: chọn bản nghe hợp lý nhất và sửa chữ nghe nhầm ("trà xữa ba lăm nhìn" → "trà sữa ba lăm nghìn") trước mọi đường
+  // định tuyến (Linh 02/12). Có sửa thì trả lại câu đã hiểu để giao diện hiện "Ý bạn là…".
+  let voiceText: string | undefined;
+  if (opts.voice) {
+    const picked = pickTranscript(message, opts.voiceAlternatives);
+    if (picked.text !== message.trim()) voiceText = picked.text;
+    message = picked.text;
+  }
   message = normalizeSpokenMoney(message);
   const session = await deps.sessions.get(userId, sessionId);
   if (deps.sessions.isFull(session)) {
@@ -374,7 +386,14 @@ export async function handleChat(
               ? 'search'
               : null
         : null;
-    if (voiceRoute === 'capture') {
+    // "sửa thành 40k", "nhầm, 45k mới đúng" khi thẻ ghi một khoản còn chờ Lưu: sửa chính thẻ đó (QC 02/12 P0 #7)
+    const amend =
+      pendingAdd?.kind === 'add' && pendingAdd.items.length === 1 && !/\b(hom qua|hom kia|tuan truoc|thang truoc)\b/.test(normalizeVN(message)) ? amendAmountOf(message) : null;
+    if (amend !== null && amend !== pendingAdd!.items[0]![0]) {
+      const plan = amendPendingAdd(pendingAdd!, amend, ctx);
+      out = { reply: plan.reply, intent: 'financial_query', recommendation_cards: null, tx_change: plan.proposal, debug: { mode: 'fast', route: 'tx_amend_pending', usedLlm: false } };
+      pendingNote = null;
+    } else if (voiceRoute === 'capture') {
       for (const t of FAST_STEPS.capture ?? []) status(t);
       const plan = await planCapture(deps.repo, userId, ctx, message, deps.llm);
       out = { reply: plan.reply, intent: 'financial_query', recommendation_cards: null, tx_change: plan.proposal ?? null, debug: { mode: 'fast', route: 'voice_capture', usedLlm: voice!.source === 'llm' } };
@@ -546,6 +565,7 @@ export async function handleChat(
     max_turns: CHAT_MAX_TURNS,
     intent: out.intent,
     recommendation_cards: out.recommendation_cards,
+    ...(voiceText ? { voice_text: voiceText } : {}),
     ...(out.budget_change ? { budget_change: out.budget_change } : {}),
     ...(out.budget_change_result ? { budget_change_result: out.budget_change_result } : {}),
     ...(out.tx_change ? { tx_change: out.tx_change } : {}),

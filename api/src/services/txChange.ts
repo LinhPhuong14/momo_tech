@@ -219,6 +219,37 @@ export async function planCapture(repo: Repo, userId: string, ctx: FinanceContex
 }
 
 /**
+ * Thẻ ghi một khoản đang chờ Lưu, người dùng nói số khác ("sửa thành 40k", "nhầm, 45k mới đúng"): soạn lại chính thẻ đó
+ * với số mới, giữ món, mục chi và ngày (QC 02/12 P0 #7: trước đây sửa nhầm một khoản đã lưu từ trước).
+ */
+export function amendPendingAdd(sealed: SealedTx, newAmount: number, ctx: FinanceContext, now = new Date()): TxPlan {
+  const categories = cardCategories(ctx);
+  const [, category, date, description, merchant] = sealed.items[0]!;
+  const label = categories.find((c) => c.key === category)?.label ?? category;
+  const proposal: TxChangeProposal = {
+    id: '',
+    kind: 'add',
+    items: [{ amount: newAmount, category, label, date, description, merchant }],
+    tx_id: null,
+    after: null,
+    categories,
+    days_left: ctx.daysLeft,
+    notes: [],
+    expires_at: expiresAt(now),
+  };
+  return { reply: `Sửa rồi nhé. ${proposalReply(proposal, ctx.today)}`, proposal };
+}
+
+/** Câu sửa số của thẻ đang chờ: có đúng một số tiền và một dấu hiệu sửa/đính chính. */
+const AMEND = /^(?:(?:a|a ma|ui|oi|xin loi|sorry)\s+)?(?:nham|sua|doi|chinh|thanh|khong phai|ghi)\b|\b(?:moi dung|moi chuan|moi la dung|chu khong phai|thanh|lai thanh|nham)\b/;
+export function amendAmountOf(message: string): number | null {
+  const n = normalizeVN(message).replace(/[!?.,…]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!AMEND.test(n) || n.split(' ').length > 12) return null;
+  const amounts = extractMoneyAmounts(n);
+  return amounts.length === 1 ? amounts[0]! : null;
+}
+
+/**
  * Câu kể một khoản đã chi, không phải câu hỏi: "sáng nay cà phê 45k", "vừa đổ xăng 80k", "ăn phở hết 50k".
  * Cần số tiền kèm đơn vị và một dấu hiệu đã chi (vừa/mới/đã + động từ, hết/mất/tốn + số, mốc thời gian đã qua), hoặc liệt
  * kê từ hai khoản; câu có dấu hỏi, từ để hỏi, ý định, giả định hay so sánh thì không tính. Một món kèm một số tiền trơn
@@ -229,7 +260,8 @@ const SPENT_MARK =
 const NOT_STATEMENT =
   /\?|\b(?:gi|nao|bao nhieu|khong|ko|sao|the nao|duoc khong|co nen|nen (?:khong|an|mua|chi|tieu|lam|di)|o dau|di dau|bao gio|lam sao|kiem tra|con lai|con du|con bao|lieu|co phai|phai khong|may gio|may lan)\b|\b(?:chua|nhi|ha)$|\b(?:muon|dinh|se|tinh (?:mua|an|chi|di|tieu)|du tinh|du dinh|sap (?:mua|di|chi|an|tra|dong)|ke hoach|muc tieu|toi da|duoi|it hon|nhieu hon|tiet kiem|de danh|han muc|ngan sach|neu|gia su|gia dinh|vuot)\b|\bcon (?:khoang |tam |hon )?\d/;
 /** "à", "hả", "ư" cuối câu là hỏi lại; "ạ" là lễ phép. Bỏ dấu thì không phân biệt được nên chỉ xét trên câu gốc. */
-const ASKING_TAIL = /(?:à|hả|ư|nhỉ)\s*[!.…]*$/iu;
+// Phải là một từ riêng: "mua nhà" kết thúc bằng chữ "à" nhưng không phải câu hỏi (QC 02/12 P0 #4)
+const ASKING_TAIL = /(?:^|\s)(?:à|hả|ư|nhỉ)\s*[!.…]*$/iu;
 
 /** So sánh hai mốc ("tháng trước 3tr, tháng này 4tr") là kể tình hình, không phải ghi chi. */
 const COMPARE = /\b(?:so voi|so sanh|chenh|thang truoc|tuan truoc|ky truoc)\b/;

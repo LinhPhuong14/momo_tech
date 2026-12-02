@@ -1,3 +1,5 @@
+import { buildFinanceContext } from '../chat/context';
+import { mealBudget } from '../chat/recommendReply';
 import { randomUUID } from 'node:crypto';
 import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
@@ -526,9 +528,9 @@ export function buildRouter(d: Deps): Router {
 
   // ───── Phân loại câu nói qua micro (ý định + món), cho các màn có nút nói ngoài chat ─────
   r.post('/voice/intent', auth, async (req, res) => {
-    const b = z.object({ text: z.string().trim().min(1).max(300) }).parse(req.body);
-    const v = await classifyVoice(d.llm, b.text);
-    const body: VoiceIntentResponse = { intent: v.intent, amount: v.amount, product: v.product, confident: v.confident, source: v.source };
+    const b = z.object({ text: z.string().trim().min(1).max(300), alternatives: z.array(z.string().trim().max(300)).max(5).optional() }).parse(req.body);
+    const v = await classifyVoice(d.llm, b.text, undefined, b.alternatives);
+    const body: VoiceIntentResponse = { intent: v.intent, amount: v.amount, product: v.product, confident: v.confident, source: v.source, text: v.text, fixes: v.fixes };
     res.json(body);
   });
 
@@ -874,6 +876,10 @@ export function buildRouter(d: Deps): Router {
       reason: q.budget < MIN_BUDGET ? 'budget_too_low' : intentType && rec.cards.length === 0 ? 'no_match' : null,
       vouchers: matchVouchers({ category: q.category as never, today: todayVN(), ...(q.budget > 0 ? { amount: q.budget } : {}) }),
     };
+    if (q.category === 'food') {
+      const ctx = await buildFinanceContext(d.repo, userIdOf(res));
+      out.meal_cap = mealBudget(ctx, ctx.categories.find((c) => c.key === 'food'));
+    }
     res.json(out);
   });
 
@@ -897,6 +903,8 @@ export function buildRouter(d: Deps): Router {
     pending_proposal_id: ProposalId.optional(),
     /** Câu đến từ micro: phân loại ý định trước khi định tuyến. */
     voice: z.boolean().optional(),
+    /** Các bản nghe khác của trình duyệt cho câu nói (n-best), tối đa 5. */
+    voice_alternatives: z.array(z.string().trim().max(500)).max(5).optional(),
   });
   const chatDeps = (req: express.Request) => ({
     repo: d.repo,
@@ -926,6 +934,7 @@ export function buildRouter(d: Deps): Router {
       const out = await handleChat(chatDeps(req), userIdOf(res), b.session_id, b.message, (e) => send(e.type, e), {
         pendingProposalId: b.pending_proposal_id,
         voice: b.voice,
+        voiceAlternatives: b.voice_alternatives,
       });
       const { debug, ...body } = out;
       send('done', req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
@@ -938,7 +947,7 @@ export function buildRouter(d: Deps): Router {
 
   r.post('/chat', auth, chatLimiter, async (req, res) => {
     const b = ChatBody.parse(req.body);
-    const out = await handleChat(chatDeps(req), userIdOf(res), b.session_id, b.message, undefined, { pendingProposalId: b.pending_proposal_id, voice: b.voice });
+    const out = await handleChat(chatDeps(req), userIdOf(res), b.session_id, b.message, undefined, { pendingProposalId: b.pending_proposal_id, voice: b.voice, voiceAlternatives: b.voice_alternatives });
     const { debug, ...body } = out;
     res.json(req.query.debug === '1' && d.cfg.CHAT_DEBUG ? { ...body, debug } : body);
   });
