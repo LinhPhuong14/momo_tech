@@ -1,4 +1,4 @@
-import { CHAT_MAX_TURNS, formatVND, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type MemoryChangeStatus, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
+import { CHAT_MAX_TURNS, formatVND, type BudgetAlert, type BudgetChangeStatus, type ChatResponse, type MemoryChangeStatus, type SplitDraft, type TxChangeEdit, type TxChangeStatus } from '@app/shared';
 import { AgentFailure, runAgent } from '../agent/agent';
 import { adviceFast, fastReply, routeMessage } from '../agent/router';
 import { availableTools } from '../agent/tools';
@@ -8,6 +8,8 @@ import { detectSimAsk, simReply } from './simReply';
 import { detectTimeAsk, timeReply } from './timeReply';
 import { isTodayStreakAsk, todayStreakReply } from './streakReply';
 import { classifyVoice, pickTranscript } from '../services/voiceIntent';
+import { isSplitStatusAsk, splitStatusReply, suggestedPeople } from '../services/splitPeople';
+import { splitView } from '../routes/splits';
 import type { AgentEvent } from '../agent/stream';
 import type { ExternalSources } from '../external';
 import type { Repo } from '../data/types';
@@ -231,6 +233,15 @@ function pendingLabel(sealed: SealedTx, ctx: FinanceContext): string {
   return description ? `khoản "${description}" ${formatVND(amount)}` : `khoản ${label} ${formatVND(amount)}`;
 }
 
+/** Bản nháp chia tiền còn chỗ "Người 2"…: gợi ý những người hay chia cùng gần đây (#14). */
+async function withSuggestedPeople(repo: ChatDeps['repo'], userId: string, draft: SplitDraft): Promise<SplitDraft> {
+  if (!draft.members.some((m) => /^Người \d+$/.test(m.name))) return draft;
+  const all = await repo.listSplits(userId);
+  const named = new Set(draft.members.map((m) => m.name.toLocaleLowerCase('vi')));
+  const people = suggestedPeople(all.map((x) => splitView(x.split, x.members)), 8).filter((n) => !named.has(n.toLocaleLowerCase('vi')));
+  return people.length > 0 ? { ...draft, suggested_people: people } : draft;
+}
+
 export interface ChatOptions {
   /** Mã đề xuất đang mở ở tin trả lời ngay trước (web gửi kèm): câu "đồng ý"/"thôi" sẽ xác nhận/huỷ nó. */
   pendingProposalId?: string;
@@ -336,6 +347,7 @@ export async function handleChat(
     const asksCoins = !isQuickReply(message) && COINS_ASK.test(normalizeVN(message)) && routeKind !== 'care';
     // "Làm sao để đạt streak hôm nay": số của chính hôm nay và một việc làm ngay (nút hỏi nhanh ở Thử thách tuần)
     const asksStreakToday = !isQuickReply(message) && routeKind !== 'care' && isTodayStreakAsk(message);
+    const asksSplitStatus = !isQuickReply(message) && routeKind !== 'care' && isSplitStatusAsk(message);
     const fast = isQuickReply(message) || asksCoins ? null : fastReply(message, session.history, ctx, { agent: useAgent });
     // "Nếu mua X thì sao" / "dự báo cuối tháng": tính bằng mô phỏng (simSummary), cả khi có hay không có LLM
     const simAsk = fast || asksCoins || isQuickReply(message) ? null : detectSimAsk(message);
@@ -406,6 +418,12 @@ export async function handleChat(
       const q = voice!.product?.match?.name ?? voice!.product?.text ?? message;
       const r = recommendationReply(ctx, { ...h, intent: 'recommendation_query', maxBudget: h.maxBudget ?? voice!.amount, source: 'heuristic' }, q);
       out = { reply: r.reply, intent: 'recommendation_query', recommendation_cards: r.cards.length > 0 ? r.cards : null, debug: { mode: 'fast', route: 'voice_search', usedLlm: voice!.source === 'llm' } };
+    } else if (asksSplitStatus) {
+      // "Ai chưa trả tiền lẩu?", "nhắc mọi người trả": trả lời từ các khoản chia đã lưu, kèm lời nhắc soạn sẵn (#14)
+      status('Đang xem các khoản chia tiền…');
+      const all = await deps.repo.listSplits(userId);
+      const r = splitStatusReply(all.map((x) => splitView(x.split, x.members)), message);
+      out = { reply: r.reply, intent: 'financial_query', recommendation_cards: null, debug: { mode: 'fast', route: 'split_status', usedLlm: false } };
     } else if (asksStreakToday) {
       status('Đang xem mức chi hôm nay…');
       const t = await todayStreakReply(deps.repo, userId, ctx);
@@ -479,7 +497,7 @@ export async function handleChat(
         intent: fast.intent,
         recommendation_cards: fast.cards,
         budget_change: fast.budgetChange ?? null,
-        split_draft: fast.splitDraft ?? null,
+        split_draft: fast.splitDraft ? await withSuggestedPeople(deps.repo, userId, fast.splitDraft) : null,
         debug: { mode: 'fast', route: fast.kind, usedLlm: false },
       };
     } else if (useAgent) {

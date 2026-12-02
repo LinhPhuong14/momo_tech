@@ -688,6 +688,24 @@ export interface SplitDraft {
   /** Những người trả lại cho người dùng (không gồm người dùng); chưa có tên thì "Người 2", "Người 3"… */
   members: { name: string; amount: number }[];
   own_share: number;
+  /** Người hay chia cùng gần đây (mới nhất, nhiều lần nhất trước) để chọn thay cho "Người 2"… (#14). */
+  suggested_people?: string[];
+}
+
+/** GET /api/splits/people: những người bạn hay chia tiền cùng (#14). */
+export interface SplitPerson {
+  name: string;
+  /** Số lần chia cùng. */
+  count: number;
+  /** Lần gần nhất (ISO). */
+  last_at: string;
+  /** Họ còn nợ bạn bao nhiêu, cộng mọi khoản chưa trả xong. */
+  owed: number;
+}
+export interface SplitPeopleResponse {
+  people: SplitPerson[];
+  /** Tên có thể là cùng một người ("Tùng", "Xuân Tùng", "tung"): web hỏi người dùng có gộp không. */
+  maybe_same: string[][];
 }
 
 // ───────── Ví ghi nhớ: điều người dùng nhờ trợ lý nhớ qua các phiên chat ─────────

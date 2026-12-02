@@ -11,6 +11,7 @@ import {
   type SplitMatchResult,
   type SplitMemberStatus,
   type SplitParseResponse,
+  type SplitPeopleResponse,
   type SplitReminder,
   type SplitReminderResponse,
   type SplitsResponse,
@@ -26,6 +27,7 @@ import { bankOf } from '../services/bankLink';
 import { MAX_RECEIPT_BYTES, RECEIPT_IMAGE } from '../services/capture';
 import { matchIncoming, type OpenDebt } from '../services/splitMatch';
 import { parseOrderText } from '../services/splitParse';
+import { splitPeople } from '../services/splitPeople';
 import { writeReminder } from '../llm/remind';
 
 /**
@@ -238,6 +240,13 @@ export function splitsRouter(d: SplitsDeps, auth: RequestHandler): Router {
     );
     const got = (await d.repo.getSplit(userId, split.id))!;
     res.status(201).json(splitView(got.split, got.members));
+  });
+
+  // Người hay chia cùng (#14): gợi ý tên khi tạo khoản chia, gần đây và nhiều lần nhất trước
+  r.get('/splits/people', auth, async (_req, res) => {
+    const all = await d.repo.listSplits(userIdOf(res));
+    const body: SplitPeopleResponse = splitPeople(all.map((x) => splitView(x.split, x.members)));
+    res.json(body);
   });
 
   r.get('/splits', auth, async (_req, res) => {
