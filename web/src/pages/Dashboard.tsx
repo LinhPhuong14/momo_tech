@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { formatVND, isFixedCost, MOOD_LABELS, type CategoryBudgetView, type DashboardResponse } from '@app/shared';
+import { formatVND, isFixedCost, MOOD_LABELS, type CategoryBudgetView, type DashboardResponse, type InsightsResponse } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
 import { dashboardHref, MONTHS_BACK, shiftMonth, viewMonthOf } from '../app/month';
@@ -8,7 +8,7 @@ import { Journey } from '../components/Journey';
 import { GroupCard } from '../components/GroupCard';
 import { FEATURES } from '../app/features';
 import { WrappedPromo } from '../components/WrappedPromo';
-import { InsightPanel } from '../components/InsightPanel';
+import { addDay, ddmm, InsightPanel, useInsightAction, useInsights } from '../components/InsightPanel';
 import { Icon } from '../components/Icon';
 import { NotificationBell } from '../components/Notifications';
 import { Flame } from '../components/StreakArt';
@@ -31,6 +31,8 @@ export function Dashboard() {
   const current = dash?.month ?? '';
   const month = current ? viewMonthOf(query.get('month'), current) : '';
   const isPast = month !== current;
+  const insights = useInsights();
+  const act = useInsightAction();
 
   // Tháng đã qua không đổi được nữa (thêm chi, tái phân bổ, sửa ngân sách đều chỉ cho tháng này) → giữ cache trong phiên.
   const [past, setPast] = useState<Record<string, DashboardResponse>>({});
@@ -69,6 +71,8 @@ export function Dashboard() {
   }
 
   const view = isPast ? (past[month] ?? null) : dash;
+  const tip = insights?.insight ?? null;
+  const bubble = tip?.text ?? mood.line;
   const go = (m: string) => navigate(dashboardHref(m, current), { replace: true });
   const name = user?.name ?? 'Bạn';
   const initials = name
@@ -90,8 +94,8 @@ export function Dashboard() {
             <p className="truncate text-[17px] font-semibold tracking-[-0.01em]">{name}</p>
             {/* Tài khoản demo: một chip nhỏ thay cho cả màn demo riêng (QC bắt bẻ 01/12, NT-002) */}
             {isDemoSession() && (
-              <Link href="/demo" className="-ml-1 mt-0.5 inline-flex min-h-[32px] items-center gap-1 rounded-full px-1 text-[12px] font-semibold text-primary hover:underline">
-                <span className="rounded-full bg-white px-2 py-0.5">Bản thử</span> Đổi tài khoản
+              <Link href="/demo" className="-ml-1 mt-0.5 inline-flex min-h-[32px] items-center gap-1 whitespace-nowrap rounded-full px-1 text-[12px] font-semibold text-primary hover:underline">
+                <span className="rounded-full bg-white px-2 py-0.5">Bản thử</span> Đổi
               </Link>
             )}
           </div>
@@ -106,7 +110,7 @@ export function Dashboard() {
           )}
           <NotificationBell />
           <Link href="/settings" aria-label="Cài đặt" className="press grid h-11 w-11 place-items-center rounded-full bg-white text-heading shadow-[0_6px_16px_-8px_rgba(165,0,100,0.35)] hover:bg-white/90">
-            <Icon name="settings" size={20} />
+            <Icon name="gear" size={20} />
           </Link>
         </div>
         <div data-tour="vi" className="relative mt-5 flex items-end gap-3">
@@ -115,9 +119,19 @@ export function Dashboard() {
           </span>
           <div className="relative mb-3 min-w-0 flex-1 rounded-[22px] rounded-bl-[8px] bg-white/90 px-4 py-3 text-heading shadow-[0_14px_30px_-18px_rgba(165,0,100,0.45)] backdrop-blur-sm">
             <p className="sr-only">Ví đang {MOOD_LABELS[mood.mood]}.</p>
-            <p key={mood.line} className="say-in text-[16px] font-semibold leading-snug" aria-live="polite">
-              {mood.line}
+            {/* Bong bóng nói đúng nhận định hôm nay (cùng nguồn với dự báo), không còn câu cảm xúc riêng lệch tông (QC UX 02/12, U2) */}
+            <p key={bubble} className="say-in num text-[16px] font-semibold leading-snug" aria-live="polite">
+              {bubble}
             </p>
+            {tip?.action && (
+              <button
+                type="button"
+                onClick={() => act(tip.action!)}
+                className="press mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-full bg-blush px-3.5 text-[14px] font-bold text-primary hover:bg-primary hover:text-white"
+              >
+                {tip.action.label} <Icon name="arrow-right" size={14} />
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -126,7 +140,7 @@ export function Dashboard() {
         <div data-tour="summary" className="rise-in rounded-panel bg-white p-5 shadow-panel">
           <MonthSwitch month={month} current={current} onChange={go} payday={dash.period?.payday} />
           {view ? (
-            <Summary view={view} isPast={isPast} onBack={() => go(current)} />
+            <Summary view={view} isPast={isPast} onBack={() => go(current)} insights={isPast ? null : insights} />
           ) : (
             <div className="py-6 text-center" aria-busy={!pastError}>
               {pastError ? (
@@ -145,11 +159,9 @@ export function Dashboard() {
         </div>
       </section>
 
-      {!isPast && <Journey />}
-      {!isPast && <InsightPanel />}
-
-      {!isPast && <WrappedPromo />}
-      {!isPast && FEATURES.groupStreak && <GroupCard className="mx-4 mt-5" />}
+      {/* Thứ tự theo QC UX 02/12 (U1): thẻ tổng, dự báo, tiện ích, các mục chi, hành trình, tổng kết tháng */}
+      {!isPast && <InsightPanel data={insights} />}
+      {!isPast && <Tools />}
 
       {view && view.categories.length > 0 && (
         <section className="mt-5 px-4" aria-labelledby="cats-h">
@@ -180,7 +192,62 @@ export function Dashboard() {
           </div>
         </section>
       )}
+
+      {!isPast && <Journey />}
+      {!isPast && <WrappedPromo />}
+      {!isPast && FEATURES.groupStreak && <GroupCard className="mx-4 mt-5" />}
     </div>
+  );
+}
+
+/**
+ * Tiện ích (QC UX 02/12, U3): các tính năng chính trước đây nằm sâu trong Cài đặt. Trợ lý, Mô phỏng, Thử thách đã có ở
+ * thanh dưới nên không lặp lại ở đây.
+ */
+function Tools() {
+  const { openBudget } = useApp();
+  const items: { icon: string; label: string; tone: string; href?: string; onClick?: () => void }[] = [
+    { icon: 'settings', label: 'Ngân sách', tone: 'bg-blush text-primary', onClick: openBudget },
+    { icon: 'receipt', label: 'Lịch sử chi', tone: 'bg-well text-heading', href: '/transactions' },
+    { icon: 'tag', label: 'Gợi ý chi tiêu', tone: 'bg-goldsoft text-goldink', href: '/suggestions' },
+    { icon: 'transfer', label: 'Chuyển tiền', tone: 'bg-mintsoft text-mintink', href: '/transfer' },
+    { icon: 'users', label: 'Chia tiền', tone: 'bg-blush text-primary', href: '/splits' },
+    { icon: 'bank', label: 'Ngân hàng', tone: 'bg-goldsoft text-goldink', href: '/banks' },
+    { icon: 'star', label: 'Tháng sau', tone: 'bg-mintsoft text-mintink', href: '/budget/setup?next=1' },
+    { icon: 'upload', label: 'Nhập file', tone: 'bg-well text-heading', href: '/settings?csv=1' },
+  ];
+  return (
+    <section className="mt-5 px-4" aria-labelledby="tools-h">
+      <h2 id="tools-h" className="px-1 text-[17px] font-bold">
+        Tiện ích
+      </h2>
+      <ul className="mt-2 grid grid-cols-4 gap-y-1 rounded-panel bg-white p-2 shadow-panel">
+        {items.map((t) => {
+          const body = (
+            <>
+              <span className={`grid h-11 w-11 place-items-center rounded-full ${t.tone}`}>
+                <Icon name={t.icon} size={20} />
+              </span>
+              <span className="text-[12.5px] font-semibold leading-tight text-heading">{t.label}</span>
+            </>
+          );
+          const cls = 'press flex min-h-[76px] w-full flex-col items-center justify-start gap-1.5 rounded-well px-0.5 py-2 text-center hover:bg-well';
+          return (
+            <li key={t.label}>
+              {t.href ? (
+                <Link href={t.href} className={cls}>
+                  {body}
+                </Link>
+              ) : (
+                <button type="button" onClick={t.onClick} className={cls}>
+                  {body}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -231,7 +298,7 @@ export function periodLabel(month: string, payday = 1): string {
   return `Tháng ${f(start)} – ${f(end)}`;
 }
 
-function Summary({ view, isPast, onBack }: { view: DashboardResponse; isPast: boolean; onBack: () => void }) {
+function Summary({ view, isPast, onBack, insights }: { view: DashboardResponse; isPast: boolean; onBack: () => void; insights: InsightsResponse | null }) {
   const { openBudget } = useApp();
   const noBudget = view.categories.every((c) => c.limit === null);
   const left = view.totalLimit - view.totalSpent;
@@ -282,28 +349,22 @@ function Summary({ view, isPast, onBack }: { view: DashboardResponse; isPast: bo
       {isPast ? (
         <BackToNow onClick={onBack} />
       ) : (
-        // Một hàng ba lối tắt gọn thay cho bốn nút viên thuốc; thêm chi tiêu đã có nút + ở giữa thanh dưới.
-        // Icon trên, nhãn dưới: chữ phóng to 200% chỉ làm nhãn xuống dòng, không đẩy nút ra khỏi màn (QC 20 kịch bản, S4).
-        // Trợ lý đã có ở thanh dưới nên bỏ lối tắt trùng; "Ngân sách" mở bảng sửa tại chỗ như bước Chốt ngân sách (Linh 02/12).
-        <nav aria-label="Lối tắt" className="mt-4 grid grid-cols-2 gap-1 border-t border-line pt-2">
-          <Shortcut icon="tag" label="Gợi ý chi tiêu" tone="text-goldink" onClick={() => navigate('/suggestions')} />
-          <Shortcut icon="settings" label="Ngân sách" tone="text-primary" onClick={openBudget} />
-        </nav>
+        // Mức mỗi ngày do API tính (cùng số với trợ lý); lối tắt cũ chuyển xuống hàng Tiện ích (QC UX 02/12, U1/U3)
+        insights?.perDayLeft != null && (
+          <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-line pt-3">
+            <p className="text-[13px] font-semibold text-body">
+              {insights.period.daysLeft <= 1 ? 'Hôm nay còn chi được' : 'Mỗi ngày còn chi được'}
+              <span className="block text-[12px] font-normal">
+                {insights.period.daysLeft <= 1
+                  ? `Ngày cuối tháng ngân sách, tháng mới từ ${ddmm(addDay(insights.period.end))}`
+                  : `${insights.period.daysLeft} ngày nữa hết tháng, không tính hóa đơn`}
+              </span>
+            </p>
+            <p className="num text-[22px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(insights.perDayLeft)}</p>
+          </div>
+        )
       )}
     </>
-  );
-}
-
-function Shortcut({ icon, label, tone, onClick }: { icon: string; label: string; tone: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="press flex min-h-[60px] min-w-0 flex-col items-center justify-center gap-1 rounded-well px-1 py-2 text-center transition-colors hover:bg-well"
-    >
-      <Icon name={icon} size={20} className={tone} />
-      <span className="text-[12.5px] font-semibold leading-tight text-heading">{label}</span>
-    </button>
   );
 }
 

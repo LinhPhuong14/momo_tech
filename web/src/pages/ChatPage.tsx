@@ -75,6 +75,8 @@ interface Msg {
 
 const isOpen = (m: Msg) => !!m.proposal && (m.proposalState === 'pending' || m.proposalState === 'applying');
 const isTxOpen = (m: Msg) => !!m.tx && (m.txState === 'pending' || m.txState === 'applying');
+/** Câu nói kiểu "sửa thành 40k" khi thẻ đang chờ: thẻ mới thay thẻ cũ tại chỗ, thẻ cũ không hiện nữa (QC trợ lý 02/12, P0 #7). */
+const TX_REPLACED = 'Đã thay bằng thẻ mới bên dưới';
 const isMemoOpen = (m: Msg) => !!m.memo && (m.memoState === 'pending' || m.memoState === 'applying');
 
 /** Cập nhật các thẻ đề xuất theo câu trả lời mới: đã xác nhận/huỷ bằng lời, hoặc bị thay bằng đề xuất mới. */
@@ -93,7 +95,7 @@ function settleProposals(ms: Msg[], r: ChatResponse): Msg[] {
     }
     if (isTxOpen(m)) {
       if (tx && m.tx!.id === tx.proposal_id) m = { ...m, txState: tx.status, txNote: tx.status === 'expired' ? r.reply : null, txAlerts: tx.alerts, txUndo: tx.undo_id ?? null };
-      else if (r.tx_change && m.tx!.id !== r.tx_change.id) m = { ...m, txState: 'expired', txNote: 'Đã thay bằng thẻ mới bên dưới' };
+      else if (r.tx_change && m.tx!.id !== r.tx_change.id) m = { ...m, txState: 'expired', txNote: TX_REPLACED };
     }
     return m;
   });
@@ -463,7 +465,7 @@ export function ChatPage({ send, mood = 'calm', embedded = false, onBudgetChange
     ) : null;
 
   const txCard = (m: Msg) =>
-    m.tx ? (
+    m.tx && !(m.txState === 'expired' && m.txNote === TX_REPLACED) ? (
       <TxChangeCard
         proposal={m.tx}
         state={m.txState ?? 'pending'}

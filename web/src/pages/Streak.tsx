@@ -70,21 +70,17 @@ export function Streak() {
               <TodayShopping plan={week.plan} />
             </section>
           )}
-          <Link href="/reports" className="press flex min-h-[56px] items-center gap-3 rounded-panel bg-white px-5 py-3 shadow-panel">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blush text-primary">
-              <Icon name="calendar" size={20} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold text-heading">Báo cáo từng ngày</span>
-              <span className="block text-[13px] text-body">Mỗi ngày đã qua: giữ được mức hay không</span>
-            </span>
-            <Icon name="chevron-right" size={18} className="text-body" />
-          </Link>
           {FEATURES.groupStreak && <GroupCard invite />}
           <section className="scroll-mt-4 rounded-panel bg-white p-5 shadow-panel" aria-labelledby="heat-h">
-            <h2 id="heat-h" className="text-[15px] font-bold">
-              30 ngày gần nhất
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="heat-h" className="text-[15px] font-bold">
+                30 ngày gần nhất
+              </h2>
+              {/* Gộp lối vào báo cáo từng ngày vào lịch 30 ngày, không còn thẻ riêng (QC UX 02/12, U6) */}
+              <Link href="/reports" className="-mr-2 inline-flex min-h-[44px] items-center gap-0.5 rounded-full px-2 text-[14px] font-semibold text-primary hover:bg-blush">
+                Báo cáo từng ngày <Icon name="chevron-right" size={16} />
+              </Link>
+            </div>
             {history && <p className="mt-0.5 text-[13px] text-body">Chạm vào một ngày để xem các khoản đã chi.</p>}
             {history ? (
               <>
@@ -115,14 +111,18 @@ function Hero({ streak, mood }: { streak: StreakResponse; mood: Parameters<typeo
     <section className="band rise-in relative overflow-hidden rounded-panel p-5 text-center text-white shadow-lift">
       <div className="relative flex flex-col items-center">
         <span className="vi-halo">
-          <Vi mood={mood} size={104} />
+          <Vi mood={mood} size={80} />
         </span>
         <p className="num mt-2 flex items-center justify-center gap-2 text-balance text-[28px] font-extrabold leading-tight tracking-[-0.03em]" aria-live="polite">
           {n > 0 && <Flame size={34} />}
           <span className="sr-only">{n > 0 ? `Chuỗi ${n} ngày!` : zeroTitle}</span>
           <span aria-hidden>{n > 0 ? `Chuỗi ${shown} ngày!` : zeroTitle}</span>
         </p>
-        {n > 0 && streak.today_status === 'on_track' && <p className="mt-1 text-[14px] font-semibold text-white/90">Tính cả hôm nay, nếu giữ trong mức tới hết ngày.</p>}
+        {/* Số quan trọng nhất của màn: hôm nay còn chi được bao nhiêu, ở ngay đầu trang (QC UX 02/12, U6) */}
+        {goal !== null && !over && streak.today_spent <= goal && (
+          <p className="num mt-2 rounded-full bg-white/15 px-3.5 py-1.5 text-[15px] font-bold text-white">Hôm nay còn chi được {formatVND(goal - streak.today_spent)}</p>
+        )}
+        {n > 0 && streak.today_status === 'on_track' && <p className="mt-1.5 text-[13px] font-semibold text-white/85">Giữ trong mức tới hết ngày là chuỗi được tính cả hôm nay.</p>}
         {over && <p className="num mt-1 text-[15px] font-semibold text-white/90">Mai mình bắt đầu lại chuỗi ngày nhé.</p>}
         {/* Chưa có mục tiêu ngày thì chưa có chuỗi để đếm tới mốc */}
         {next && streak.daily_goal !== null && <NextMilestone n={n} next={next} prev={prev} />}

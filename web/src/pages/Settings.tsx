@@ -10,7 +10,7 @@ import { PageHeader } from '../components/PageHeader';
 import { SheetFrame } from '../components/Sheets';
 import { queueTour } from '../components/Tour';
 import { periodLabel } from './Dashboard';
-import { Link, navigate } from '../router';
+import { Link, navigate, useLocation } from '../router';
 import { getSession } from '../session';
 
 /**
@@ -31,6 +31,15 @@ export function Settings() {
 
   const [paid, setPaid] = useState(false);
   const [memory, setMemory] = useState(false);
+  // Lối "Nhập file" ở hàng Tiện ích trên Tổng quan mở thẳng bảng nhập
+  const { query } = useLocation();
+  const wantCsv = query.get('csv') === '1';
+  useEffect(() => {
+    if (!wantCsv) return;
+    navigate('/settings', { replace: true });
+    void openCsv();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantCsv]);
   const openCsv = async () => {
     setCsv({ budget: null, error: null });
     try {
@@ -84,7 +93,7 @@ export function Settings() {
           </span>
         </Link>
 
-        <Group title="Ngân sách và chi tiêu">
+        <Group title="Thiết lập ngân sách">
           <Item onClick={openBudget} icon="settings" label="Ngân sách tháng này" hint={dash ? `${periodLabel(dash.month, dash.period?.payday)} · ${formatVND(dash.totalLimit)}` : undefined} />
           <PaydayItem
             payday={dash?.period?.payday ?? 1}
@@ -98,10 +107,6 @@ export function Settings() {
               }
             }}
           />
-          <Item icon="gift" tone="gold" label="Mình vừa nhận lương" hint="Bắt đầu tháng ngân sách mới từ hôm nay" onClick={() => setPaid(true)} />
-          <Item href="/budget/setup?next=1" icon="star" tone="mint" label="Gợi ý ngân sách tháng sau" hint="Dựa trên số tiền bạn đã chi" />
-          <Item href="/transactions" icon="receipt" tone="neutral" label="Lịch sử giao dịch" hint="Xem, sửa hoặc xoá khoản chi" />
-          <Item onClick={() => void openCsv()} icon="upload" tone="neutral" label="Nhập khoản chi từ file Excel (.csv)" hint="Xem trước rồi mới nhập, có file mẫu" />
           <Item
             href="/streak"
             icon="flame"
@@ -111,13 +116,21 @@ export function Settings() {
           />
         </Group>
 
-        <Group title="Tài khoản ngân hàng">
-          <Item href="/banks" icon="bank" tone="gold" label="Liên kết ngân hàng" hint="Bản thử: xem số dư các tài khoản bạn thêm vào" />
-          <Item href="/transfer" icon="transfer" tone="mint" label="Chuyển tiền (mô phỏng)" hint="Ví tự gợi ý mục chi (ăn uống, di chuyển...) cho mỗi khoản chuyển" />
-          <Item href="/splits" icon="users" tone="blush" label="Chia tiền nhóm" hint="Đọc tin nhắn chốt đơn, tạo QR trả nợ, tự đánh dấu khi tiền về" />
-        </Group>
+        {/* Hành động, không phải dòng điều hướng: nút riêng, bấm vào hỏi lại trước khi bắt đầu tháng mới (QC UX 02/12, U4) */}
+        <button
+          type="button"
+          onClick={() => setPaid(true)}
+          className="press flex min-h-[56px] w-full items-center gap-3 rounded-panel border border-gold/60 bg-goldsoft/60 px-4 py-3 text-left hover:bg-goldsoft"
+        >
+          <Icon name="gift" size={22} className="shrink-0 text-goldink" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold text-heading">Mình vừa nhận lương</span>
+            <span className="block text-[13px] leading-snug text-body">Bắt đầu tháng ngân sách mới từ hôm nay. Ví sẽ hỏi lại trước khi đổi.</span>
+          </span>
+        </button>
 
-        <Group title="Trợ giúp">
+
+        <Group title="Trợ lý và hướng dẫn">
           <Item
             onClick={() => {
               queueTour();

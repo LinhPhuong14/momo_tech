@@ -19,6 +19,43 @@ export function Journey() {
     { n: 4, icon: 'edit', title: 'Ghi chép chi tiêu', onClick: openAdd },
   ];
   const current = steps.find((s) => !s.done)?.n;
+  // Đã đặt ngân sách thì hành trình chỉ còn là lối tắt: một hàng viên thuốc gọn ở cuối trang (QC UX 02/12, U1)
+  if (hasBudget) {
+    return (
+      <section className="mt-5" aria-labelledby="journey-h">
+        <h2 id="journey-h" className="px-5 text-[15px] font-bold">
+          Hành trình của bạn
+        </h2>
+        <ol className="scroll-fade-x no-scrollbar mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
+          {steps.map((s) => {
+            const cls = 'press inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full bg-white py-1.5 pl-1.5 pr-3.5 text-[14px] font-semibold text-heading shadow-panel hover:bg-blush';
+            const body = (
+              <>
+                <span className={`grid h-8 w-8 place-items-center rounded-full ${s.done ? 'bg-success/[0.12] text-successink' : 'bg-blush text-primary'}`}>
+                  <Icon name={s.done ? 'check' : s.icon} size={16} duo={false} />
+                </span>
+                {s.title}
+                {s.done && <span className="sr-only">, đã xong</span>}
+              </>
+            );
+            return (
+              <li key={s.n}>
+                {s.href ? (
+                  <Link href={s.href} className={cls}>
+                    {body}
+                  </Link>
+                ) : (
+                  <button type="button" onClick={s.onClick} className={cls}>
+                    {body}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    );
+  }
   return (
     <section className="mt-5" aria-labelledby="journey-h">
       <h2 id="journey-h" className="px-5 text-[15px] font-bold">

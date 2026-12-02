@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { formatShortVND, formatVND, type CategoryBudgetView, type CategoryKey, type SuggestionsResponse } from '@app/shared';
 import { api } from '../api';
 import { useApp } from '../app/AppContext';
@@ -48,6 +48,8 @@ export function Suggestions() {
         {options.length > 1 && <CategoryChips options={options} active={key} />}
         {cat?.limit === null && asked === null ? (
           <NoBudget label={cat.label} />
+        ) : key === 'food' && asked === null ? (
+          <FoodSuggestions label={cat?.label ?? 'Ăn uống'} remaining={budget} daysLeft={dash.period?.daysLeft ?? null} />
         ) : (
           <SuggestionsFor key={`${key}|${budget}`} category={key} label={cat?.label ?? key} budget={budget} />
         )}
@@ -83,7 +85,7 @@ function CategoryChips({ options, active }: { options: CategoryBudgetView[]; act
   );
 }
 
-function SuggestionsFor({ category, label, budget }: { category: CategoryKey; label: string; budget: number }) {
+function SuggestionsFor({ category, label, budget, head: headText }: { category: CategoryKey; label: string; budget: number; head?: ReactNode }) {
   const [data, setData] = useState<SuggestionsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -98,7 +100,7 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
     void load();
   }, [load]);
 
-  const head = (
+  const head = headText ?? (
     <p className="num flex items-baseline justify-between gap-2 rounded-well border border-line bg-white px-4 py-3 text-[14px] font-semibold text-body shadow-panel">
       Ngân sách còn lại: <span className="text-[20px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(budget)}</span>
     </p>
@@ -137,9 +139,12 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
     return (
       <>
         {head}
-        <p className="mb-3 mt-3 text-[15px] font-semibold text-heading">
-          Với {formatVND(budget)} cho {label}, đây là một số gợi ý phù hợp:
-        </p>
+        {!headText && (
+          <p className="mb-3 mt-3 text-[15px] font-semibold text-heading">
+            Với {formatVND(budget)} cho {label}, đây là một số gợi ý phù hợp:
+          </p>
+        )}
+        {headText && <div className="h-3" />}
         <RecGrid cards={data.cards} />
         <VoucherList vouchers={data.vouchers ?? []} />
         {/* Dữ liệu tuyển là mẫu (recommendations.json, verified:false): ghi rõ nhãn theo DESIGN.md */}
@@ -173,6 +178,55 @@ function SuggestionsFor({ category, label, budget }: { category: CategoryKey; la
       <VoucherList vouchers={data.vouchers ?? []} />
     </>
   );
+}
+
+/**
+ * Ăn uống: gợi ý theo mức một bữa thay vì cả phần còn lại (QC UX 02/12, U5: còn 240.000đ cho 13 ngày mà gợi ý pizza
+ * 240.000đ). Mức một bữa lấy từ meal_cap của API, cùng cách tính với câu trả lời trong chat; người dùng chọn được mức khác.
+ */
+function FoodSuggestions({ label, remaining, daysLeft }: { label: string; remaining: number; daysLeft: number | null }) {
+  const [cap, setCap] = useState<number | null | undefined>(undefined);
+  const [pick, setPick] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api.suggestions('food', remaining).then(
+      (r) => alive && setCap(r.meal_cap ?? null),
+      () => alive && setCap(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [remaining]);
+  if (cap === undefined) return <LoadState error={null} onRetry={() => undefined} what="gợi ý" />;
+  // Bỏ mức cố định quá sát mức một bữa (vd 50.000đ cạnh 51.000đ)
+  const levels = [...(cap ? [cap] : []), ...[30_000, 50_000, 100_000].filter((v) => !cap || Math.abs(v - cap) >= 10_000)].filter((v) => v <= remaining).sort((a, b) => a - b);
+  const budget = pick ?? cap ?? remaining;
+  const head = (
+    <div className="rounded-panel bg-white p-4 shadow-panel">
+      <p className="num text-[15px] font-semibold leading-snug text-heading">
+        {label} còn <span className="font-extrabold">{formatVND(remaining)}</span>
+        {daysLeft ? ` cho ${daysLeft} ngày` : ''}.{' '}
+        {budget < remaining ? `Đây là món dưới ${formatVND(budget)} cho một bữa:` : 'Đây là gợi ý vừa phần còn lại:'}
+      </p>
+      {levels.length > 1 && (
+        <div role="radiogroup" aria-label="Mức cho một bữa" className="mt-3 flex flex-wrap gap-2">
+          {levels.map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={budget === v}
+              onClick={() => setPick(v)}
+              className={`num min-h-[44px] rounded-full px-3.5 text-[14px] font-semibold transition-colors ${budget === v ? 'bg-primary text-white' : 'bg-well text-heading hover:bg-blush hover:text-primary'}`}
+            >
+              {v === cap ? `Một bữa ${formatVND(v)}` : formatVND(v)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  return <SuggestionsFor key={budget} category="food" label={label} budget={budget} head={head} />;
 }
 
 function NoBudget({ label }: { label: string }) {

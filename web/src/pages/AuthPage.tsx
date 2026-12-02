@@ -122,8 +122,8 @@ export function AuthPage() {
           <Icon name="arrow-left" size={16} /> Giới thiệu
         </Link>
 
-        <div className="mt-5 flex flex-col items-center text-center">
-          <Vi mood={Object.values(errors).some(Boolean) ? 'worried' : 'calm'} size={88} />
+        <div className={`flex flex-col items-center text-center ${isRegister ? 'mt-5' : 'mt-2'}`}>
+          <Vi mood={Object.values(errors).some(Boolean) ? 'worried' : 'calm'} size={isRegister ? 88 : 64} />
           <h1 className="mt-3 text-[26px] font-bold leading-tight tracking-[-0.03em]">{isRegister ? 'Tạo tài khoản' : `Đăng nhập ${APP_NAME}`}</h1>
           <p className="mt-1.5 max-w-[34ch] text-[15px] leading-[1.6] text-body">
             {isRegister ? 'Chưa tới một phút, rồi mình cùng đặt ngân sách tháng này.' : 'Ví đang giữ sổ chi tiêu tháng này của bạn.'}
@@ -139,7 +139,44 @@ export function AuthPage() {
           </p>
         )}
 
-        <div role="tablist" aria-label="Chọn cách vào" className="mt-6 grid grid-cols-2 gap-1 rounded-[14px] border border-line bg-white p-1 shadow-panel">
+        {/* Đăng nhập: hai tài khoản bản thử lên trước form, giám khảo vào được ngay (QC UX 02/12, U9) */}
+        {!isRegister && (
+          <>
+        <section aria-labelledby="demo-h" className="mt-5">
+              <h2 id="demo-h" className="text-[15px] font-bold text-heading">
+                Thử ngay bằng tài khoản bản thử
+              </h2>
+              <ul className="mt-2 space-y-2">
+                {(Object.keys(DEMO_USERS) as DemoAccount[]).map((a) => (
+                  <li key={a}>
+                    <button
+                      onClick={() => void pickDemo(a)}
+                      disabled={busy !== null}
+                      className="flex min-h-[56px] w-full items-center gap-3 rounded-well border border-line bg-white px-3 py-2 text-left transition-colors enabled:hover:border-primary/40 disabled:opacity-60"
+                    >
+                      <Vi mood={a === 'demo2' ? 'celebrate' : 'worried'} size={40} labelled={false} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-bold text-heading">{DEMO_USERS[a].name}</span>
+                        <span className="block text-[13px] font-semibold text-primary">{busy === a ? 'Đang mở sổ…' : DEMO_USERS[a].scene}</span>
+                      </span>
+                      <Icon name="arrow-right" size={18} className="text-body" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-center text-[13px] leading-[1.5] text-body">
+                Hoặc đăng nhập bằng <span className="font-semibold text-heading">demo1@test.com</span> / <span className="font-semibold text-heading">demo2@test.com</span>, mật khẩu{' '}
+                <span className="font-semibold text-heading">demo123</span>. Mỗi lần vào là một bản sao dữ liệu riêng.
+              </p>
+            </section>
+        <div className="mt-6 flex items-center gap-3">
+              <span className="h-px flex-1 bg-line" aria-hidden />
+              <p className="text-[13px] font-semibold text-body">hoặc dùng tài khoản của bạn</p>
+              <span className="h-px flex-1 bg-line" aria-hidden />
+            </div>
+          </>
+        )}
+        <div role="tablist" aria-label="Chọn cách vào" className="mt-3 grid grid-cols-2 gap-1 rounded-[14px] border border-line bg-white p-1 shadow-panel">
           {(['login', 'register'] as const).map((m) => (
             <button
               key={m}
@@ -200,37 +237,42 @@ export function AuthPage() {
           </button>
         </form>
 
+        {isRegister && (
+          <>
         <section aria-labelledby="demo-h" className="mt-8">
-          <div className="flex items-center gap-3">
-            <span className="h-px flex-1 bg-line" aria-hidden />
-            <h2 id="demo-h" className="text-[13px] font-semibold text-body">
-              hoặc dùng tài khoản bản thử
-            </h2>
-            <span className="h-px flex-1 bg-line" aria-hidden />
-          </div>
-          <ul className="mt-3 space-y-2">
-            {(Object.keys(DEMO_USERS) as DemoAccount[]).map((a) => (
-              <li key={a}>
-                <button
-                  onClick={() => void pickDemo(a)}
-                  disabled={busy !== null}
-                  className="flex min-h-[56px] w-full items-center gap-3 rounded-well border border-line bg-white px-3 py-2 text-left transition-colors enabled:hover:border-primary/40 disabled:opacity-60"
-                >
-                  <Vi mood={a === 'demo2' ? 'celebrate' : 'worried'} size={40} labelled={false} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-bold text-heading">{DEMO_USERS[a].name}</span>
-                    <span className="block text-[13px] font-semibold text-primary">{busy === a ? 'Đang mở sổ…' : DEMO_USERS[a].scene}</span>
-                  </span>
-                  <Icon name="arrow-right" size={18} className="text-body" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-center text-[13px] leading-[1.5] text-body">
-            Hoặc đăng nhập bằng <span className="font-semibold text-heading">demo1@test.com</span> / <span className="font-semibold text-heading">demo2@test.com</span>, mật khẩu{' '}
-            <span className="font-semibold text-heading">demo123</span>. Mỗi lần vào là một bản sao dữ liệu riêng.
-          </p>
-        </section>
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1 bg-line" aria-hidden />
+                <h2 id="demo-h" className="text-[13px] font-semibold text-body">
+                  hoặc dùng tài khoản bản thử
+                </h2>
+                <span className="h-px flex-1 bg-line" aria-hidden />
+              </div>
+              <ul className="mt-3 space-y-2">
+                {(Object.keys(DEMO_USERS) as DemoAccount[]).map((a) => (
+                  <li key={a}>
+                    <button
+                      onClick={() => void pickDemo(a)}
+                      disabled={busy !== null}
+                      className="flex min-h-[56px] w-full items-center gap-3 rounded-well border border-line bg-white px-3 py-2 text-left transition-colors enabled:hover:border-primary/40 disabled:opacity-60"
+                    >
+                      <Vi mood={a === 'demo2' ? 'celebrate' : 'worried'} size={40} labelled={false} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-bold text-heading">{DEMO_USERS[a].name}</span>
+                        <span className="block text-[13px] font-semibold text-primary">{busy === a ? 'Đang mở sổ…' : DEMO_USERS[a].scene}</span>
+                      </span>
+                      <Icon name="arrow-right" size={18} className="text-body" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-center text-[13px] leading-[1.5] text-body">
+                Hoặc đăng nhập bằng <span className="font-semibold text-heading">demo1@test.com</span> / <span className="font-semibold text-heading">demo2@test.com</span>, mật khẩu{' '}
+                <span className="font-semibold text-heading">demo123</span>. Mỗi lần vào là một bản sao dữ liệu riêng.
+              </p>
+            </section>
+          </>
+        )}
+
       </div>
     </DeviceStage>
   );

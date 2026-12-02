@@ -383,6 +383,7 @@ export function Simulate() {
       ((base.categories.find((x) => x.key === a.key)?.projected ?? 0) - (base.categories.find((x) => x.key === a.key)?.spent ?? 0)),
   )[0];
   const scaled = (k: string, f: number) => (s: Scen) => ({ ...s, catScale: { ...s.catScale, [k]: Math.max(0, Math.round((s.catScale[k] ?? 1) * f * 100) / 100) } });
+  const fresh = !msgs.some((m) => m.role === 'user');
   const quick: { label: string; run: () => void }[] = [
     { label: 'Mỗi ngày nên chi bao nhiêu?', run: () => allowance('Mỗi ngày nên chi bao nhiêu?') },
     ...(top && futureDays > 0
@@ -640,22 +641,37 @@ export function Simulate() {
             </li>
           )}
         </ul>
+        {/* Chưa thử gì: gợi ý nằm ngay dưới câu mở đầu, lưới 2 cột, thay vì một hàng sát đáy chỉ thấy 2 nút (QC UX 02/12, U8) */}
+        {fresh && (
+          <div className="mt-3 grid grid-cols-2 gap-2 pl-9" role="group" aria-label="Gợi ý nhanh">
+            {quick.map((q) => (
+              <button
+                key={q.label}
+                onClick={q.run}
+                disabled={asking}
+                className="press min-h-[48px] rounded-well border border-line bg-white px-3 py-2 text-left text-[13.5px] font-semibold leading-snug text-heading shadow-panel hover:border-primary/40 hover:text-primary disabled:opacity-50"
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Gợi ý nhanh + ô nhắn */}
       <div className="shrink-0 border-t border-line bg-canvas px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
-        <div className="scroll-fade-x no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-2" role="group" aria-label="Gợi ý nhanh">
+        {!fresh && <div className="scroll-fade-x no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-2" role="group" aria-label="Gợi ý nhanh">
           {quick.map((q) => (
             <button
               key={q.label}
               onClick={q.run}
               disabled={asking}
-              className="min-h-[36px] shrink-0 rounded-full border border-line bg-white px-3 text-[13px] font-semibold text-heading hover:border-primary/40 hover:text-primary disabled:opacity-50"
+              className="min-h-[44px] shrink-0 rounded-full border border-line bg-white px-3 text-[13px] font-semibold text-heading hover:border-primary/40 hover:text-primary disabled:opacity-50"
             >
               {q.label}
             </button>
           ))}
-        </div>
+        </div>}
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => {

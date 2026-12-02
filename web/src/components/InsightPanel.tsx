@@ -15,10 +15,10 @@ export const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
  * hết kỳ, cảnh báo tiêu nhanh đầu kỳ và dự báo từng danh mục. Mọi số do API tính; tải lại khi dashboard đổi.
  * Thẻ phụ: lỗi thì ẩn, không chặn Tổng quan.
  */
-export function InsightPanel() {
-  const { dash, openAdd, openBudget } = useApp();
+/** Nhận định của kỳ hiện tại, tải lại khi Tổng quan đổi. Dùng chung cho bong bóng Ví, thẻ tổng và thẻ dự báo. */
+export function useInsights(): InsightsResponse | null {
+  const { dash } = useApp();
   const [data, setData] = useState<InsightsResponse | null>(null);
-
   useEffect(() => {
     let alive = true;
     api
@@ -29,66 +29,47 @@ export function InsightPanel() {
       alive = false;
     };
   }, [dash]);
+  return data;
+}
 
-  if (!data || data.perDayLeft === null) return null;
-  const { period, insight, pace, forecast } = data;
-  const act = (a: NonNullable<DailyInsight['action']>) => {
+/** Nút hành động đi kèm nhận định. */
+export function useInsightAction() {
+  const { openAdd, openBudget } = useApp();
+  return (a: NonNullable<DailyInsight['action']>) => {
     if (a.kind === 'simulate') openAdd();
     else if (a.kind === 'reallocate' && a.category) navigate(reallocationHref(a.category));
     else if (a.kind === 'transactions') navigate('/transactions');
     else openBudget();
   };
+}
+
+/**
+ * Thẻ dự báo dưới thẻ tổng (QC UX 02/12, U1/U2): nhận định hôm nay đã lên bong bóng Ví, mức mỗi ngày đã lên thẻ tổng,
+ * nên thẻ này chỉ giữ nhắc chia tiền, cảnh báo tiêu nhanh và các mục sắp hết. Không có gì để nói thì ẩn.
+ */
+export function InsightPanel({ data }: { data: InsightsResponse | null }) {
+  if (!data || data.perDayLeft === null) return null;
+  const { period, pace, forecast } = data;
   const risky = forecast.filter((f) => f.overBy > 0 || f.date90 !== null).slice(0, 3);
   const nearEnd = period.daysLeft <= 7;
+  if (!pace && risky.length === 0 && !nearEnd) return <SplitReminderBanner />;
 
   return (
     <section className="mt-5 px-4" aria-labelledby="insight-h">
       <div className="rise-in rounded-panel bg-white p-4 shadow-panel" style={{ '--i': 1 } as CSSProperties}>
-        <h2 id="insight-h" className="sr-only">
-          Nhận định hôm nay
+        <h2 id="insight-h" className="text-[15px] font-bold">
+          Dự báo cuối tháng
         </h2>
-        {insight && (
-          <div className="flex gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-mintsoft text-mintink" aria-hidden>
-              <Icon name="star" size={20} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[12.5px] font-semibold text-body">Ví để ý thấy</p>
-              <p className="num mt-0.5 text-[15px] font-bold leading-snug text-heading">{insight.text}</p>
-              {insight.action && (
-                <button
-                  onClick={() => act(insight.action!)}
-                  className="press mt-2 inline-flex min-h-[36px] items-center gap-1 rounded-full bg-blush px-3 text-[13.5px] font-bold text-primary hover:bg-primary hover:text-white"
-                >
-                  {insight.action.label} <Icon name="arrow-right" size={14} />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
         <SplitReminderBanner />
 
         {pace && (
-          <p role="status" className="num mt-3 rounded-well bg-warning/15 px-3 py-2 text-[13px] font-semibold leading-snug text-warnink">
+          <p role="status" className="num mt-2 rounded-well bg-warning/15 px-3 py-2 text-[13px] font-semibold leading-snug text-warnink">
             {pace.message}
           </p>
         )}
 
-        <div className={`${insight ? 'mt-3 border-t border-line pt-3' : ''} flex items-baseline justify-between gap-2`}>
-          <p className="text-[13px] font-semibold text-body">
-            {period.daysLeft <= 1 ? 'Hôm nay còn chi được' : 'Mỗi ngày còn chi được'}
-            <span className="block text-[12px] font-normal">
-              {period.daysLeft <= 1
-                ? `Ngày cuối tháng ngân sách, tháng mới bắt đầu ${ddmm(addDay(period.end))}`
-                : `${period.daysLeft} ngày nữa hết tháng${period.payday === 1 ? '' : ` (tháng mới từ ${ddmm(addDay(period.end))})`}`}
-            </span>
-          </p>
-          <p className="num text-[20px] font-extrabold tracking-[-0.02em] text-heading">{formatVND(data.perDayLeft)}</p>
-        </div>
-
         {risky.length > 0 && (
-          <ul className="mt-3 space-y-2.5" aria-label="Dự báo cuối tháng">
+          <ul className="mt-2.5 space-y-2.5" aria-label="Các mục có thể hết tiền trước cuối tháng">
             {risky.map((f) => (
               <ForecastRow key={f.key} f={f} start={period.start} end={period.end} dayIndex={period.dayIndex} />
             ))}
@@ -108,7 +89,7 @@ export function InsightPanel() {
   );
 }
 
-function addDay(d: string): string {
+export function addDay(d: string): string {
   const x = new Date(`${d}T00:00:00Z`);
   x.setUTCDate(x.getUTCDate() + 1);
   return x.toISOString().slice(0, 10);

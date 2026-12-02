@@ -53,58 +53,28 @@ export function StreakTipCard({ extra }: { extra?: ReactNode }) {
   return (
     <>
       <section className="rounded-panel bg-white p-5 shadow-panel" aria-labelledby="tip-h">
+        {/* Tiêu đề ngắn; số còn lại hôm nay đã ở thẻ đầu trang nên bỏ ô số và gạch đầu dòng lặp lại (QC UX 02/12, U6/U7) */}
         <div className="flex items-center justify-between gap-2">
           <h2 id="tip-h" className="text-[15px] font-bold">
-            {tip.ask}
+            Giữ chuỗi hôm nay
           </h2>
-        </div>
-        <div className={`mt-3 flex items-start gap-3 rounded-well px-3.5 py-3 ${t.box}`}>
-          <span className={`mt-0.5 shrink-0 ${t.ink}`}>
-            <Icon name={t.icon} size={20} />
+          <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-bold ${t.box} ${t.ink}`}>
+            <Icon name={t.icon} size={14} duo={false} /> {t.label}
           </span>
-          <div className="min-w-0">
-            <p className={`text-[12px] font-semibold ${t.ink}`}>{t.label}</p>
-            <p className="num text-[15px] font-bold leading-snug text-heading">{tip.headline}</p>
-          </div>
         </div>
-        {tip.goal !== null && (
-          <dl className="num mt-3 grid grid-cols-3 gap-2 text-center">
-            <Stat k="Mức hôm nay" v={formatVND(tip.goal)} />
-            <Stat k="Đã chi" v={formatVND(tip.spent)} />
-            <Stat k={tip.left !== null && tip.left < 0 ? 'Quá mức' : 'Còn lại'} v={formatVND(Math.abs(tip.left ?? 0))} tone={tip.left !== null && tip.left < 0 ? 'text-dangerink' : 'text-heading'} />
-          </dl>
-        )}
+        {tip.status === 'over' && <p className="num mt-2 text-[14px] font-semibold leading-snug text-heading">{tip.headline}</p>}
         {extra}
-        {tip.tips.length > 0 && (
-          <ul className="mt-3 space-y-1.5">
-            {tip.tips.map((x) => (
-              <li key={x} className="flex items-start gap-2 text-[14px] leading-snug text-heading">
-                <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-                {x}
-              </li>
-            ))}
-          </ul>
-        )}
         {tip.tomorrow_goal !== null && tip.status === 'over' && <p className="num mt-2 text-[13px] text-body">Mức ngày mai: {formatVND(tip.tomorrow_goal)}.</p>}
         <button
           type="button"
           onClick={() => setChat(true)}
-          className="press mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-well bg-primary text-[15px] font-bold text-white shadow-cta hover:bg-accent"
+          className="press mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-well bg-blush text-[15px] font-bold text-primary hover:bg-primary hover:text-white"
         >
           <Icon name="chat" size={18} /> Hỏi thêm trợ lý
         </button>
       </section>
       {chat && <ChatSheet ask={tip.ask} onClose={() => setChat(false)} />}
     </>
-  );
-}
-
-function Stat({ k, v, tone = 'text-heading' }: { k: string; v: string; tone?: string }) {
-  return (
-    <div className="rounded-well bg-well px-2 py-2">
-      <dt className="text-[12px] text-body">{k}</dt>
-      <dd className={`text-[14px] font-bold ${tone}`}>{v}</dd>
-    </div>
   );
 }
 
