@@ -198,12 +198,17 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
     // Ly cà phê sáng nay: Tổng quan và câu "hôm nay chi bao nhiêu" luôn có số của hôm nay
     const coffee = { amount: 45_000, category: 'food' as const, merchant: 'Highlands Coffee', date: today, description: null, isIncome: false };
     const foodNow = (yesterday >= first ? 1_760_000 - lateFood.amount : 1_760_000) - coffee.amount;
+    // Thêm một đơn Shopee hôm qua: mức chi mỗi ngày chia theo thói quen nên ngày hay chi nhiều (cuối tuần) có mức cao hơn;
+    // lẩu + đơn này vẫn vượt mức của mọi thứ trong tuần (kể cả mức đã nới). Trừ vào tổng Mua sắm để tháng vẫn đúng số.
+    const lateShop = { amount: 150_000, category: 'shopping' as const, merchant: 'Shopee', date: yesterday, description: null, isIncome: false };
+    const shopNow = yesterday >= first ? 1_250_000 - lateShop.amount : 1_250_000;
     curTx = [
       ...spread('food', foodNow, 8, first, yesterday >= first ? yesterday : today),
       lateFood,
+      lateShop,
       coffee,
       ...spread('transport', 520_000, 5, first, today),
-      ...spread('shopping', 1_250_000, 4, first, today),
+      ...spread('shopping', shopNow, 3, first, today),
       ...spread('entertainment', 100_000, 1, first, today),
       ...fixedBills(1_150_000, first, today),
       ...spread('other', 120_000, 2, first, today),
@@ -211,7 +216,7 @@ export function buildSeed(template: 'demo1' | 'demo2', userId: string, today: st
   } else {
     // demo2: 6 ngày gần nhất đạt (≤ 170k/ngày, không tính Hóa đơn), ngày thứ 7 vượt.
     curTx = [];
-    const daily = [120_000, 95_000, 140_000, 60_000, 150_000, 110_000]; // hôm qua → 6 ngày trước
+    const daily = [120_000, 95_000, 140_000, 60_000, 130_000, 110_000]; // hôm qua → 6 ngày trước
     daily.forEach((amt, i) => {
       const d = addDays(today, -(i + 1));
       curTx.push({ amount: amt - 30_000, category: 'food', merchant: 'Cơm tấm', date: d, description: null, isIncome: false });

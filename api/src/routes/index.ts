@@ -87,7 +87,7 @@ import { loadStreakInput } from '../services/dayAllocation';
 import { datesOf } from '../lib/timeRange';
 import { periodInfo } from '../services/period';
 import { buildAssistantRouter } from './assistant';
-import { autoGoal, computeStreak, nextMilestone, planReason, streakHistory, streakRecords, type StreakInput } from '../services/streak';
+import { computeStreak, nextMilestone, planReason, streakHistory, streakRecords, type StreakInput } from '../services/streak';
 
 export interface Deps {
   cfg: Config;
@@ -585,9 +585,9 @@ export function buildRouter(d: Deps): Router {
       if (m === s.count) justEarned.push(code);
     }
     const badges = added ? await d.repo.listBadges(userId) : have;
-    const month = (input.cycle ?? cycleOf(1)).of(input.today);
     const t = s.today;
-    const base = autoGoal(input.budgets[month] ?? [], month, input.cycle);
+    // Mức gốc của hôm nay theo thói quen chi (chưa nới); chưa đủ dữ liệu thì bằng ngân sách chia đều
+    const base = s.base;
     const overridden = !!input.override && input.today >= input.override.from;
     const badgeViews: StreakBadge[] = badges
       .filter((b) => /^streak_\d+$/.test(b.code))
