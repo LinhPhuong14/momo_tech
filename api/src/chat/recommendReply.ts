@@ -3,6 +3,7 @@ import { CATEGORY_LABELS, formatShortVND, formatVND, isFixedCost } from '@app/sh
 import type { IntentResult } from '../llm/intent';
 import { cheapestFood, recommend } from '../services/recommendation';
 import { budgetSpan, type BudgetSpan } from './budgetSpan';
+import { recommendProducts, shoppingReply } from './shoppingPlan';
 import type { FinanceContext } from './context';
 
 /**
@@ -52,6 +53,12 @@ export function recommendationReply(ctx: FinanceContext, intent: IntentResult, t
   const catKey = intent.categoryHint ?? (intent.intentType === 'food' ? 'food' : 'shopping');
   const cat = ctx.categories.find((c) => c.key === catKey);
   const label = cat?.label ?? CATEGORY_LABELS[catKey as keyof typeof CATEGORY_LABELS] ?? 'mục chi này';
+
+  // Mua sắm: kế hoạch chi trước (còn bao nhiêu, mua tới mức nêu thì còn lại bao nhiêu, vượt thì bù từ đâu), rồi mới đưa món
+  if (intent.intentType === 'product') {
+    const plan = shoppingReply(ctx, cat, intent.maxBudget, recommendProducts(text));
+    if (plan) return plan;
+  }
 
   // Ngân sách: số người dùng nêu (chia theo ngày nếu là tiền cho nhiều ngày); không nêu → phần còn lại chia đều
   // cho số ngày còn lại của kỳ.

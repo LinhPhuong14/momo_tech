@@ -17,6 +17,7 @@ import { z } from 'zod';
 import type { FinanceContext } from '../chat/context';
 import { mealPlanReply } from '../chat/mealPlanReply';
 import { recommendationReply } from '../chat/recommendReply';
+import { shoppingReply } from '../chat/shoppingPlan';
 import { searchCatalog } from '../services/catalogSearch';
 import { catalogCard, MAX_CARDS } from '../services/recommendation';
 import type { Repo } from '../data/types';
@@ -957,8 +958,25 @@ const searchCatalogTool: AgentTool<{ query: string; kind?: 'food' | 'grocery' | 
       sort: z.enum(['relevance', 'price_asc', 'rating']).optional(),
     })
     .strict(),
-  run({ query, kind, max_price, sort }) {
+  run({ query, kind, max_price, sort }, env) {
     const q = neutralize(query);
+    // Tìm sản phẩm mua sắm: kế hoạch chi của mục Mua sắm trước, rồi món theo mức của kế hoạch (QC 02/12)
+    const probe = kind === undefined ? searchCatalog({ q, inStockOnly: true, pageSize: 1 }) : null;
+    const shop = env?.ctx?.categories.find((c) => c.key === 'shopping');
+    if (shop && (kind === 'product' || probe?.hits[0]?.item.type === 'product')) {
+      const find = (budget: number) => {
+        const r = searchCatalog({ q, types: ['product'], maxPrice: budget, inStockOnly: true, sort: sort ?? 'budget_fit', diverse: true, pageSize: MAX_CARDS });
+        return { cards: r.hits.map((h) => catalogCard(h.item)), exact: true };
+      };
+      const plan = shoppingReply(env.ctx, shop, max_price ?? null, find, `"${q}"`);
+      if (plan) {
+        return {
+          amounts: [...plan.amounts, ...plan.cards.map((c) => c.price_max)],
+          content: json({ so_the: plan.cards.length }),
+          final: { reply: `${plan.reply}${plan.cards.length > 0 ? ' Giá chỉ để tham khảo.' : ''}`, cards: plan.cards.length > 0 ? plan.cards : null, intent: 'recommendation_query' },
+        };
+      }
+    }
     const res = searchCatalog({
       q,
       types: kind ? [kind] : undefined,
