@@ -56,7 +56,7 @@ export function challengeReply(state: ChallengeResponse, ask: ChallengeAsk): Cha
           ? `Thử thách tuần này là ${goal}. Bạn bấm "Bỏ qua tuần này" trên thẻ là xong, tuần sau Ví đề xuất mức mới.`
           : ask === 'accept'
             ? `Thử thách tuần này là ${goal}. Bạn bấm "Nhận thử thách" bên dưới là bắt đầu nhé.`
-            : `Thử thách tuần này: ${goal}. ${c.reason}`;
+            : `Thử thách tuần này: ${goal}. Lý do Ví chọn mức này ở trên thẻ; bạn bấm "Nhận thử thách" nếu muốn tham gia nhé.`;
     return { reply: lead, challenge: c, amounts };
   }
   if (c.status === 'skipped') {
