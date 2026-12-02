@@ -1,4 +1,10 @@
 import type {
+  BankClassifyRequest,
+  BankClassifyResponse,
+  BankEventsResponse,
+  BankEventView,
+  BankSkipRequest,
+  BankSyncResponse,
   MemoryChangeActionResponse,
   MemoryListResponse,
   ChallengeResponse,
@@ -306,6 +312,12 @@ export const api = {
   /** extra: tên nơi, ngày (từ đầu tháng này tới hôm nay), ghi chú (FLOW 2.2). */
   addTransaction: (amount: number, category: CategoryKey, extra: TransactionExtra = {}) =>
     money<CreateTransactionResponse>('/transactions', { amount, category, ...extra } satisfies CreateTransactionRequest & { confirm_large?: boolean }),
+  /** Khoản từ ngân hàng liên kết (#14, bản thử): đồng bộ số dư, danh sách chưa phân loại, ghi vào mục chi hoặc bỏ qua. */
+  bankSync: () => call<BankSyncResponse>('/bank/sync', { method: 'POST' }),
+  bankEvents: (status: BankEventView['status'] = 'pending') => call<BankEventsResponse>(`/bank/events?status=${status}`),
+  bankClassify: (id: string, items: BankClassifyRequest['items']) => money<BankClassifyResponse>(`/bank/events/${encodeURIComponent(id)}/classify`, { items } satisfies BankClassifyRequest),
+  bankSkip: (id: string, reason: BankSkipRequest['reason']) =>
+    call<{ event: BankEventView; pending_count: number }>(`/bank/events/${encodeURIComponent(id)}/skip`, post({ reason } satisfies BankSkipRequest)),
   me: () => call<MeResponse>('/me'),
   updateMe: (name: string) => call<MeResponse>('/me', { method: 'PATCH', body: JSON.stringify({ name }) }),
   /** Ngày lương 1..28: kỳ ngân sách bắt đầu từ ngày này. */

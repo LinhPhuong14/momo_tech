@@ -11,6 +11,7 @@ import { WrappedPromo } from '../components/WrappedPromo';
 import { addDay, ddmm, InsightPanel, useInsightAction, useInsights } from '../components/InsightPanel';
 import { Icon } from '../components/Icon';
 import { NotificationBell } from '../components/Notifications';
+import { BankNotice, useBankFeed } from '../components/BankFeed';
 import { Flame } from '../components/StreakArt';
 import { useCountUp } from '../components/useCountUp';
 import { Vi } from '../components/Vi';
@@ -33,6 +34,7 @@ export function Dashboard() {
   const isPast = month !== current;
   const insights = useInsights();
   const act = useInsightAction();
+  const bank = useBankFeed();
 
   // Tháng đã qua không đổi được nữa (thêm chi, tái phân bổ, sửa ngân sách đều chỉ cho tháng này) → giữ cache trong phiên.
   const [past, setPast] = useState<Record<string, DashboardResponse>>({});
@@ -160,6 +162,7 @@ export function Dashboard() {
       </section>
 
       {/* Thứ tự theo QC UX 02/12 (U1): thẻ tổng, dự báo, tiện ích, các mục chi, hành trình, tổng kết tháng */}
+      {!isPast && <BankNotice feed={bank} />}
       {!isPast && <InsightPanel data={insights} />}
       {!isPast && <Tools />}
 

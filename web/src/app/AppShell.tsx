@@ -32,6 +32,7 @@ import { Simulate } from '../pages/Simulate';
 import { Banks } from '../pages/Banks';
 import { BudgetSheet } from '../components/BudgetSheet';
 import { Reports } from '../pages/Reports';
+import { BankInbox } from '../pages/BankInbox';
 import { Transfer } from '../pages/Transfer';
 import { Splits } from '../pages/Splits';
 import { Link, navigate, useLocation } from '../router';
@@ -295,6 +296,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <Simulate />;
     case '/reports':
       return <Reports />;
+    case '/bank-inbox':
+      return <BankInbox />;
     case '/banks':
       return <Banks />;
     case '/transfer':
